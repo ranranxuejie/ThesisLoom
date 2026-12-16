@@ -1,4 +1,4 @@
-﻿# OS / editor
+# OS / editor
 .DS_Store
 Thumbs.db
 *.log
@@ -29,3 +29,8 @@ Thumbs.db
 /projects/semi_gnn_iiot/
 /projects/.long_term_memory.json
 /config.yaml
+
+# 运行时产生的日志/运行时快照（每次运行都会变）
+**/completed_history/workflow_events.jsonl
+**/completed_history/workflow_runtime.json
+**/completed_history/token_usage.json

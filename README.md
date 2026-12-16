@@ -31,7 +31,7 @@ ThesisLoom 是一个面向论文写作的本地化人机协作系统。它不是
 
 ## 下载即用：一个 exe，双击启动
 
-从 [Releases](https://github.com/ranranxuejie/ThesisLoom/releases) 下载 `ThesisLoom.exe`（约 15 MB），双击即可：
+从 [Releases](https://github.com/ranranxuejie/ThesisLoom/releases) 下载 `ThesisLoom.exe`（约 12 MB），双击即可：
 
 1. 自带图标与原生窗口（WebView2），不弹浏览器、不需要装 Python/Node。
 2. 首次启动自动在 `%LOCALAPPDATA%\ThesisLoom\workspace` 建工作区；放在含 `projects/` 的目录旁则直接用该目录。
