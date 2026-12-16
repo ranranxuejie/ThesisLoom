@@ -42,3 +42,10 @@ Thumbs.db
 **/completed_history/workflow_events.jsonl
 **/completed_history/workflow_runtime.json
 **/completed_history/token_usage.json
+
+# 并行 agent 的临时脚本与测试项目（不入库）
+/.kilo/
+/projects/paper_e2e_01/
+/projects/v4_smoke/
+/projects/gnn-iiot/
+/standards/
