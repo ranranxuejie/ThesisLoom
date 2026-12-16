@@ -1,0 +1,291 @@
+package swarm
+
+import (
+	"thesisloom/internal/ctxeng"
+	"thesisloom/internal/graph"
+	"thesisloom/internal/profile"
+	"thesisloom/internal/publish"
+	"thesisloom/internal/research"
+	"thesisloom/internal/review"
+)
+
+type PaperMode string
+
+const (
+	ModeDrafting PaperMode = "drafting"
+	ModeRevision PaperMode = "revision"
+	ModePolish   PaperMode = "polish"
+)
+
+func NormalizePaperMode(s string) PaperMode {
+	switch PaperMode(s) {
+	case ModeRevision, ModePolish, ModeDrafting:
+		return PaperMode(s)
+	default:
+		return ModeDrafting
+	}
+}
+
+type SectionDoc struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Order     int    `json:"order"`
+	Content   string `json:"content"`
+	Status    string `json:"status"` // empty | drafting | drafted | revised
+	WordCount int    `json:"word_count"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+type SectionPatch struct {
+	ID              string `json:"id"`
+	SectionID       string `json:"section_id"`
+	SectionTitle    string `json:"section_title"`
+	Rationale       string `json:"rationale"`
+	Before          string `json:"before"`
+	After           string `json:"after"`
+	RebuttalReply   string `json:"rebuttal_reply,omitempty"`
+	ReviewCommentID string `json:"review_comment_id,omitempty"`
+	Status          string `json:"status"` // pending | accepted | rejected
+	CreatedAt       string `json:"created_at"`
+}
+
+type TaskNode struct {
+	ID        string   `json:"id"`
+	Title     string   `json:"title"`
+	Kind      string   `json:"kind"` // research | outline | draft | review | patch | figure | audit
+	Worker    string   `json:"worker"`
+	Deps      []string `json:"deps,omitempty"`
+	Status    string   `json:"status"` // pending | running | done | failed | cancelled
+	Summary   string   `json:"summary,omitempty"`
+	StartedAt string   `json:"started_at,omitempty"`
+	EndedAt   string   `json:"ended_at,omitempty"`
+}
+
+// PlanStep 是「整体规划流程」的一个步骤，驱动右栏计划面板。
+type PlanStep struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Stage     string `json:"stage,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	Status    string `json:"status"` // pending | running | done | failed | skipped
+	Owner     string `json:"owner,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+	Index     int    `json:"index"`
+	UpdatedAt string `json:"updated_at,omitempty"`
+}
+
+// SubagentState 是子智能体的运行态快照，驱动右栏智能体面板。
+type SubagentState struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Role        string `json:"role"`
+	Status      string `json:"status"` // pending | running | done | failed | cancelled
+	CurrentTool string `json:"current_tool,omitempty"`
+	Retries     int    `json:"retries"`
+	DurationMS  int64  `json:"duration_ms"`
+	StepCount   int    `json:"step_count"`
+	Summary     string `json:"summary,omitempty"`
+	StartedAt   string `json:"started_at,omitempty"`
+	EndedAt     string `json:"ended_at,omitempty"`
+}
+
+// ToolCallRecord 是单次工具调用的过程记录，内联渲染在对话流里。
+type ToolCallRecord struct {
+	ID            string `json:"id"`
+	Tool          string `json:"tool"`
+	ArgsPreview   string `json:"args_preview"`
+	Status        string `json:"status"` // running | done | failed | retried | intercepted | cancelled
+	DurationMS    int64  `json:"duration_ms"`
+	Retries       int    `json:"retries"`
+	OutputPreview string `json:"output_preview"`
+	ArtifactRef   string `json:"artifact_ref,omitempty"`
+	Error         string `json:"error,omitempty"`
+	StartedAt     string `json:"started_at,omitempty"`
+	EndedAt       string `json:"ended_at,omitempty"`
+}
+
+// ContextMetrics 是上下文工程的实时指标，驱动右栏上下文面板与底部状态栏。
+type ContextMetrics struct {
+	EstimatedTokens    int     `json:"estimated_tokens"`
+	BudgetTokens       int     `json:"budget_tokens"`
+	UtilizationPct     float64 `json:"utilization_pct"`
+	CompactionCount    int     `json:"compaction_count"`
+	SavedTokens        int     `json:"saved_tokens"`
+	PinnedTokens       int     `json:"pinned_tokens"`
+	LastCompactedAt    string  `json:"last_compacted_at,omitempty"`
+	OffloadedArtifacts int     `json:"offloaded_artifacts"`
+	IndexedChunks      int     `json:"indexed_chunks"`
+	MemoryRules        int     `json:"memory_rules"`
+	RetrievedChunks    int     `json:"retrieved_chunks"`
+	CompactedSummary   string  `json:"compacted_summary,omitempty"`
+	// v3.2 压力式上下文指标
+	WindowTokens        int     `json:"window_tokens"`
+	OutputReserve       int     `json:"output_reserve"`
+	HeadroomTokens      int     `json:"headroom_tokens"`
+	ThresholdTokens     int     `json:"threshold_tokens"`
+	RetainTokens        int     `json:"retain_tokens"`
+	PressurePct         float64 `json:"pressure_pct"`
+	PrunedToolResults   int     `json:"pruned_tool_results"`
+	PromptRebuilds      int     `json:"prompt_rebuilds"`
+	PromptDeltaSections int     `json:"prompt_delta_sections"`
+	HandoffCount        int     `json:"handoff_count"`
+}
+
+// HarnessStats 是防失控护栏的累计计数。
+type HarnessStats struct {
+	TotalRetries      int     `json:"total_retries"`
+	LoopInterceptions int     `json:"loop_interceptions"`
+	CircuitTrips      int     `json:"circuit_trips"`
+	TotalToolCalls    int     `json:"total_tool_calls"`
+	StepsTaken        int     `json:"steps_taken"`
+	TokensUsed        int     `json:"tokens_used"`
+	CostUSD           float64 `json:"cost_usd"`
+}
+
+// EpisodicEntry 是情景记忆：过去决策 + 用户反馈，用于后续轮次召回。
+type EpisodicEntry struct {
+	ID        string  `json:"id"`
+	Kind      string  `json:"kind"` // patch_accepted | patch_rejected | review_round | milestone
+	Summary   string  `json:"summary"`
+	Feedback  string  `json:"feedback,omitempty"`
+	SectionID string  `json:"section_id,omitempty"`
+	Score     float64 `json:"score,omitempty"`
+	Timestamp string  `json:"timestamp"`
+}
+
+// CitationReport 是确定性引用核验结果。
+type CitationReport struct {
+	SectionID         string   `json:"section_id"`
+	TotalCitations    int      `json:"total_citations"`
+	ValidCitations    int      `json:"valid_citations"`
+	GhostCitations    []string `json:"ghost_citations"`
+	UnfaithfulClaims  []string `json:"unfaithful_claims"`
+	GroundingRate     float64  `json:"grounding_rate"`
+	HallucinationRate float64  `json:"hallucination_rate"`
+	Passed            bool     `json:"passed"`
+	CheckedAt         string   `json:"checked_at"`
+}
+
+type ChatMessage struct {
+	ID         string           `json:"id"`
+	Role       string           `json:"role"` // user | assistant | system
+	Content    string           `json:"content"`
+	Thinking   string           `json:"thinking,omitempty"`
+	ToolCalls  []ToolCallRecord `json:"tool_calls,omitempty"`
+	ToolEvents []map[string]any `json:"tool_events,omitempty"`
+	PatchIDs   []string         `json:"patch_ids,omitempty"`
+	TraceID    string           `json:"trace_id,omitempty"`
+	Timestamp  string           `json:"timestamp"`
+}
+
+// ---------- v3.2 PaperHarness ----------
+
+// PromptSectionState 是单个提示段的提交指纹（用于增量提交）。
+type PromptSectionState struct {
+	Digest string `json:"digest"`
+	Order  int    `json:"order"`
+	Pin    bool   `json:"pin"`
+}
+
+// PromptCommit 记录"上次已提交给模型的提示段"，未变化的部分不再重复发送。
+type PromptCommit struct {
+	Digest         string                        `json:"digest"`
+	Sections       map[string]PromptSectionState `json:"sections"`
+	Epoch          int                           `json:"epoch"`
+	CommittedAt    string                        `json:"committed_at"`
+	LastDeltaNames []string                      `json:"last_delta_names,omitempty"`
+}
+
+// InboxMessage 是插话消息：steer 在下一步生效，queue 在下一轮生效，interrupt 立即打断。
+type InboxMessage struct {
+	ID        string `json:"id"`
+	Text      string `json:"text"`
+	Mode      string `json:"mode"`   // steer | queue | interrupt
+	Status    string `json:"status"` // queued | claimed | done | discarded
+	CreatedAt string `json:"created_at"`
+	ClaimedAt string `json:"claimed_at,omitempty"`
+}
+
+// BoardTask 是任务板条目（CAS 认领 + 依赖 + 写作用域）。
+type BoardTask struct {
+	ID         string   `json:"id"`
+	Subject    string   `json:"subject"`
+	Kind       string   `json:"kind"` // draft | review | verify | research | patch | audit | figure
+	SectionID  string   `json:"section_id,omitempty"`
+	Status     string   `json:"status"` // pending | running | done | failed | blocked | cancelled
+	Owner      string   `json:"owner,omitempty"`
+	BlockedBy  []string `json:"blocked_by,omitempty"`
+	WriteScope []string `json:"write_scope,omitempty"`
+	Revision   int      `json:"revision"`
+	Attempts   int      `json:"attempts"`
+	Result     string   `json:"result,omitempty"`
+	CreatedAt  string   `json:"created_at"`
+	UpdatedAt  string   `json:"updated_at"`
+}
+
+// SectionHandoff 是 worker → Lead 的结构化交接：只回摘要与关键事实，不回全文。
+type SectionHandoff struct {
+	SectionID     string   `json:"section_id"`
+	Title         string   `json:"title"`
+	Summary200    string   `json:"summary_200"`
+	Citations     []string `json:"citations"`
+	Claims        []string `json:"claims"`
+	OpenQuestions []string `json:"open_questions"`
+	CharCount     int      `json:"char_count"`
+	ArtifactRef   string   `json:"artifact_ref,omitempty"`
+	UpdatedAt     string   `json:"updated_at"`
+}
+
+// MailMessage 是 agent 之间的信箱消息。
+type MailMessage struct {
+	ID        string `json:"id"`
+	From      string `json:"from"`
+	To        string `json:"to"`
+	Text      string `json:"text"`
+	Status    string `json:"status"` // unread | read
+	CreatedAt string `json:"created_at"`
+}
+
+// ModelUsage 是「按模型 + 角色」聚合的 LLM 用量账本（双模型指挥机制的计费视图）。
+type ModelUsage struct {
+	Model        string  `json:"model"`
+	Role         string  `json:"role"` // planner | executor
+	Calls        int     `json:"calls"`
+	InputTokens  int     `json:"input_tokens"`
+	OutputTokens int     `json:"output_tokens"`
+	CostUSD      float64 `json:"cost_usd"`
+}
+
+type Blackboard struct {
+	ProjectSlug       string                     `json:"project_slug"`
+	Title             string                     `json:"title"`
+	Mode              PaperMode                  `json:"mode"`
+	RawMaterials      string                     `json:"raw_materials"`
+	ProfileOverride   profile.WritingProfile     `json:"profile_override"`
+	Sections          []SectionDoc               `json:"sections"`
+	Patches           []SectionPatch             `json:"patches"`
+	PaperCards        []research.PaperCard       `json:"paper_cards"`
+	ClaimGraph        graph.ClaimGraph           `json:"claim_graph"`
+	ReviewRounds      []review.ReviewRound       `json:"review_rounds"`
+	Figures           []publish.FigureAsset      `json:"figures"`
+	ConsistencyIssues []publish.ConsistencyIssue `json:"consistency_issues"`
+	Tasks             []TaskNode                 `json:"tasks"`
+	Plan              []PlanStep                 `json:"plan"`
+	Subagents         []SubagentState            `json:"subagents"`
+	ConstraintLedger  *ctxeng.ConstraintLedger   `json:"constraint_ledger,omitempty"`
+	SectionHandles    []map[string]any           `json:"section_handles,omitempty"`
+	ContextState      ContextMetrics             `json:"context_state"`
+	EpisodicMemory    []EpisodicEntry            `json:"episodic_memory"`
+	CitationReports   []CitationReport           `json:"citation_reports"`
+	HarnessStats      HarnessStats               `json:"harness_stats"`
+	ModelUsage        map[string]ModelUsage      `json:"model_usage,omitempty"` // key = model + "|" + role
+	TraceID           string                     `json:"trace_id,omitempty"`
+	ChatHistory       []ChatMessage              `json:"chat_history"`
+	PromptCommit      *PromptCommit              `json:"prompt_commit,omitempty"`
+	PromptLog         []ChatMessage              `json:"prompt_log,omitempty"`
+	Inbox             []InboxMessage             `json:"inbox,omitempty"`
+	Board             []BoardTask                `json:"board,omitempty"`
+	Handoffs          map[string]SectionHandoff  `json:"handoffs,omitempty"`
+	Mailbox           []MailMessage              `json:"mailbox,omitempty"`
+	UpdatedAt         string                     `json:"updated_at"`
+}

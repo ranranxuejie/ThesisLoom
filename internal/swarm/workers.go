@@ -1,0 +1,541 @@
+package swarm
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"thesisloom/internal/events"
+	"thesisloom/internal/llm"
+	"thesisloom/internal/profile"
+	"thesisloom/internal/publish"
+	"thesisloom/internal/research"
+	"thesisloom/internal/review"
+)
+
+func (m *Manager) recordTask(slug string, node TaskNode) {
+	_, _ = m.WithBlackboard(slug, func(bb *Blackboard) error {
+		replaced := false
+		for i := range bb.Tasks {
+			if bb.Tasks[i].ID == node.ID {
+				bb.Tasks[i] = node
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			bb.Tasks = append(bb.Tasks, node)
+			if len(bb.Tasks) > 40 {
+				bb.Tasks = bb.Tasks[len(bb.Tasks)-40:]
+			}
+		}
+		return nil
+	})
+	m.Events.Publish(events.Event{
+		Project: slug, Type: "task_update", Agent: node.Worker, TaskID: node.ID,
+		Message: fmt.Sprintf("[%s] %s (%s)", node.Status, node.Title, node.Summary),
+		Data:    map[string]any{"task": node},
+	})
+}
+
+// RunDeepResearchSwarm 跑多源检索 + 引文滚雪球，并用 executor 模型抽取 PaperCard。
+func (m *Manager) RunDeepResearchSwarm(ctx context.Context, slug, query string, limit int, snowball bool, baseReq llm.CallRequest, workerModel string) (int, error) {
+	taskID := fmt.Sprintf("task_res_%d", time.Now().UnixNano())
+	node := TaskNode{
+		ID: taskID, Title: "Deep Research: " + query, Kind: "research",
+		Worker: "ResearchSwarm", Status: "running", StartedAt: nowISO(),
+	}
+	m.recordTask(slug, node)
+	// 稳定 ID：同一角色的子智能体在右栏是「当前状态」而不是历史流水
+	saID := "sa_research"
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_research", Subject: "深度文献调研", Kind: "research", Status: "running", Owner: "ResearchSwarm", WriteScope: []string{"literature"}})
+	m.startSubagent(slug, saID, "ResearchSwarm", "Researcher", "多源检索 + 引文滚雪球："+clipText(query, 60))
+	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "search_arxiv_openalex" })
+
+	raws := research.DeepSearchPapers(ctx, query, limit, snowball)
+	if len(raws) == 0 {
+		node.Status, node.Summary, node.EndedAt = "done", "未检索到新文献（请检查网络或更换关键词）", nowISO()
+		m.recordTask(slug, node)
+		m.finishSubagent(slug, saID, "done", node.Summary)
+		m.UpsertBoardTask(slug, BoardTask{ID: "task_research", Subject: "深度文献调研", Kind: "research", Status: "done", Owner: "ResearchSwarm", Result: node.Summary})
+		return 0, nil
+	}
+	if strings.TrimSpace(workerModel) == "" {
+		workerModel = baseReq.Model
+	}
+	m.touchSubagent(slug, saID, func(sa *SubagentState) {
+		sa.CurrentTool = "extract_paper_cards"
+		sa.StepCount = 2
+	})
+	cards := research.ExtractPaperCardsParallel(ctx, raws, workerModel, 3, baseReq)
+
+	added := 0
+	_, err := m.WithBlackboard(slug, func(bb *Blackboard) error {
+		seen := make(map[string]bool, len(bb.PaperCards))
+		for _, c := range bb.PaperCards {
+			seen[strings.ToLower(strings.TrimSpace(c.Title))] = true
+		}
+		for _, c := range cards {
+			k := strings.ToLower(strings.TrimSpace(c.Title))
+			if k == "" || seen[k] {
+				continue
+			}
+			seen[k] = true
+			bb.PaperCards = append(bb.PaperCards, c)
+			added++
+		}
+		rebuildClaimsAndAudit(bb)
+		return nil
+	})
+	node.Status = "done"
+	node.Summary = fmt.Sprintf("新增 %d 篇结构化 PaperCard（检索原始 %d 篇）", added, len(raws))
+	node.EndedAt = nowISO()
+	m.recordTask(slug, node)
+	m.finishSubagent(slug, saID, "done", node.Summary)
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_research", Subject: "深度文献调研", Kind: "research", Status: "done", Owner: "ResearchSwarm", Result: node.Summary})
+	return added, err
+}
+
+// writerRequestInput 是构造单章节写作请求所需的最小上下文。
+// 抽成独立结构是为了让「executor 模型路由」可以脱离网络做单测。
+type writerRequestInput struct {
+	ProfBlock     string
+	Title         string
+	Mode          PaperMode
+	Instruction   string
+	OutlineDigest string
+	RawMaterials  string
+	CardsDigest   string
+	Section       SectionDoc
+}
+
+// buildWriterRequest 构造 SectionWriter 的 LLM 请求，并强制使用 executor（worker）模型。
+func buildWriterRequest(baseReq llm.CallRequest, workerModel string, in writerRequestInput) llm.CallRequest {
+	req := baseReq
+	req.Model = strings.TrimSpace(workerModel)
+	if req.Model == "" {
+		req.Model = baseReq.Model
+	}
+	req.SystemInput = in.ProfBlock + "\nYou are drafting or revising one academic paper section. Cite verified PaperCards using `[cite_key]` or `\\cite{cite_key}` ONLY from the Verified Literature list. NEVER alter or invent numbers from User Raw Experimental Materials. Output ONLY the section prose: no reasoning, no planning, no self-talk, no meta-commentary, no rule lists."
+	req.UserInput = fmt.Sprintf("Paper Title: %s\nLifecycle Mode: %s\nInstruction: %s\n\nFull Outline:\n%s\n\nUser Raw Experimental Materials (IMMUTABLE FACTS):\n%s\n\nVerified Literature PaperCards:\n%s\n\nTarget Section: [%s] %s\nExisting Draft (if any):\n%s\n\nWrite the complete, cohesive prose for this section ONLY (without repeating the top-level section title heading).",
+		in.Title, in.Mode, in.Instruction, in.OutlineDigest, in.RawMaterials, in.CardsDigest, in.Section.ID, in.Section.Title, in.Section.Content)
+	req.MaxCompletionTokens = 3500
+	req.Timeout = 110 * time.Second
+	req.Node = "writer_" + in.Section.ID
+	return req
+}
+
+func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, targetIDs []string, instruction string, effProf profile.WritingProfile, baseReq llm.CallRequest, workerModel string) (int, error) {
+	bb, err := LoadBlackboard(slug)
+	if err != nil {
+		return 0, err
+	}
+	idSet := make(map[string]bool)
+	for _, id := range targetIDs {
+		idSet[strings.TrimSpace(id)] = true
+	}
+	var targets []SectionDoc
+	for _, s := range bb.Sections {
+		if len(idSet) == 0 || idSet[s.ID] {
+			targets = append(targets, s)
+		}
+	}
+	if len(targets) == 0 {
+		return 0, nil
+	}
+
+	taskID := fmt.Sprintf("task_draft_%d", time.Now().UnixNano())
+	node := TaskNode{
+		ID: taskID, Title: fmt.Sprintf("并行撰写 %d 个章节", len(targets)), Kind: "draft",
+		Worker: "SectionWriterSwarm", Status: "running", StartedAt: nowISO(),
+	}
+	m.recordTask(slug, node)
+
+	// 任务板：每章一个任务，写作用域=该章节；CAS 认领防止两个 writer 同时写同一节
+	boardSpecs := make([]BoardTask, 0, len(targets))
+	for _, s := range targets {
+		boardSpecs = append(boardSpecs, BoardTask{
+			ID: boardSectionTaskID(s.ID), Subject: "撰写 " + s.Title, Kind: "draft",
+			SectionID: s.ID, Status: "pending", WriteScope: []string{"section:" + s.ID},
+		})
+	}
+	m.CreateBoardTasks(slug, boardSpecs)
+	boardSnapshot := m.ListBoard(slug)
+
+	profBlock := profile.FormatPromptBlock(effProf)
+	cardsDigest := formatCardsForPrompt(bb.PaperCards)
+	outlineDigest := formatOutlineForPrompt(bb.Sections)
+
+	type secResult struct {
+		id      string
+		content string
+		err     error
+	}
+	results := make([]secResult, len(targets))
+	sem := make(chan struct{}, 3)
+	var wg sync.WaitGroup
+
+	for i, sec := range targets {
+		wg.Add(1)
+		go func(idx int, s SectionDoc) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				results[idx] = secResult{id: s.ID, err: ctx.Err()}
+				return
+			}
+			saID := "sa_writer_" + s.ID
+			m.startSubagent(slug, saID, "Writer:"+s.ID, "SectionWriter", "撰写 "+s.Title)
+			m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "llm_write" })
+			var bt BoardTask
+			for _, t := range boardSnapshot {
+				if t.SectionID != s.ID || t.Status != "pending" {
+					continue
+				}
+				if claimed, ce := m.ClaimBoardTask(slug, t.ID, t.Revision, "Writer:"+s.ID); ce == nil {
+					bt = claimed
+				}
+				break
+			}
+			m.Events.Publish(events.Event{
+				Project: slug, Type: "worker_status", Agent: "Writer:" + s.ID, TaskID: taskID,
+				Message: "正在撰写章节: " + s.Title,
+			})
+			req := buildWriterRequest(baseReq, workerModel, writerRequestInput{
+				ProfBlock:     profBlock,
+				Title:         bb.Title,
+				Mode:          bb.Mode,
+				Instruction:   instruction,
+				OutlineDigest: outlineDigest,
+				RawMaterials:  bb.RawMaterials,
+				CardsDigest:   cardsDigest,
+				Section:       s,
+			})
+			req.OnRetry = m.llmRetryHook(slug)
+			resp, e := llm.CallLLM(ctx, req)
+			if e != nil {
+				m.finishSubagent(slug, saID, "failed", clipText(e.Error(), 120))
+				if bt.ID != "" {
+					_, _ = m.FailBoardTask(slug, bt.ID, bt.Revision, clipText(e.Error(), 200))
+				}
+				results[idx] = secResult{id: s.ID, err: e}
+				return
+			}
+			m.recordModelUsage(slug, resp.Model, ModelRoleExecutor, resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostUSD)
+			m.finishSubagent(slug, saID, "done", fmt.Sprintf("%d 字", len([]rune(strings.TrimSpace(resp.Content)))))
+			if bt.ID != "" {
+				_, _ = m.CompleteBoardTask(slug, bt.ID, bt.Revision, fmt.Sprintf("%d 字", len([]rune(strings.TrimSpace(resp.Content)))))
+			}
+			results[idx] = secResult{id: s.ID, content: strings.TrimSpace(StripMetaPreamble(resp.Content))}
+		}(i, sec)
+	}
+	wg.Wait()
+
+	updated := 0
+	_, err = m.WithBlackboard(slug, func(cur *Blackboard) error {
+		for _, r := range results {
+			if r.err != nil || r.content == "" {
+				continue
+			}
+			for si := range cur.Sections {
+				if cur.Sections[si].ID == r.id {
+					cur.Sections[si].Content = r.content
+					cur.Sections[si].Status = "drafted"
+					cur.Sections[si].UpdatedAt = nowISO()
+					updated++
+					break
+				}
+			}
+		}
+		rebuildClaimsAndAudit(cur)
+		return nil
+	})
+	node.Status = "done"
+	node.Summary = fmt.Sprintf("完成 %d/%d 章节并更新论点证据图谱", updated, len(targets))
+	node.EndedAt = nowISO()
+	m.recordTask(slug, node)
+
+	// 定稿章节外置为句柄 + 确定性引用核验 + 情景记忆
+	if fresh, e := LoadBlackboard(slug); e == nil && fresh != nil {
+		m.offloadCompletedSections(slug, fresh)
+		for _, r := range results {
+			if r.err != nil || strings.TrimSpace(r.content) == "" {
+				continue
+			}
+			m.verifySectionCitations(slug, fresh, r.id, r.content)
+		}
+		// 结构化交接：Lead 后续只拿摘要 + 引用 + 待办，全文留在黑板/artifact
+		for _, s := range fresh.Sections {
+			if strings.TrimSpace(s.Content) == "" {
+				continue
+			}
+			m.SaveHandoff(slug, BuildHandoff(s, s.Content))
+		}
+	}
+	if updated > 0 {
+		m.appendEpisodic(slug, EpisodicEntry{
+			Kind:    "milestone",
+			Summary: fmt.Sprintf("完成 %d 个章节撰写/更新", updated),
+		})
+	}
+	return updated, err
+}
+
+// patchRequestInput 是构造局部补丁请求所需的最小上下文（同样便于单测模型路由）。
+type patchRequestInput struct {
+	ProfBlock    string
+	Title        string
+	SectionTitle string
+	Instruction  string
+	RawMaterials string
+	CardsDigest  string
+	BeforeText   string
+	WholeSection bool
+	SectionID    string
+}
+
+// buildPatchRequest 构造 PatchWorker 的 LLM 请求，并强制使用 executor（worker）模型。
+func buildPatchRequest(baseReq llm.CallRequest, workerModel string, in patchRequestInput) llm.CallRequest {
+	req := baseReq
+	req.Model = strings.TrimSpace(workerModel)
+	if req.Model == "" {
+		req.Model = baseReq.Model
+	}
+	if in.WholeSection {
+		// 整节改写：必须返回完整正文（不是摘要），因此用写作级预算与"完整重写"提示。
+		req.SystemInput = in.ProfBlock +
+			"\nRewrite the COMPLETE section strictly following the user's instruction. Preserve every experimental number verbatim. " +
+			"Keep the same section structure and comparable length. Return ONLY the rewritten section text — every paragraph, no summary, no markdown fences, no commentary."
+		req.UserInput = fmt.Sprintf("Paper Title: %s\nSection: %s\nInstruction: %s\n\nRaw Experimental Results (IMMUTABLE):\n%s\n\nVerified Literature:\n%s\n\nCurrent Section Text (rewrite ALL of it):\n%s",
+			in.Title, in.SectionTitle, in.Instruction, in.RawMaterials, in.CardsDigest, in.BeforeText)
+		req.MaxCompletionTokens = 4000
+	} else {
+		req.SystemInput = in.ProfBlock +
+			"\nPerform a surgical edit on ONE excerpt strictly following the user's instruction and preserving all experimental numbers verbatim. " +
+			"Return ONLY the replacement text for that excerpt, roughly the same length as the excerpt. " +
+			"Do NOT return the whole section, other paragraphs, headings, or commentary. No markdown fences."
+		req.UserInput = fmt.Sprintf("Section: %s\nInstruction: %s\nRaw Experimental Results:\n%s\n\nVerified Citations:\n%s\n\nExcerpt to revise (%d 字，只返回这一段的替换文本，长度相当):\n%s",
+			in.SectionTitle, in.Instruction, in.RawMaterials, in.CardsDigest, len([]rune(in.BeforeText)), in.BeforeText)
+		req.MaxCompletionTokens = 2800
+	}
+	req.Timeout = 75 * time.Second
+	req.Node = "patch_worker_" + in.SectionID
+	return req
+}
+
+func (m *Manager) RunSurgicalPatchWorker(
+	ctx context.Context,
+	slug, sectionID, selectedQuote, instruction, reviewCommentID, rebuttalReply string,
+	effProf profile.WritingProfile,
+	baseReq llm.CallRequest,
+	workerModel string,
+) (*SectionPatch, error) {
+	bb, err := LoadBlackboard(slug)
+	if err != nil {
+		return nil, err
+	}
+	var target *SectionDoc
+	for i := range bb.Sections {
+		if bb.Sections[i].ID == sectionID {
+			s := bb.Sections[i]
+			target = &s
+			break
+		}
+	}
+	if target == nil {
+		return nil, fmt.Errorf("section %q not found", sectionID)
+	}
+	taskID := fmt.Sprintf("task_patch_%d", time.Now().UnixNano())
+	m.recordTask(slug, TaskNode{
+		ID: taskID, Title: "局部修改补丁: " + target.Title, Kind: "patch",
+		Worker: "PatchWorker", Status: "running", StartedAt: nowISO(),
+	})
+	saID := "sa_patch"
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_patch_" + sectionID, Subject: "生成修订补丁：" + target.Title, Kind: "patch", SectionID: sectionID, Status: "running", Owner: "PatchWorker", WriteScope: []string{"section:" + sectionID}})
+	m.startSubagent(slug, saID, "PatchWorker", "Surgeon", "生成可审阅 Diff："+target.Title)
+	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "llm_surgical_edit" })
+
+	beforeText := strings.TrimSpace(selectedQuote)
+	wholeSection := beforeText == ""
+	if beforeText == "" {
+		beforeText = target.Content
+	}
+	req := buildPatchRequest(baseReq, workerModel, patchRequestInput{
+		ProfBlock:    profile.FormatPromptBlock(effProf),
+		Title:        bb.Title,
+		SectionTitle: target.Title,
+		Instruction:  instruction,
+		RawMaterials: bb.RawMaterials,
+		CardsDigest:  formatCardsForPrompt(bb.PaperCards),
+		BeforeText:   beforeText,
+		WholeSection: wholeSection,
+		SectionID:    sectionID,
+	})
+
+	resp, err := llm.CallLLM(ctx, req)
+	if err != nil {
+		m.recordTask(slug, TaskNode{ID: taskID, Title: "局部修改补丁: " + target.Title, Kind: "patch", Worker: "PatchWorker", Status: "failed", Summary: err.Error(), EndedAt: nowISO()})
+		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))
+		m.UpsertBoardTask(slug, BoardTask{ID: "task_patch_" + sectionID, Subject: "生成修订补丁：" + target.Title, Kind: "patch", SectionID: sectionID, Status: "failed", Owner: "PatchWorker", Result: clipText(err.Error(), 200)})
+		return nil, err
+	}
+	m.recordModelUsage(slug, resp.Model, ModelRoleExecutor, resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostUSD)
+	patch := SectionPatch{
+		ID:              fmt.Sprintf("patch_%d", time.Now().UnixNano()),
+		SectionID:       target.ID,
+		SectionTitle:    target.Title,
+		Rationale:       instruction,
+		Before:          beforeText,
+		After:           strings.TrimSpace(StripMetaPreamble(resp.Content)),
+		RebuttalReply:   rebuttalReply,
+		ReviewCommentID: reviewCommentID,
+		Status:          "pending",
+		CreatedAt:       nowISO(),
+	}
+	_, err = m.WithBlackboard(slug, func(cur *Blackboard) error {
+		cur.Patches = append([]SectionPatch{patch}, cur.Patches...)
+		return nil
+	})
+	m.recordTask(slug, TaskNode{ID: taskID, Title: "局部修改补丁: " + target.Title, Kind: "patch", Worker: "PatchWorker", Status: "done", Summary: "已生成 Diff 补丁等待审阅", EndedAt: nowISO()})
+	m.finishSubagent(slug, saID, "done", "已生成 Diff 补丁等待审阅")
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_patch_" + sectionID, Subject: "生成修订补丁：" + target.Title, Kind: "patch", SectionID: sectionID, Status: "done", Owner: "PatchWorker", Result: "已生成 Diff 待审阅"})
+	m.Events.Publish(events.Event{Project: slug, Type: "patch_proposed", Agent: "PatchWorker", Message: "生成修订补丁: " + target.Title})
+	return &patch, err
+}
+
+// RunPeerReviewSwarm 跑 3 位审稿人并行盲审；面板内部（含 Meta-Summary 与 Rebuttal）
+// 全部使用 executor 模型，避免把审稿这种执行型任务压到 planner 模型上。
+func (m *Manager) RunPeerReviewSwarm(ctx context.Context, slug string, effProf profile.WritingProfile, baseReq llm.CallRequest, workerModel string) (*review.ReviewRound, error) {
+	bb, err := LoadBlackboard(slug)
+	if err != nil {
+		return nil, err
+	}
+	taskID := fmt.Sprintf("task_rev_%d", time.Now().UnixNano())
+	m.recordTask(slug, TaskNode{
+		ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review",
+		Worker: "ReviewPanel(3)", Status: "running", StartedAt: nowISO(),
+	})
+	saID := "sa_review"
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "3 视角盲审与 Rebuttal", Kind: "review", Status: "running", Owner: "ReviewPanel(3)"})
+	m.startSubagent(slug, saID, "ReviewPanel(3)", "Reviewer", "3 位审稿人并行盲审")
+	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "peer_review_panel" })
+
+	secMap := make(map[string]string, len(bb.Sections))
+	for _, s := range bb.Sections {
+		if strings.TrimSpace(s.Content) != "" {
+			secMap[s.ID] = s.Content
+		}
+	}
+	if len(secMap) == 0 {
+		m.recordTask(slug, TaskNode{ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel(3)", Status: "failed", Summary: "尚无正文内容可审阅", EndedAt: nowISO()})
+		m.finishSubagent(slug, saID, "failed", "尚无正文内容可审阅")
+		m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "3 视角盲审与 Rebuttal", Kind: "review", Status: "failed", Owner: "ReviewPanel(3)", Result: "尚无正文内容可审阅"})
+		return nil, fmt.Errorf("no drafted sections available for review")
+	}
+	if strings.TrimSpace(workerModel) == "" {
+		workerModel = baseReq.Model
+	}
+	round, err := review.RunPeerReviewPanel(ctx, len(bb.ReviewRounds)+1, secMap, bb.RawMaterials, bb.PaperCards, profile.FormatPromptBlock(effProf), workerModel, baseReq)
+	if err != nil {
+		m.recordTask(slug, TaskNode{ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel(3)", Status: "failed", Summary: err.Error(), EndedAt: nowISO()})
+		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))
+		m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "3 视角盲审与 Rebuttal", Kind: "review", Status: "failed", Owner: "ReviewPanel(3)", Result: clipText(err.Error(), 200)})
+		return nil, err
+	}
+	_, err = m.WithBlackboard(slug, func(cur *Blackboard) error {
+		cur.ReviewRounds = append(cur.ReviewRounds, *round)
+		rebuildClaimsAndAudit(cur)
+		return nil
+	})
+	m.recordTask(slug, TaskNode{ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel(3)", Status: "done", Summary: fmt.Sprintf("第 %d 轮审稿完成（3 位审稿人）", round.Round), EndedAt: nowISO()})
+	m.finishSubagent(slug, saID, "done", fmt.Sprintf("第 %d 轮审稿完成", round.Round))
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "3 视角盲审与 Rebuttal", Kind: "review", Status: "done", Owner: "ReviewPanel(3)", Result: fmt.Sprintf("第 %d 轮完成", round.Round)})
+	m.appendEpisodic(slug, EpisodicEntry{
+		Kind:     "review_round",
+		Summary:  fmt.Sprintf("第 %d 轮审稿：%s", round.Round, clipText(round.MetaSummary, 160)),
+		Feedback: clipText(strings.Join(round.OptionalExperimentAdvice, "；"), 160),
+	})
+	m.Events.Publish(events.Event{Project: slug, Type: "review_done", Agent: "ReviewPanel", Message: fmt.Sprintf("完成第 %d 轮多角色评审", round.Round)})
+	return round, err
+}
+
+func (m *Manager) RunFigureWorker(ctx context.Context, slug, title, desc, format, sectionID string, baseReq llm.CallRequest, workerModel string) (*publish.FigureAsset, error) {
+	bb, err := LoadBlackboard(slug)
+	if err != nil {
+		return nil, err
+	}
+	ctxText := bb.RawMaterials
+	for _, s := range bb.Sections {
+		if s.ID == sectionID && s.Content != "" {
+			ctxText = s.Content + "\n\n" + ctxText
+			break
+		}
+	}
+	saID := "sa_figure"
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_figure", Subject: "生成学术插图", Kind: "figure", SectionID: sectionID, Status: "running", Owner: "FigureDesigner", WriteScope: []string{"figures"}})
+	m.startSubagent(slug, saID, "FigureDesigner", "Designer", "生成学术插图："+clipText(title, 40))
+	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "llm_diagram" })
+	if strings.TrimSpace(workerModel) == "" {
+		workerModel = baseReq.Model
+	}
+	fig, err := publish.GenerateFigure(ctx, title, desc, ctxText, format, sectionID, workerModel, baseReq)
+	if err != nil {
+		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))
+		m.UpsertBoardTask(slug, BoardTask{ID: "task_figure", Subject: "生成学术插图", Kind: "figure", Status: "failed", Owner: "FigureDesigner", Result: clipText(err.Error(), 200)})
+		return nil, err
+	}
+	_, err = m.WithBlackboard(slug, func(cur *Blackboard) error {
+		cur.Figures = append([]publish.FigureAsset{*fig}, cur.Figures...)
+		return nil
+	})
+	m.Events.Publish(events.Event{Project: slug, Type: "figure_created", Agent: "FigureDesigner", Message: "生成学术图表: " + fig.Title})
+	m.finishSubagent(slug, saID, "done", "已生成 "+fig.Format)
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_figure", Subject: "生成学术插图", Kind: "figure", Status: "done", Owner: "FigureDesigner", Result: fig.Title})
+	return fig, err
+}
+
+func (m *Manager) RunAuditWorker(slug string) ([]publish.ConsistencyIssue, error) {
+	var issues []publish.ConsistencyIssue
+	saID := "sa_audit"
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_audit", Subject: "数值一致性审计", Kind: "audit", Status: "running", Owner: "ConsistencyAuditor"})
+	m.startSubagent(slug, saID, "ConsistencyAuditor", "Verifier", "跨章节数值一致性审计")
+	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "numeric_audit" })
+	_, err := m.WithBlackboard(slug, func(bb *Blackboard) error {
+		rebuildClaimsAndAudit(bb)
+		issues = bb.ConsistencyIssues
+		return nil
+	})
+	status := "done"
+	summary := fmt.Sprintf("发现 %d 项数值差异", len(issues))
+	if err != nil {
+		status = "failed"
+		summary = clipText(err.Error(), 120)
+	}
+	m.finishSubagent(slug, saID, status, summary)
+	m.UpsertBoardTask(slug, BoardTask{ID: "task_audit", Subject: "数值一致性审计", Kind: "audit", Status: status, Owner: "ConsistencyAuditor", Result: summary})
+	m.Events.Publish(events.Event{Project: slug, Type: "audit_done", Agent: "ConsistencyAuditor", Message: fmt.Sprintf("一致性审计完成，发现 %d 项数值差异提醒", len(issues))})
+	return issues, err
+}
+
+func formatCardsForPrompt(cards []research.PaperCard) string {
+	if len(cards) == 0 {
+		return "(No PaperCards fetched yet; do NOT invent citations.)"
+	}
+	var sb strings.Builder
+	for _, c := range cards {
+		sb.WriteString(fmt.Sprintf("- [%s] %s (%d): %s\n", c.CiteKey, c.Title, c.Year, c.KeyFindings))
+	}
+	return sb.String()
+}
+
+func formatOutlineForPrompt(secs []SectionDoc) string {
+	var sb strings.Builder
+	for _, s := range secs {
+		sb.WriteString(fmt.Sprintf("- %s (%s) [%s, %d chars]\n", s.ID, s.Title, s.Status, s.WordCount))
+	}
+	return sb.String()
+}

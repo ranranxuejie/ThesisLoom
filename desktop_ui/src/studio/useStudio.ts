@@ -1,0 +1,496 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  cancelStudioRun,
+  clearChatHistory,
+  connectStudioStream,
+  decidePatch as apiDecidePatch,
+  deleteMemoryRule,
+  fetchMemory,
+  fetchTraces,
+  fetchWorkspace,
+  openStudioProject,
+  retryLastTurn,
+  saveMemoryRule,
+  sendChatTurn,
+  setPaperMode,
+  trashStudioProject,
+  triggerStudioAction,
+} from "./api";
+import type {
+  BoardTask,
+  ConsoleTab,
+  ContextMetrics,
+  EpisodicEntry,
+  HarnessStats,
+  InboxMessage,
+  InboxMode,
+  MemoryRule,
+  PaperMode,
+  PlanStep,
+  ProjectSummary,
+  RuntimeModelSettings,
+  SectionHandoff,
+  StudioEvent,
+  StudioView,
+  StudioWorkspacePayload,
+  SubagentState,
+  ToolCallRecord,
+  TracesPayload,
+} from "./types";
+import type { StudioActions, StudioDerived, StreamingState } from "./contract";
+
+const EMPTY_CONTEXT: ContextMetrics = {
+  estimated_tokens: 0,
+  budget_tokens: 24000,
+  utilization_pct: 0,
+  compaction_count: 0,
+  saved_tokens: 0,
+  pinned_tokens: 0,
+  offloaded_artifacts: 0,
+  indexed_chunks: 0,
+  memory_rules: 0,
+  retrieved_chunks: 0,
+};
+
+const EMPTY_HARNESS: HarnessStats = {
+  total_retries: 0,
+  loop_interceptions: 0,
+  circuit_trips: 0,
+  total_tool_calls: 0,
+  steps_taken: 0,
+  tokens_used: 0,
+  cost_usd: 0,
+};
+
+const EMPTY_STREAM: StreamingState = { text: "", thinking: "", activity: "" };
+
+function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
+  const idx = list.findIndex((x) => x.id === item.id);
+  if (idx < 0) return [...list, item];
+  const next = list.slice();
+  next[idx] = { ...next[idx], ...item };
+  return next;
+}
+
+function previewMode(): boolean {
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).get("preview") === "1";
+}
+
+export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) => void) {
+  const isPreview = useMemo(previewMode, []);
+  const [ws, setWs] = useState<StudioWorkspacePayload | null>(null);
+  const [project, setProject] = useState("");
+  const [running, setRunning] = useState(false);
+  const [streaming, setStreaming] = useState<StreamingState>(EMPTY_STREAM);
+  const [liveToolCalls, setLiveToolCalls] = useState<ToolCallRecord[]>([]);
+  const [plan, setPlan] = useState<PlanStep[]>([]);
+  const [subagents, setSubagents] = useState<SubagentState[]>([]);
+  const [context, setContext] = useState<ContextMetrics>(EMPTY_CONTEXT);
+  const [harness, setHarness] = useState<HarnessStats>(EMPTY_HARNESS);
+  const [memory, setMemory] = useState<MemoryRule[]>([]);
+  const [episodic, setEpisodic] = useState<EpisodicEntry[]>([]);
+  const [board, setBoard] = useState<BoardTask[]>([]);
+  const [inbox, setInbox] = useState<InboxMessage[]>([]);
+  const [handoffs, setHandoffs] = useState<Record<string, SectionHandoff>>({});
+  const [traces, setTraces] = useState<TracesPayload | null>(null);
+  const [events, setEvents] = useState<StudioEvent[]>([]);
+  const [activeView, setView] = useState<StudioView>("chat");
+  const [consoleTab, setConsoleTab] = useState<ConsoleTab>("plan");
+  const [error, setError] = useState("");
+  const runtimeRef = useRef(runtime);
+  runtimeRef.current = runtime;
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const runningRef = useRef(running);
+  runningRef.current = running;
+
+  const applyWorkspace = useCallback((data: StudioWorkspacePayload) => {
+    // 兼容后端历史返回的 string[] 项目列表
+    const projects = ((data.projects || []) as unknown[]).map((p) =>
+      typeof p === "string" ? { name: p } : (p as ProjectSummary),
+    );
+    setWs({ ...data, projects });
+    setProject(data.project);
+    const bb = data.blackboard;
+    setPlan(bb.plan || []);
+    setSubagents(bb.subagents || []);
+    setContext(bb.context_state || EMPTY_CONTEXT);
+    setHarness(bb.harness_stats || EMPTY_HARNESS);
+    setMemory(data.long_term_memory || []);
+    setEpisodic(bb.episodic_memory || []);
+    setBoard(bb.board || []);
+    setInbox(bb.inbox || []);
+    setHandoffs(bb.handoffs || {});
+  }, []);
+
+  const refresh = useCallback(
+    async (targetProject?: string) => {
+      if (isPreview) return;
+      try {
+        const data = await fetchWorkspace(targetProject ?? projectRef.current);
+        applyWorkspace(data);
+        setError("");
+      } catch (e) {
+        setError(String(e));
+        onToast("加载工作区失败: " + String(e));
+      }
+    },
+    [applyWorkspace, isPreview, onToast],
+  );
+
+  // 首次加载 / 预览 fixture
+  useEffect(() => {
+    let alive = true;
+    if (isPreview) {
+      import("./devFixture").then((m) => {
+        if (!alive) return;
+        applyWorkspace(m.previewWorkspace);
+        setPlan(m.previewWorkspace.blackboard.plan || []);
+        setSubagents(m.previewWorkspace.blackboard.subagents || []);
+        setMemory(m.previewWorkspace.long_term_memory || []);
+        setEpisodic(m.previewWorkspace.blackboard.episodic_memory || []);
+        setTraces(m.previewTraces);
+      });
+      return () => {
+        alive = false;
+      };
+    }
+    void refresh();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // SSE
+  useEffect(() => {
+    if (isPreview || !ws?.project) return;
+    const stop = connectStudioStream(ws.project, (ev) => {
+      setEvents((prev) => [...prev.slice(-299), ev]);
+      const d = (ev.data || {}) as Record<string, any>;
+      switch (ev.type) {
+        case "turn_started":
+          setRunning(true);
+          setStreaming({ text: "", thinking: "", activity: "正在规划…", startedAt: Date.now() });
+          setLiveToolCalls([]);
+          break;
+        case "chat_started":
+          setRunning(true);
+          setStreaming((s) => ({ ...s, text: "", thinking: "", activity: "正在规划与检索…", startedAt: s.startedAt || Date.now() }));
+          setLiveToolCalls([]);
+          break;
+        case "chat_delta":
+          setStreaming((s) => ({ ...s, text: s.text + String(d.delta || ""), activity: "" }));
+          break;
+        case "thinking":
+          setStreaming((s) => ({ ...s, thinking: s.thinking + String(d.delta || "") }));
+          break;
+        case "tool_call_started": {
+          const rec: ToolCallRecord = {
+            id: String(d.call_id || ev.id),
+            tool: String(d.tool || ev.message || "tool"),
+            args_preview: String(d.args_preview || ""),
+            status: "running",
+            duration_ms: 0,
+            retries: 0,
+            output_preview: "",
+            started_at: ev.timestamp,
+          };
+          setLiveToolCalls((prev) => upsertById(prev, rec));
+          setStreaming((s) => ({ ...s, activity: `调用 ${rec.tool}` }));
+          break;
+        }
+        case "tool_call_finished": {
+          const id = String(d.call_id || "");
+          setLiveToolCalls((prev) =>
+            prev.map((c) =>
+              c.id === id
+                ? {
+                    ...c,
+                    status: (d.status as ToolCallRecord["status"]) || "done",
+                    duration_ms: Number(d.duration_ms || 0),
+                    retries: Number(d.retries || 0),
+                    output_preview: String(d.output_preview || ""),
+                    artifact_ref: d.artifact_ref ? String(d.artifact_ref) : undefined,
+                    error: d.error ? String(d.error) : undefined,
+                  }
+                : c,
+            ),
+          );
+          setStreaming((s) => ({ ...s, activity: "" }));
+          break;
+        }
+        case "tool_call":
+          setStreaming((s) => ({ ...s, activity: String(ev.message || "执行中…") }));
+          break;
+        case "retry":
+          setHarness((h) => ({ ...h, total_retries: h.total_retries + 1 }));
+          setStreaming((s) => ({ ...s, activity: `重试 ${String(d.scope || "llm")} (第 ${String(d.attempt || 1)} 次)` }));
+          break;
+        case "plan_update":
+          if (Array.isArray(d.plan)) setPlan(d.plan as PlanStep[]);
+          break;
+        case "subagent_update":
+          if (d.subagent) setSubagents((prev) => upsertById(prev, d.subagent as SubagentState));
+          break;
+        case "context_update":
+          if (d.context) setContext(d.context as ContextMetrics);
+          if (d.harness) setHarness(d.harness as HarnessStats);
+          break;
+        case "compaction":
+          setContext((c) => ({
+            ...c,
+            compaction_count: c.compaction_count + 1,
+            saved_tokens: c.saved_tokens + Number(d.saved_tokens || 0),
+            compacted_summary: String(d.summary || c.compacted_summary || ""),
+          }));
+          break;
+        case "retrieval":
+          setContext((c) => ({ ...c, retrieved_chunks: Number(d.count || c.retrieved_chunks) }));
+          break;
+        case "memory_updated":
+          void refresh(projectRef.current);
+          break;
+        case "board_update":
+          if (Array.isArray(d.board)) setBoard(d.board as BoardTask[]);
+          break;
+        case "inbox_update":
+          if (Array.isArray(d.inbox)) setInbox(d.inbox as InboxMessage[]);
+          break;
+        case "handoff_update":
+          if (d.handoffs && typeof d.handoffs === "object") {
+            setHandoffs(d.handoffs as Record<string, SectionHandoff>);
+          }
+          break;
+        case "worker_status":
+        case "task_update":
+          setStreaming((s) => (s.activity ? s : { ...s, activity: String(ev.message || "执行中…") }));
+          break;
+        case "chat_done":
+        case "chat_error":
+        case "turn_done":
+        case "run_cancelled":
+          setRunning(false);
+          setStreaming(EMPTY_STREAM);
+          setStreaming({ ...EMPTY_STREAM });
+          void refresh(projectRef.current);
+          break;
+        case "patch_proposed":
+        case "patch_decided":
+        case "review_done":
+        case "figure_created":
+        case "audit_done":
+        case "profile_updated":
+        case "mode_changed":
+          void refresh(projectRef.current);
+          break;
+        default:
+          break;
+      }
+    });
+    return stop;
+  }, [ws?.project, isPreview, refresh]);
+
+  const actions: StudioActions = useMemo(
+    () => ({
+      refresh,
+      async sendChat(text: string, mode: InboxMode = "queue") {
+        const msg = text.trim();
+        if (!msg) return;
+        if (isPreview) {
+          onToast("预览模式：已模拟发送");
+          return;
+        }
+        // 运行中：入队而不是抢跑（steer 下一步生效 / queue 下一轮 / interrupt 打断）
+        if (runningRef.current) {
+          try {
+            const res = await sendChatTurn(projectRef.current, msg, runtimeRef.current, mode);
+            onToast(
+              res.queued
+                ? mode === "steer"
+                  ? "插话已排队：将在下一步生效"
+                  : mode === "interrupt"
+                    ? "已打断当前运行，插话作为下一轮输入"
+                    : "已排队：将在本轮结束后作为下一轮输入"
+                : "已发送",
+            );
+          } catch (e) {
+            onToast(String(e));
+          }
+          return;
+        }
+        setRunning(true);
+        setStreaming({ text: "", thinking: "", activity: "正在提交…", pendingUser: msg, startedAt: Date.now() });
+        setLiveToolCalls([]);
+        try {
+          await sendChatTurn(projectRef.current, msg, runtimeRef.current, mode);
+        } catch (e) {
+          setRunning(false);
+          setStreaming(EMPTY_STREAM);
+          onToast(String(e));
+        }
+      },
+      async retryLast() {
+        if (isPreview) return onToast("预览模式：已模拟重试");
+        try {
+          const res = await retryLastTurn(projectRef.current, runtimeRef.current);
+          if (!res.retried) onToast("没有可重试的轮次");
+          else {
+            setRunning(true);
+            setLiveToolCalls([]);
+          }
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      cancel() {
+        if (isPreview) return;
+        void cancelStudioRun(projectRef.current).then(() => {
+          setRunning(false);
+          setStreaming(EMPTY_STREAM);
+          onToast("已请求中断");
+        });
+      },
+      async switchProject(name: string) {
+        if (isPreview) {
+          setProject(name);
+          return;
+        }
+        try {
+          await openStudioProject(name);
+          setProject(name);
+          setView("chat");
+          setStreaming(EMPTY_STREAM);
+          await refresh(name);
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async createProject(name: string) {
+        const n = name.trim();
+        if (!n) return;
+        try {
+          await openStudioProject(n);
+          setProject(n);
+          await refresh(n);
+          onToast(`已创建并切换到项目 ${n}`);
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async deleteProject(name: string) {
+        try {
+          await trashStudioProject(name);
+          onToast(`已移入回收站: ${name}`);
+          await refresh();
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async setMode(mode: PaperMode) {
+        if (isPreview) return;
+        try {
+          await setPaperMode(projectRef.current, mode);
+          await refresh();
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async decidePatch(patchId: string, decision: "accept" | "reject") {
+        try {
+          await apiDecidePatch(projectRef.current, patchId, decision);
+          onToast(decision === "accept" ? "已应用补丁" : "已拒绝补丁");
+          await refresh();
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async runAction(action, params = {}) {
+        try {
+          await triggerStudioAction(projectRef.current, action, params, runtimeRef.current);
+          onToast(`已启动任务: ${action}`);
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async saveRule(ruleText, category, topicKey) {
+        if (isPreview) {
+          onToast("预览模式：规则未写入（需连接后端）");
+          return;
+        }
+        try {
+          const res = await saveMemoryRule(projectRef.current, ruleText, category, topicKey, true, "project");
+          onToast(res.ok ? "已写入长期记忆" : String(res.message || "写入失败"));
+          await refresh();
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async removeRule(ruleId: string) {
+        if (isPreview) {
+          setMemory((prev) => prev.filter((r) => r.rule_id !== ruleId));
+          return;
+        }
+        try {
+          await deleteMemoryRule(projectRef.current, ruleId);
+          setMemory((prev) => prev.filter((r) => r.rule_id !== ruleId));
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async loadTraces(traceId?: string) {
+        if (isPreview) return;
+        try {
+          setTraces(await fetchTraces(projectRef.current, traceId || ""));
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      setView,
+      setConsoleTab,
+      toast: onToast,
+    }),
+    [refresh, isPreview, onToast],
+  );
+
+  const state: StudioDerived = {
+    ws,
+    project,
+    running,
+    streaming,
+    liveToolCalls,
+    plan,
+    subagents,
+    context,
+    harness,
+    memory,
+    episodic,
+    board,
+    inbox,
+    handoffs,
+    traces,
+    events,
+    activeView,
+    consoleTab,
+    error,
+  };
+
+  return { state, actions, isPreview, loadMemory: useCallback(async () => {
+    if (isPreview) return;
+    try {
+      const m = await fetchMemory(projectRef.current);
+      setMemory(m.rules || []);
+      setEpisodic(m.episodic || []);
+    } catch {
+      /* 记忆面板为增强信息，失败不打断主流程 */
+    }
+  }, [isPreview]), clearChat: useCallback(async () => {
+    try {
+      await clearChatHistory(projectRef.current);
+      await refresh();
+    } catch (e) {
+      onToast(String(e));
+    }
+  }, [refresh, onToast]) };
+}

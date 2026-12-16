@@ -1,10 +1,14 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import App from "./App";
+import { StudioApp } from "./studio/StudioApp";
 import "./styles.css";
+import "./theme-monochrome.css";
+import "./studio/studio.css";
+import "./studio/chat.css";
+import "./studio/console.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <App />
+    <StudioApp />
   </React.StrictMode>,
 );

@@ -3112,3 +3112,25 @@ textarea {
     max-width: calc(100vw - 16px);
   }
 }
+
+
+/* V2 Observability / Trace / Citation Panel */
+.obs-panel { display: flex; flex-direction: column; gap: 14px; }
+.obs-toolbar { display: flex; gap: 10px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
+.obs-toolbar-left { display: flex; gap: 10px; align-items: center; }
+.obs-rag-input { flex: 1; min-width: 260px; padding: 8px 10px; border-radius: 8px; border: 1px solid #d4cbbd; }
+.obs-waterfall { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.obs-span-row { padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, 0.72); border: 1px solid #e6ddd0; }
+.obs-span-row.obs-span-err { border-color: #dc2626; background: #fef2f2; }
+.obs-span-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; margin-bottom: 4px; }
+.obs-span-sub { color: #5b6470; font-family: ui-monospace, SFMono-Regular, monospace; }
+.obs-kind-tag { padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; background: #e5e7eb; color: #1f2937; }
+.obs-kind-tag.kind-llm { background: #dbeafe; color: #1d4ed8; }
+.obs-kind-tag.kind-tool { background: #dcfce7; color: #15803d; }
+.obs-kind-tag.kind-agent_loop { background: #f3e8ff; color: #7e22ce; }
+.obs-kind-tag.kind-rag, .obs-kind-tag.kind-verifier { background: #fef3c7; color: #b45309; }
+.obs-bar-track { height: 6px; border-radius: 999px; background: #ece5da; overflow: hidden; }
+.obs-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #0f766e, #2563eb); }
+.obs-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.obs-card { padding: 10px; border-radius: 8px; background: #fff; border: 1px solid #e5d7c7; font-size: 13px; }
+.obs-warn { color: #b91c1c; font-weight: 600; margin-top: 4px; }

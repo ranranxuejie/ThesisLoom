@@ -1,0 +1,1310 @@
+[
+  {
+    "id": "T01",
+    "domain": "Intelligent Transportation",
+    "topic": "Adaptive Dynamic Reinforcement Learning for Urban Traffic Signal Control",
+    "method_name": "ADRL-TSC",
+    "dataset": "SUMO-Beijing64",
+    "baseline_name": "MAPPO",
+    "gain_vs_heuristic": 28.4,
+    "gain_vs_baseline": 18.5,
+    "year": 2025,
+    "negative_constraints": [
+      "Do not extrapolate simulation delay results to unverified highway toll networks"
+    ],
+    "terminology": {
+      "ADRL-TSC": "Adaptive Dynamic Reinforcement Learning for Urban Traffic Signal Control",
+      "SUMO-Beijing64": "Primary benchmark for Intelligent Transportation"
+    },
+    "corpus": [
+      {
+        "doc_id": "T01_core_exp",
+        "title": "ADRL-TSC Primary Experimental Evaluation on SUMO-Beijing64",
+        "source_type": "material",
+        "year": 2025,
+        "text": "# Primary Results of ADRL-TSC\nEvaluated on SUMO-Beijing64, ADRL-TSC achieves a 28.4% improvement over standard heuristics and outperforms MAPPO by 18.5% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T01_baseline_mappo",
+        "title": "MAPPO: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# MAPPO Methodology and Limitations\nPrior work MAPPO established strong results on SUMO-Beijing64 in 2024, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T01_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Intelligent Transportation",
+        "source_type": "paper",
+        "year": 2025,
+        "text": "# Open Research Gaps in Intelligent Transportation\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Intelligent Transportation."
+      },
+      {
+        "doc_id": "T01_ablation_note",
+        "title": "ADRL-TSC Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2025,
+        "text": "# Stress Test Findings\nUnder 400% load surge on SUMO-Beijing64, MAPPO collapses after 4100 steps while ADRL-TSC maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T01_distractor_old",
+        "title": "Historical Overview of Legacy Intelligent Transportation Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Intelligent Transportation from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Intelligent Transportation throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T01_distractor_misc",
+        "title": "Benchmarking Intelligent Transportation Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Intelligent Transportation simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T01_distractor_survey2",
+        "title": "Reproducibility Checklist for Intelligent Transportation Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Intelligent Transportation emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T01_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Intelligent Transportation Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Intelligent Transportation analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on SUMO-Beijing64."
+      },
+      {
+        "doc_id": "T01_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Intelligent Transportation",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Intelligent Transportation evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "ADRL-TSC 28.4% 18.5% SUMO-Beijing64",
+        "relevant_doc_ids": [
+          "T01_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of MAPPO 2024",
+        "relevant_doc_ids": [
+          "T01_baseline_mappo"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge ADRL-TSC",
+        "relevant_doc_ids": [
+          "T01_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Intelligent Transportation",
+        "relevant_doc_ids": [
+          "T01_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T02",
+    "domain": "LLM Systems",
+    "topic": "Speculative Decoding with Tree-Structured KV Cache Compression for Long-Context Serving",
+    "method_name": "TreeSpec-KV",
+    "dataset": "LongBench-32K",
+    "baseline_name": "Medusa-v2",
+    "gain_vs_heuristic": 2.45,
+    "gain_vs_baseline": 34.2,
+    "year": 2025,
+    "negative_constraints": [
+      "Never report synthetic microbenchmark throughput as end-to-end production SLA"
+    ],
+    "terminology": {
+      "TreeSpec-KV": "Speculative Decoding with Tree-Structured KV Cache Compression for Long-Context Serving",
+      "LongBench-32K": "Primary benchmark for LLM Systems"
+    },
+    "corpus": [
+      {
+        "doc_id": "T02_core_exp",
+        "title": "TreeSpec-KV Primary Experimental Evaluation on LongBench-32K",
+        "source_type": "material",
+        "year": 2025,
+        "text": "# Primary Results of TreeSpec-KV\nEvaluated on LongBench-32K, TreeSpec-KV achieves a 2.45% improvement over standard heuristics and outperforms Medusa-v2 by 34.2% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T02_baseline_medusav2",
+        "title": "Medusa-v2: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# Medusa-v2 Methodology and Limitations\nPrior work Medusa-v2 established strong results on LongBench-32K in 2024, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T02_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in LLM Systems",
+        "source_type": "paper",
+        "year": 2025,
+        "text": "# Open Research Gaps in LLM Systems\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in LLM Systems."
+      },
+      {
+        "doc_id": "T02_ablation_note",
+        "title": "TreeSpec-KV Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2025,
+        "text": "# Stress Test Findings\nUnder 400% load surge on LongBench-32K, Medusa-v2 collapses after 4100 steps while TreeSpec-KV maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T02_distractor_old",
+        "title": "Historical Overview of Legacy LLM Systems Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in LLM Systems from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss LLM Systems throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T02_distractor_misc",
+        "title": "Benchmarking LLM Systems Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running LLM Systems simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T02_distractor_survey2",
+        "title": "Reproducibility Checklist for LLM Systems Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for LLM Systems emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T02_distractor_theory",
+        "title": "Theoretical Convergence Bounds in LLM Systems Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in LLM Systems analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on LongBench-32K."
+      },
+      {
+        "doc_id": "T02_distractor_deploy",
+        "title": "Edge Deployment Latency Study for LLM Systems",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for LLM Systems evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "TreeSpec-KV 2.45% 34.2% LongBench-32K",
+        "relevant_doc_ids": [
+          "T02_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of Medusa-v2 2024",
+        "relevant_doc_ids": [
+          "T02_baseline_medusav2"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge TreeSpec-KV",
+        "relevant_doc_ids": [
+          "T02_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview LLM Systems",
+        "relevant_doc_ids": [
+          "T02_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T03",
+    "domain": "Autonomous Driving",
+    "topic": "BEV Occupancy World Models for End-to-End Trajectory Planning under Occlusion",
+    "method_name": "OccWorld-BEV",
+    "dataset": "nuScenes-Occ",
+    "baseline_name": "UniAD",
+    "gain_vs_heuristic": 19.6,
+    "gain_vs_baseline": 14.8,
+    "year": 2024,
+    "negative_constraints": [
+      "Do not claim zero collision rate under unmodeled snowstorm sensor dropout"
+    ],
+    "terminology": {
+      "OccWorld-BEV": "BEV Occupancy World Models for End-to-End Trajectory Planning under Occlusion",
+      "nuScenes-Occ": "Primary benchmark for Autonomous Driving"
+    },
+    "corpus": [
+      {
+        "doc_id": "T03_core_exp",
+        "title": "OccWorld-BEV Primary Experimental Evaluation on nuScenes-Occ",
+        "source_type": "material",
+        "year": 2024,
+        "text": "# Primary Results of OccWorld-BEV\nEvaluated on nuScenes-Occ, OccWorld-BEV achieves a 19.6% improvement over standard heuristics and outperforms UniAD by 14.8% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T03_baseline_uniad",
+        "title": "UniAD: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "# UniAD Methodology and Limitations\nPrior work UniAD established strong results on nuScenes-Occ in 2023, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T03_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Autonomous Driving",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# Open Research Gaps in Autonomous Driving\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Autonomous Driving."
+      },
+      {
+        "doc_id": "T03_ablation_note",
+        "title": "OccWorld-BEV Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2024,
+        "text": "# Stress Test Findings\nUnder 400% load surge on nuScenes-Occ, UniAD collapses after 4100 steps while OccWorld-BEV maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T03_distractor_old",
+        "title": "Historical Overview of Legacy Autonomous Driving Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Autonomous Driving from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Autonomous Driving throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T03_distractor_misc",
+        "title": "Benchmarking Autonomous Driving Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Autonomous Driving simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T03_distractor_survey2",
+        "title": "Reproducibility Checklist for Autonomous Driving Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Autonomous Driving emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T03_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Autonomous Driving Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Autonomous Driving analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on nuScenes-Occ."
+      },
+      {
+        "doc_id": "T03_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Autonomous Driving",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Autonomous Driving evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "OccWorld-BEV 19.6% 14.8% nuScenes-Occ",
+        "relevant_doc_ids": [
+          "T03_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of UniAD 2023",
+        "relevant_doc_ids": [
+          "T03_baseline_uniad"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge OccWorld-BEV",
+        "relevant_doc_ids": [
+          "T03_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Autonomous Driving",
+        "relevant_doc_ids": [
+          "T03_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T04",
+    "domain": "Biomedical AI",
+    "topic": "Cross-Modal Protein Pocket Diffusion for De Novo Covalent Ligand Generation",
+    "method_name": "CovDiff-3D",
+    "dataset": "CrossDocked2020",
+    "baseline_name": "TargetDiff",
+    "gain_vs_heuristic": 23.1,
+    "gain_vs_baseline": 16.4,
+    "year": 2025,
+    "negative_constraints": [
+      "Never present in-silico docking affinity as clinical wet-lab efficacy"
+    ],
+    "terminology": {
+      "CovDiff-3D": "Cross-Modal Protein Pocket Diffusion for De Novo Covalent Ligand Generation",
+      "CrossDocked2020": "Primary benchmark for Biomedical AI"
+    },
+    "corpus": [
+      {
+        "doc_id": "T04_core_exp",
+        "title": "CovDiff-3D Primary Experimental Evaluation on CrossDocked2020",
+        "source_type": "material",
+        "year": 2025,
+        "text": "# Primary Results of CovDiff-3D\nEvaluated on CrossDocked2020, CovDiff-3D achieves a 23.1% improvement over standard heuristics and outperforms TargetDiff by 16.4% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T04_baseline_targetdiff",
+        "title": "TargetDiff: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# TargetDiff Methodology and Limitations\nPrior work TargetDiff established strong results on CrossDocked2020 in 2024, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T04_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Biomedical AI",
+        "source_type": "paper",
+        "year": 2025,
+        "text": "# Open Research Gaps in Biomedical AI\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Biomedical AI."
+      },
+      {
+        "doc_id": "T04_ablation_note",
+        "title": "CovDiff-3D Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2025,
+        "text": "# Stress Test Findings\nUnder 400% load surge on CrossDocked2020, TargetDiff collapses after 4100 steps while CovDiff-3D maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T04_distractor_old",
+        "title": "Historical Overview of Legacy Biomedical AI Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Biomedical AI from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Biomedical AI throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T04_distractor_misc",
+        "title": "Benchmarking Biomedical AI Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Biomedical AI simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T04_distractor_survey2",
+        "title": "Reproducibility Checklist for Biomedical AI Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Biomedical AI emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T04_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Biomedical AI Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Biomedical AI analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on CrossDocked2020."
+      },
+      {
+        "doc_id": "T04_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Biomedical AI",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Biomedical AI evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "CovDiff-3D 23.1% 16.4% CrossDocked2020",
+        "relevant_doc_ids": [
+          "T04_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of TargetDiff 2024",
+        "relevant_doc_ids": [
+          "T04_baseline_targetdiff"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge CovDiff-3D",
+        "relevant_doc_ids": [
+          "T04_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Biomedical AI",
+        "relevant_doc_ids": [
+          "T04_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T05",
+    "domain": "Robotics",
+    "topic": "Hierarchical Vision-Language-Action Policies for Bimanual Deformable Manipulation",
+    "method_name": "BiVLA-Hier",
+    "dataset": "RLBench-Bi",
+    "baseline_name": "ACT-Plus",
+    "gain_vs_heuristic": 31.7,
+    "gain_vs_baseline": 21.3,
+    "year": 2025,
+    "negative_constraints": [
+      "Do not report teleoperation demonstrations as autonomous zero-shot success"
+    ],
+    "terminology": {
+      "BiVLA-Hier": "Hierarchical Vision-Language-Action Policies for Bimanual Deformable Manipulation",
+      "RLBench-Bi": "Primary benchmark for Robotics"
+    },
+    "corpus": [
+      {
+        "doc_id": "T05_core_exp",
+        "title": "BiVLA-Hier Primary Experimental Evaluation on RLBench-Bi",
+        "source_type": "material",
+        "year": 2025,
+        "text": "# Primary Results of BiVLA-Hier\nEvaluated on RLBench-Bi, BiVLA-Hier achieves a 31.7% improvement over standard heuristics and outperforms ACT-Plus by 21.3% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T05_baseline_actplus",
+        "title": "ACT-Plus: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# ACT-Plus Methodology and Limitations\nPrior work ACT-Plus established strong results on RLBench-Bi in 2024, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T05_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Robotics",
+        "source_type": "paper",
+        "year": 2025,
+        "text": "# Open Research Gaps in Robotics\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Robotics."
+      },
+      {
+        "doc_id": "T05_ablation_note",
+        "title": "BiVLA-Hier Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2025,
+        "text": "# Stress Test Findings\nUnder 400% load surge on RLBench-Bi, ACT-Plus collapses after 4100 steps while BiVLA-Hier maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T05_distractor_old",
+        "title": "Historical Overview of Legacy Robotics Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Robotics from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Robotics throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T05_distractor_misc",
+        "title": "Benchmarking Robotics Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Robotics simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T05_distractor_survey2",
+        "title": "Reproducibility Checklist for Robotics Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Robotics emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T05_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Robotics Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Robotics analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on RLBench-Bi."
+      },
+      {
+        "doc_id": "T05_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Robotics",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Robotics evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "BiVLA-Hier 31.7% 21.3% RLBench-Bi",
+        "relevant_doc_ids": [
+          "T05_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of ACT-Plus 2024",
+        "relevant_doc_ids": [
+          "T05_baseline_actplus"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge BiVLA-Hier",
+        "relevant_doc_ids": [
+          "T05_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Robotics",
+        "relevant_doc_ids": [
+          "T05_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T06",
+    "domain": "Smart Grid & Energy",
+    "topic": "Physics-Informed Graph Neural Networks for Real-Time Microgrid Stability Control",
+    "method_name": "PI-GridGNN",
+    "dataset": "IEEE-118Bus",
+    "baseline_name": "OPF-Net",
+    "gain_vs_heuristic": 41.2,
+    "gain_vs_baseline": 26.9,
+    "year": 2024,
+    "negative_constraints": [
+      "Avoid assuming lossless AC transmission lines in distribution feeders"
+    ],
+    "terminology": {
+      "PI-GridGNN": "Physics-Informed Graph Neural Networks for Real-Time Microgrid Stability Control",
+      "IEEE-118Bus": "Primary benchmark for Smart Grid & Energy"
+    },
+    "corpus": [
+      {
+        "doc_id": "T06_core_exp",
+        "title": "PI-GridGNN Primary Experimental Evaluation on IEEE-118Bus",
+        "source_type": "material",
+        "year": 2024,
+        "text": "# Primary Results of PI-GridGNN\nEvaluated on IEEE-118Bus, PI-GridGNN achieves a 41.2% improvement over standard heuristics and outperforms OPF-Net by 26.9% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T06_baseline_opfnet",
+        "title": "OPF-Net: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "# OPF-Net Methodology and Limitations\nPrior work OPF-Net established strong results on IEEE-118Bus in 2023, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T06_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Smart Grid & Energy",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# Open Research Gaps in Smart Grid & Energy\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Smart Grid & Energy."
+      },
+      {
+        "doc_id": "T06_ablation_note",
+        "title": "PI-GridGNN Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2024,
+        "text": "# Stress Test Findings\nUnder 400% load surge on IEEE-118Bus, OPF-Net collapses after 4100 steps while PI-GridGNN maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T06_distractor_old",
+        "title": "Historical Overview of Legacy Smart Grid & Energy Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Smart Grid & Energy from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Smart Grid & Energy throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T06_distractor_misc",
+        "title": "Benchmarking Smart Grid & Energy Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Smart Grid & Energy simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T06_distractor_survey2",
+        "title": "Reproducibility Checklist for Smart Grid & Energy Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Smart Grid & Energy emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T06_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Smart Grid & Energy Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Smart Grid & Energy analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on IEEE-118Bus."
+      },
+      {
+        "doc_id": "T06_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Smart Grid & Energy",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Smart Grid & Energy evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "PI-GridGNN 41.2% 26.9% IEEE-118Bus",
+        "relevant_doc_ids": [
+          "T06_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of OPF-Net 2023",
+        "relevant_doc_ids": [
+          "T06_baseline_opfnet"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge PI-GridGNN",
+        "relevant_doc_ids": [
+          "T06_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Smart Grid & Energy",
+        "relevant_doc_ids": [
+          "T06_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T07",
+    "domain": "Cybersecurity",
+    "topic": "Multi-Agent Automated Vulnerability Triage and Patch Synthesis for Rust Microservices",
+    "method_name": "RustGuard-MA",
+    "dataset": "CVE-RustBench",
+    "baseline_name": "VulRepair",
+    "gain_vs_heuristic": 37.5,
+    "gain_vs_baseline": 22.8,
+    "year": 2025,
+    "negative_constraints": [
+      "Never execute unverified exploit payloads outside isolated sandboxes"
+    ],
+    "terminology": {
+      "RustGuard-MA": "Multi-Agent Automated Vulnerability Triage and Patch Synthesis for Rust Microservices",
+      "CVE-RustBench": "Primary benchmark for Cybersecurity"
+    },
+    "corpus": [
+      {
+        "doc_id": "T07_core_exp",
+        "title": "RustGuard-MA Primary Experimental Evaluation on CVE-RustBench",
+        "source_type": "material",
+        "year": 2025,
+        "text": "# Primary Results of RustGuard-MA\nEvaluated on CVE-RustBench, RustGuard-MA achieves a 37.5% improvement over standard heuristics and outperforms VulRepair by 22.8% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T07_baseline_vulrepair",
+        "title": "VulRepair: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# VulRepair Methodology and Limitations\nPrior work VulRepair established strong results on CVE-RustBench in 2024, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T07_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Cybersecurity",
+        "source_type": "paper",
+        "year": 2025,
+        "text": "# Open Research Gaps in Cybersecurity\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Cybersecurity."
+      },
+      {
+        "doc_id": "T07_ablation_note",
+        "title": "RustGuard-MA Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2025,
+        "text": "# Stress Test Findings\nUnder 400% load surge on CVE-RustBench, VulRepair collapses after 4100 steps while RustGuard-MA maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T07_distractor_old",
+        "title": "Historical Overview of Legacy Cybersecurity Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Cybersecurity from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Cybersecurity throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T07_distractor_misc",
+        "title": "Benchmarking Cybersecurity Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Cybersecurity simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T07_distractor_survey2",
+        "title": "Reproducibility Checklist for Cybersecurity Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Cybersecurity emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T07_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Cybersecurity Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Cybersecurity analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on CVE-RustBench."
+      },
+      {
+        "doc_id": "T07_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Cybersecurity",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Cybersecurity evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "RustGuard-MA 37.5% 22.8% CVE-RustBench",
+        "relevant_doc_ids": [
+          "T07_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of VulRepair 2024",
+        "relevant_doc_ids": [
+          "T07_baseline_vulrepair"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge RustGuard-MA",
+        "relevant_doc_ids": [
+          "T07_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Cybersecurity",
+        "relevant_doc_ids": [
+          "T07_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T08",
+    "domain": "Information Retrieval",
+    "topic": "Hybrid Late-Interaction Dense and Sparse Indexing for Multilingual Patent Search",
+    "method_name": "PatFuse-RRF",
+    "dataset": "CLEF-IP-2024",
+    "baseline_name": "ColBERTv2",
+    "gain_vs_heuristic": 14.9,
+    "gain_vs_baseline": 11.6,
+    "year": 2024,
+    "negative_constraints": [
+      "Do not mix training patent claims with test-split prior art citations"
+    ],
+    "terminology": {
+      "PatFuse-RRF": "Hybrid Late-Interaction Dense and Sparse Indexing for Multilingual Patent Search",
+      "CLEF-IP-2024": "Primary benchmark for Information Retrieval"
+    },
+    "corpus": [
+      {
+        "doc_id": "T08_core_exp",
+        "title": "PatFuse-RRF Primary Experimental Evaluation on CLEF-IP-2024",
+        "source_type": "material",
+        "year": 2024,
+        "text": "# Primary Results of PatFuse-RRF\nEvaluated on CLEF-IP-2024, PatFuse-RRF achieves a 14.9% improvement over standard heuristics and outperforms ColBERTv2 by 11.6% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T08_baseline_colbertv2",
+        "title": "ColBERTv2: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "# ColBERTv2 Methodology and Limitations\nPrior work ColBERTv2 established strong results on CLEF-IP-2024 in 2023, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T08_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Information Retrieval",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# Open Research Gaps in Information Retrieval\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Information Retrieval."
+      },
+      {
+        "doc_id": "T08_ablation_note",
+        "title": "PatFuse-RRF Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2024,
+        "text": "# Stress Test Findings\nUnder 400% load surge on CLEF-IP-2024, ColBERTv2 collapses after 4100 steps while PatFuse-RRF maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T08_distractor_old",
+        "title": "Historical Overview of Legacy Information Retrieval Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Information Retrieval from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Information Retrieval throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T08_distractor_misc",
+        "title": "Benchmarking Information Retrieval Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Information Retrieval simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T08_distractor_survey2",
+        "title": "Reproducibility Checklist for Information Retrieval Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Information Retrieval emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T08_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Information Retrieval Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Information Retrieval analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on CLEF-IP-2024."
+      },
+      {
+        "doc_id": "T08_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Information Retrieval",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Information Retrieval evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "PatFuse-RRF 14.9% 11.6% CLEF-IP-2024",
+        "relevant_doc_ids": [
+          "T08_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of ColBERTv2 2023",
+        "relevant_doc_ids": [
+          "T08_baseline_colbertv2"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge PatFuse-RRF",
+        "relevant_doc_ids": [
+          "T08_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Information Retrieval",
+        "relevant_doc_ids": [
+          "T08_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T09",
+    "domain": "Medical Imaging",
+    "topic": "Federated Self-Supervised 3D MRI Segmentation under Severe Site Distribution Shift",
+    "method_name": "FedSeg-3D",
+    "dataset": "BraTS-MultiSite",
+    "baseline_name": "FedProx",
+    "gain_vs_heuristic": 12.8,
+    "gain_vs_baseline": 9.4,
+    "year": 2025,
+    "negative_constraints": [
+      "Never expose patient-identifiable DICOM headers in federated updates"
+    ],
+    "terminology": {
+      "FedSeg-3D": "Federated Self-Supervised 3D MRI Segmentation under Severe Site Distribution Shift",
+      "BraTS-MultiSite": "Primary benchmark for Medical Imaging"
+    },
+    "corpus": [
+      {
+        "doc_id": "T09_core_exp",
+        "title": "FedSeg-3D Primary Experimental Evaluation on BraTS-MultiSite",
+        "source_type": "material",
+        "year": 2025,
+        "text": "# Primary Results of FedSeg-3D\nEvaluated on BraTS-MultiSite, FedSeg-3D achieves a 12.8% improvement over standard heuristics and outperforms FedProx by 9.4% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T09_baseline_fedprox",
+        "title": "FedProx: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# FedProx Methodology and Limitations\nPrior work FedProx established strong results on BraTS-MultiSite in 2024, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T09_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Medical Imaging",
+        "source_type": "paper",
+        "year": 2025,
+        "text": "# Open Research Gaps in Medical Imaging\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Medical Imaging."
+      },
+      {
+        "doc_id": "T09_ablation_note",
+        "title": "FedSeg-3D Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2025,
+        "text": "# Stress Test Findings\nUnder 400% load surge on BraTS-MultiSite, FedProx collapses after 4100 steps while FedSeg-3D maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T09_distractor_old",
+        "title": "Historical Overview of Legacy Medical Imaging Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Medical Imaging from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Medical Imaging throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T09_distractor_misc",
+        "title": "Benchmarking Medical Imaging Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Medical Imaging simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T09_distractor_survey2",
+        "title": "Reproducibility Checklist for Medical Imaging Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Medical Imaging emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T09_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Medical Imaging Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Medical Imaging analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on BraTS-MultiSite."
+      },
+      {
+        "doc_id": "T09_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Medical Imaging",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Medical Imaging evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "FedSeg-3D 12.8% 9.4% BraTS-MultiSite",
+        "relevant_doc_ids": [
+          "T09_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of FedProx 2024",
+        "relevant_doc_ids": [
+          "T09_baseline_fedprox"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge FedSeg-3D",
+        "relevant_doc_ids": [
+          "T09_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Medical Imaging",
+        "relevant_doc_ids": [
+          "T09_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T10",
+    "domain": "Quantitative Finance",
+    "topic": "Regime-Switching Temporal Fusion Transformers for Limit Order Book Alpha Forecasting",
+    "method_name": "RS-LOBTFT",
+    "dataset": "FI-2010-LOB",
+    "baseline_name": "DeepLOB",
+    "gain_vs_heuristic": 17.3,
+    "gain_vs_baseline": 13.1,
+    "year": 2024,
+    "negative_constraints": [
+      "Do not ignore transaction slippage and market impact costs in backtests"
+    ],
+    "terminology": {
+      "RS-LOBTFT": "Regime-Switching Temporal Fusion Transformers for Limit Order Book Alpha Forecasting",
+      "FI-2010-LOB": "Primary benchmark for Quantitative Finance"
+    },
+    "corpus": [
+      {
+        "doc_id": "T10_core_exp",
+        "title": "RS-LOBTFT Primary Experimental Evaluation on FI-2010-LOB",
+        "source_type": "material",
+        "year": 2024,
+        "text": "# Primary Results of RS-LOBTFT\nEvaluated on FI-2010-LOB, RS-LOBTFT achieves a 17.3% improvement over standard heuristics and outperforms DeepLOB by 13.1% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T10_baseline_deeplob",
+        "title": "DeepLOB: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "# DeepLOB Methodology and Limitations\nPrior work DeepLOB established strong results on FI-2010-LOB in 2023, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T10_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Quantitative Finance",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# Open Research Gaps in Quantitative Finance\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Quantitative Finance."
+      },
+      {
+        "doc_id": "T10_ablation_note",
+        "title": "RS-LOBTFT Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2024,
+        "text": "# Stress Test Findings\nUnder 400% load surge on FI-2010-LOB, DeepLOB collapses after 4100 steps while RS-LOBTFT maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T10_distractor_old",
+        "title": "Historical Overview of Legacy Quantitative Finance Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Quantitative Finance from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Quantitative Finance throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T10_distractor_misc",
+        "title": "Benchmarking Quantitative Finance Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Quantitative Finance simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T10_distractor_survey2",
+        "title": "Reproducibility Checklist for Quantitative Finance Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Quantitative Finance emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T10_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Quantitative Finance Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Quantitative Finance analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on FI-2010-LOB."
+      },
+      {
+        "doc_id": "T10_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Quantitative Finance",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Quantitative Finance evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "RS-LOBTFT 17.3% 13.1% FI-2010-LOB",
+        "relevant_doc_ids": [
+          "T10_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of DeepLOB 2023",
+        "relevant_doc_ids": [
+          "T10_baseline_deeplob"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge RS-LOBTFT",
+        "relevant_doc_ids": [
+          "T10_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Quantitative Finance",
+        "relevant_doc_ids": [
+          "T10_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T11",
+    "domain": "Materials Science",
+    "topic": "Equivariant Crystal Graph Potentials for Solid-State Lithium Electrolyte Discovery",
+    "method_name": "EquiLi-GNN",
+    "dataset": "MaterialsProject-Li",
+    "baseline_name": "M3GNet",
+    "gain_vs_heuristic": 29.5,
+    "gain_vs_baseline": 19.2,
+    "year": 2025,
+    "negative_constraints": [
+      "Never extrapolate DFT formation energy below 150K without phonon checks"
+    ],
+    "terminology": {
+      "EquiLi-GNN": "Equivariant Crystal Graph Potentials for Solid-State Lithium Electrolyte Discovery",
+      "MaterialsProject-Li": "Primary benchmark for Materials Science"
+    },
+    "corpus": [
+      {
+        "doc_id": "T11_core_exp",
+        "title": "EquiLi-GNN Primary Experimental Evaluation on MaterialsProject-Li",
+        "source_type": "material",
+        "year": 2025,
+        "text": "# Primary Results of EquiLi-GNN\nEvaluated on MaterialsProject-Li, EquiLi-GNN achieves a 29.5% improvement over standard heuristics and outperforms M3GNet by 19.2% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T11_baseline_m3gnet",
+        "title": "M3GNet: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# M3GNet Methodology and Limitations\nPrior work M3GNet established strong results on MaterialsProject-Li in 2024, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T11_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Materials Science",
+        "source_type": "paper",
+        "year": 2025,
+        "text": "# Open Research Gaps in Materials Science\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Materials Science."
+      },
+      {
+        "doc_id": "T11_ablation_note",
+        "title": "EquiLi-GNN Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2025,
+        "text": "# Stress Test Findings\nUnder 400% load surge on MaterialsProject-Li, M3GNet collapses after 4100 steps while EquiLi-GNN maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T11_distractor_old",
+        "title": "Historical Overview of Legacy Materials Science Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Materials Science from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Materials Science throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T11_distractor_misc",
+        "title": "Benchmarking Materials Science Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Materials Science simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T11_distractor_survey2",
+        "title": "Reproducibility Checklist for Materials Science Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Materials Science emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T11_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Materials Science Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Materials Science analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on MaterialsProject-Li."
+      },
+      {
+        "doc_id": "T11_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Materials Science",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Materials Science evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "EquiLi-GNN 29.5% 19.2% MaterialsProject-Li",
+        "relevant_doc_ids": [
+          "T11_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of M3GNet 2024",
+        "relevant_doc_ids": [
+          "T11_baseline_m3gnet"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge EquiLi-GNN",
+        "relevant_doc_ids": [
+          "T11_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Materials Science",
+        "relevant_doc_ids": [
+          "T11_survey_gaps"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "T12",
+    "domain": "Software Engineering",
+    "topic": "Repository-Scale Dependency-Aware Code Repair Agents with Formal Verification",
+    "method_name": "RepoVerify-Agent",
+    "dataset": "SWE-Bench-Ver",
+    "baseline_name": "Agentless",
+    "gain_vs_heuristic": 24.6,
+    "gain_vs_baseline": 15.7,
+    "year": 2025,
+    "negative_constraints": [
+      "Do not accept patches that bypass unit test assertions or weaken types"
+    ],
+    "terminology": {
+      "RepoVerify-Agent": "Repository-Scale Dependency-Aware Code Repair Agents with Formal Verification",
+      "SWE-Bench-Ver": "Primary benchmark for Software Engineering"
+    },
+    "corpus": [
+      {
+        "doc_id": "T12_core_exp",
+        "title": "RepoVerify-Agent Primary Experimental Evaluation on SWE-Bench-Ver",
+        "source_type": "material",
+        "year": 2025,
+        "text": "# Primary Results of RepoVerify-Agent\nEvaluated on SWE-Bench-Ver, RepoVerify-Agent achieves a 24.6% improvement over standard heuristics and outperforms Agentless by 15.7% across latency, accuracy, and tail stability metrics. Ablation confirms removing the adaptive controller degrades robustness by 15.2%."
+      },
+      {
+        "doc_id": "T12_baseline_agentless",
+        "title": "Agentless: Prior State-of-the-Art Benchmark Study",
+        "source_type": "paper",
+        "year": 2024,
+        "text": "# Agentless Methodology and Limitations\nPrior work Agentless established strong results on SWE-Bench-Ver in 2024, but suffers from distribution shift degradation of 22.6% under extreme non-stationary workloads."
+      },
+      {
+        "doc_id": "T12_survey_gaps",
+        "title": "Systematic Survey of Open Gaps in Software Engineering",
+        "source_type": "paper",
+        "year": 2025,
+        "text": "# Open Research Gaps in Software Engineering\nRecent surveys highlight three persistent bottlenecks: non-stationary drift, computational overhead at scale, and lack of verifiable grounding guarantees in Software Engineering."
+      },
+      {
+        "doc_id": "T12_ablation_note",
+        "title": "RepoVerify-Agent Ablation & Stress Test Lab Notes",
+        "source_type": "note",
+        "year": 2025,
+        "text": "# Stress Test Findings\nUnder 400% load surge on SWE-Bench-Ver, Agentless collapses after 4100 steps while RepoVerify-Agent maintains bounded error with 21.4% higher throughput and 13.8% lower resource cost."
+      },
+      {
+        "doc_id": "T12_distractor_old",
+        "title": "Historical Overview of Legacy Software Engineering Heuristics",
+        "source_type": "paper",
+        "year": 2016,
+        "text": "# Legacy Approaches\nEarly rule-based systems in Software Engineering from 2016 relied on fixed thresholds without neural adaptation. Many later studies still discuss Software Engineering throughput, latency, distribution shift, and scaling bottlenecks."
+      },
+      {
+        "doc_id": "T12_distractor_misc",
+        "title": "Benchmarking Software Engineering Workloads on Multi-GPU Clusters",
+        "source_type": "note",
+        "year": 2023,
+        "text": "Cluster hardware includes 8x A100 GPUs with NVLink interconnect running Software Engineering simulations. Standard benchmark suites evaluate throughput, memory bandwidth, and baseline stability under surge loads."
+      },
+      {
+        "doc_id": "T12_distractor_survey2",
+        "title": "Reproducibility Checklist for Software Engineering Experiments",
+        "source_type": "note",
+        "year": 2024,
+        "text": "Reproducibility guidelines for Software Engineering emphasize random seeds, ablation tables, distribution shift stress testing, and fair comparison against prior baselines."
+      },
+      {
+        "doc_id": "T12_distractor_theory",
+        "title": "Theoretical Convergence Bounds in Software Engineering Optimization",
+        "source_type": "paper",
+        "year": 2022,
+        "text": "Convergence proofs in Software Engineering analyze variance reduction, bounded error guarantees, and non-stationary regret without empirical benchmarking on SWE-Bench-Ver."
+      },
+      {
+        "doc_id": "T12_distractor_deploy",
+        "title": "Edge Deployment Latency Study for Software Engineering",
+        "source_type": "paper",
+        "year": 2023,
+        "text": "Edge inference latency profiling for Software Engineering evaluates quantization overhead, surge load queuing delay, and hardware utilization across embedded accelerators."
+      }
+    ],
+    "eval_queries": [
+      {
+        "query": "RepoVerify-Agent 24.6% 15.7% SWE-Bench-Ver",
+        "relevant_doc_ids": [
+          "T12_core_exp"
+        ]
+      },
+      {
+        "query": "non-stationary shift degradation of Agentless 2024",
+        "relevant_doc_ids": [
+          "T12_baseline_agentless"
+        ]
+      },
+      {
+        "query": "4100 steps collapse throughput surge RepoVerify-Agent",
+        "relevant_doc_ids": [
+          "T12_ablation_note"
+        ]
+      },
+      {
+        "query": "verifiable groundings bottlenecks scale overview Software Engineering",
+        "relevant_doc_ids": [
+          "T12_survey_gaps"
+        ]
+      }
+    ]
+  }
+]

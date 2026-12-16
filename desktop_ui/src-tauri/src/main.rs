@@ -60,8 +60,8 @@ fn detect_workspace_root(explicit_root: Option<String>) -> Result<PathBuf, Strin
     }
 
     for path in candidates {
-        let has_backend_api = path.join("backend_api.py").exists() || path.join("state_dashboard.py").exists();
-        if path.join("workflow.py").exists() && has_backend_api {
+        let has_go_backend = path.join("go.mod").exists() || path.join("dist").join("ThesisLoomBackend.exe").exists();
+        if has_go_backend {
             return Ok(path);
         }
     }
@@ -103,6 +103,7 @@ fn collect_backend_exe_candidates(workspace: Option<&Path>) -> Vec<String> {
 
     if let Some(root) = workspace {
         for path in [
+            root.join("dist").join("ThesisLoomBackend.exe"),
             root.join("dist").join("ThesisLoomBackend").join("ThesisLoomBackend.exe"),
             root.join("desktop_ui").join("src-tauri").join("bin").join("ThesisLoomBackend-x86_64-pc-windows-msvc.exe"),
             root.join("desktop_ui").join("src-tauri").join("bin").join("ThesisLoomBackend.exe"),
@@ -145,33 +146,6 @@ fn collect_backend_exe_candidates(workspace: Option<&Path>) -> Vec<String> {
     candidates
 }
 
-fn collect_python_candidates(requested: Option<String>, workspace: &Path) -> Vec<String> {
-    let mut candidates: Vec<String> = Vec::new();
-
-    if let Some(value) = requested {
-        push_candidate(&mut candidates, value);
-    }
-
-    if let Ok(value) = std::env::var("THESISLOOM_PYTHON") {
-        push_candidate(&mut candidates, value);
-    }
-
-    for path in [
-        workspace.join(".venv").join("Scripts").join("pythonw.exe"),
-        workspace.join(".venv").join("Scripts").join("python.exe"),
-        workspace.join("venv").join("Scripts").join("pythonw.exe"),
-        workspace.join("venv").join("Scripts").join("python.exe"),
-    ] {
-        if path.exists() {
-            push_candidate(&mut candidates, path.display().to_string());
-        }
-    }
-
-    push_candidate(&mut candidates, "pythonw".to_string());
-    push_candidate(&mut candidates, "python".to_string());
-    candidates
-}
-
 fn apply_hidden_spawn_flags(command: &mut Command) {
     #[cfg(target_os = "windows")]
     {
@@ -195,14 +169,17 @@ fn wait_for_port(host: &str, port: u16, timeout: Duration) -> bool {
     false
 }
 
-fn try_start_with_backend_exe(exe_path: &str, host: &str, port: u16) -> Result<Child, String> {
+fn try_start_with_backend_exe(exe_path: &str, workspace: Option<&Path>, host: &str, port: u16) -> Result<Child, String> {
     let exe = PathBuf::from(exe_path);
     if !exe.exists() {
         return Err(format!("sidecar 不存在: {}", exe.display()));
     }
 
     let mut command = Command::new(&exe);
-    if let Some(parent) = exe.parent() {
+    if let Some(ws) = workspace {
+        command.current_dir(ws);
+        command.env("THESISLOOM_WORKSPACE_ROOT", ws.display().to_string());
+    } else if let Some(parent) = exe.parent() {
         command.current_dir(parent);
     }
 
@@ -228,43 +205,11 @@ fn try_start_with_backend_exe(exe_path: &str, host: &str, port: u16) -> Result<C
     }
 }
 
-fn try_start_with_python(
-    python: &str,
-    workspace: &Path,
-    host: &str,
-    port: u16,
-) -> Result<Child, String> {
-    let mut command = Command::new(python);
-    command
-        .current_dir(workspace)
-        .arg("desktop_backend.py")
-        .arg("--host")
-        .arg(host)
-        .arg("--port")
-        .arg(port.to_string())
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    apply_hidden_spawn_flags(&mut command);
-
-    let mut child = command
-        .spawn()
-        .map_err(|e| format!("无法启动进程: {e}"))?;
-
-    // Wait briefly to detect immediate crash.
-    thread::sleep(Duration::from_millis(1100));
-    match child.try_wait() {
-        Ok(None) => Ok(child),
-        Ok(Some(status)) => Err(format!("进程立即退出: {status}")),
-        Err(e) => Err(format!("读取子进程状态失败: {e}")),
-    }
-}
-
 fn start_backend_internal(
     backend_state: &BackendState,
     host: Option<String>,
     port: Option<u16>,
-    python_path: Option<String>,
+    _python_path: Option<String>,
     workspace_root: Option<String>,
 ) -> Result<BackendStatus, String> {
     let workspace = resolve_workspace_root(workspace_root);
@@ -318,49 +263,8 @@ fn start_backend_internal(
         push_candidate(&mut backend_exe_candidates, candidate);
     }
 
-    // Prefer Python source backend first to avoid stale sidecar API mismatches during development.
-    if let Some(workspace) = workspace.as_ref() {
-        let candidates = collect_python_candidates(python_path, workspace.as_path());
-
-        for candidate in candidates {
-            match try_start_with_python(&candidate, workspace.as_path(), &host, port) {
-                Ok(child) => {
-                    let pid = child.id();
-                    *child_guard = Some(child);
-                    if let Ok(mut x) = backend_state.last_error.lock() {
-                        *x = None;
-                    }
-                    if let Ok(mut x) = backend_state.last_backend_command.lock() {
-                        *x = Some(candidate.clone());
-                    }
-                    if let Ok(mut x) = backend_state.last_workspace_root.lock() {
-                        *x = Some(workspace.display().to_string());
-                    }
-
-                    let ready = wait_for_port(&host, port, Duration::from_secs(8));
-                    let message = if ready {
-                        format!("后端已启动，地址 http://{host}:{port}")
-                    } else {
-                        format!("后端进程已启动，接口预热中: http://{host}:{port}")
-                    };
-
-                    return Ok(BackendStatus {
-                        running: true,
-                        pid: Some(pid),
-                        message,
-                        workspace_root: workspace.display().to_string(),
-                        python_path: candidate,
-                    });
-                }
-                Err(err) => {
-                    errors.push(format!("[python {candidate}] {err}"));
-                }
-            }
-        }
-    }
-
     for candidate in backend_exe_candidates {
-        match try_start_with_backend_exe(&candidate, &host, port) {
+        match try_start_with_backend_exe(&candidate, workspace.as_deref(), &host, port) {
             Ok(child) => {
                 let pid = child.id();
                 *child_guard = Some(child);

@@ -1,41 +1,52 @@
-# ThesisLoom Release Notes
+# ThesisLoom v3.2.0 — PaperHarness
 
-- 日期: 2026-04-16
-- Tag: v0.2.1
-- 发布类型: Desktop（Tauri + Local Python Backend）
+发布日期：2026-12-16
 
-## 本版摘要
+这一版把 ThesisLoom 从「可观察的论文写作工作流」升级为**论文领域的 Agent Harness**：
+harness 工程对齐 DeepSeek Harness（DSH），领域层用确定性替代概率。
 
-- 版本号升级到 v0.2.1，前端显示和 Tauri 元数据保持一致。
-- 顶部全局暂停/自动审批控制可在任意页面直接操作。
-- 默认启动状态固定为暂停，必须手动点击后才会继续流程。
-- Release 版重新打包为 MSI，可直接用于桌面安装分发。
-- 输入页已将图片描述列表独立为下方 3 列卡片区，并统一其他 tab 卡片为无边框样式，非必填项括号文案统一为（可选）。
-- 动作提交在后端短暂离线时会自动尝试恢复并重试，避免“执行检索/跳过”点击无效。
-- 修复豆包调用的 API Key 优先级：优先读取当前项目 inputs 配置，避免被旧环境变量覆盖导致 401。
-- 新增 Anthropic 格式调用兼容（/v1/messages）并支持前端按供应商自定义 base_url。
-- 修复 Anthropic 兼容网关在仅 system 输入时可能返回 400 的问题，改为发送非空 user 消息提升兼容性。
-- 修复 LLM 重试断点恢复在 pre_research 阶段误跳到 drafting 的问题，避免旧 outline/文件回填导致状态错乱。
-- 新增 LLM 等待/失败/重试/成功的事件日志输出，前端日志可实时看到“等待模型返回”状态。
-- README 新增“本地源码运行（无需打包）”章节，补充 Python+Vite 与 Tauri dev 的最小启动步骤。
-- 统一 Workflow 详细日志格式并补充 phase/node/重试等上下文，同时将豆包、Base URL、Anthropic 的模型选择固定为指定白名单且 Base URL 预置测试地址与 API Key。
-- OpenRouter 模型白名单更新为 z-ai/glm-5.1、x-ai/grok-4.20-multi-agent、anthropic/claude-opus-4.6，并新增基于 OpenRouter 价格表的 USD token 成本统计与前端展示。
-- 输出页新增“图片规划节点结果”板块，流程页增加运行态动画反馈（运行波形、节点完成闪动、当前步骤扫描）。
+## 下载即用
 
-## 快速构建
+- `ThesisLoom.exe`（约 12 MB，单文件，含图标）：双击启动原生窗口（WebView2），无需 Python/Node，后端与前端全部内嵌。
+- 首次启动在 `%LOCALAPPDATA%\ThesisLoom\workspace` 建工作区；若 exe 位于含 `projects/` 的目录旁，则直接使用该目录。
+- 自检：`ThesisLoom.exe --smoke-check`（退出码 0 表示后端就绪）。
 
-```powershell
-# 若终端找不到 cargo，请先补 PATH
-$env:Path = "C:\Users\Administrator\.cargo\bin;$env:Path"
+## 亮点
 
-# 全量打包（后端 + 前端 + MSI）
-.\scripts\build_setup.ps1 -PythonExe ".venv\Scripts\python.exe"
+### 1. 双模型指挥：贵的做规划，便宜的做执行
+- **规划模型**（planner）负责拆解任务、工具决策、对话与审稿判断；
+- **执行模型**（executor）按已拆好的精准指令写作、改稿、抽卡、压缩上下文；
+- 兜底链 `executor → fast_model → planner`，面板里显示两个模型各自的调用次数与 token 用量。
 
-# 仅前端改动时
-.\scripts\build_setup.ps1 -PythonExe ".venv\Scripts\python.exe" -SkipBackend
-```
+### 2. 多套 API 配置，随时切换
+- 支持保存多套「接入配置」（名称 + 接入方式 + base_url + key + 双模型），一键应用；
+- 接入方式只有两类：**DeepSeek 官方**（`https://api.deepseek.com`）与 **OpenAI 兼容**（预置同济 `https://agi.tongji.edu.cn/v1`）；
+- 已彻底移除历史内置测试代理（acai），base_url 由用户配置，密钥只存本机（`model_profiles.json`，0600）。
 
-## 产物目录
+### 3. 三栏 Agent 工作台
+左栏项目列表与本会话资产；中栏对话流（工具调用内联折叠、思考折叠、Diff 决策）与论文画布/证据/审稿/导出；右栏 Run Console（计划 / 智能体 / 任务 / 上下文 / 记忆 / 轨迹）；底部状态栏。
 
-- MSI: `desktop_ui/src-tauri/target/release/bundle/msi/`
-- NSIS: `desktop_ui/src-tauri/target/release/bundle/nsis/`
+### 4. PaperHarness：对齐 DSH 的六个机制
+分节增量系统提示（11 段、只发变化段、压缩后重建）、压力式压缩（`min(W×ratio, W−O−B)`、保留尾部 16%）、零成本裁剪（>8KB 工具结果 head/tail）、收件箱三档插话（steer / queue / interrupt）、任务板（revision CAS + 依赖 + 写作用域）、结构化交接（章节摘要 + 引用 + 待办，全文不回传）。
+
+### 5. 论文领域的确定性（DSH + 写作 skill 做不到）
+- 四层记忆：用户规则 / 项目 `memory/project.md` / 章节交接 / 情景记忆，带相似合并；
+- 混合检索 + 三个领域检索单元：`search_claims`、`search_past_decisions`、`search_memory`；
+- 引用核验（幽灵引用、跨语言正确判定）、数值保真审计、章节级 Diff 审批；
+- LaTeX / DOCX / BibTeX / Rebuttal 导出与图表生成。
+
+## 端到端实测（真实模型）
+
+一个真实课题从素材到成稿：4 轮对话、39 次工具调用、207k tokens、43 篇文献卡、成稿 12.5k 字、1 轮 3 视角审稿、引用核验 26/26 与 28/29、docx/tex 导出成功。完整截图与数据见 README「真实用例走查」。
+
+## 升级注意
+
+- v2.x 的 Python 实现已完全移除，仓库为纯 Go + React。
+- `inputs.json` 里的 `model_api_key` 若曾指向第三方中转，请更新为 DeepSeek 官方或 OpenAI 兼容端点。
+- 历史提交中可能残留过测试密钥，建议轮换曾用过的 key。
+
+## 已知限制
+
+- 成本显示依赖 provider 定价表，校内平台无定价时显示 `$0.0000`；
+- 审稿面板/图表/卡片抽取的 token 用量暂未计入双模型账本（在子包内调用 LLM）；
+- 计划面板按工具调用生成，尚未支持「人工编辑计划后再执行」。

@@ -1,4 +1,0 @@
-requests
-rich
-volcengine-python-sdk[ark]
-send2trash

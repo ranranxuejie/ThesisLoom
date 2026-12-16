@@ -1,0 +1,8 @@
+{"interaction_mode":"web","level":"key","message":"workflow 启动","runtime_status":"starting","time":"2026-12-16 22:44:14"}
+{"interaction_mode":"web","level":"key","message":"workflow 默认暂停，等待继续指令","node":"bootstrap","phase":"startup","runtime_status":"paused","time":"2026-12-16 22:44:14"}
+{"interaction_mode":"web","level":"key","message":"workflow 启动","runtime_status":"starting","time":"2026-12-16 22:44:53"}
+{"interaction_mode":"web","level":"key","message":"workflow 默认暂停，等待继续指令","node":"bootstrap","phase":"startup","runtime_status":"paused","time":"2026-12-16 22:44:53"}
+{"interaction_mode":"web","level":"key","message":"workflow 启动","runtime_status":"starting","time":"2026-12-16 22:44:54"}
+{"interaction_mode":"web","level":"key","message":"workflow 默认暂停，等待继续指令","node":"bootstrap","phase":"startup","runtime_status":"paused","time":"2026-12-16 22:44:54"}
+{"interaction_mode":"web","level":"key","message":"workflow 启动","runtime_status":"starting","time":"2026-12-16 22:46:13"}
+{"interaction_mode":"web","level":"key","message":"workflow 默认暂停，等待继续指令","node":"bootstrap","phase":"startup","runtime_status":"paused","time":"2026-12-16 22:46:13"}

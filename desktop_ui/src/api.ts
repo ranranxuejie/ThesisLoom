@@ -1,14 +1,20 @@
 import type {
   ActionResult,
+  CitationsPayload,
+  ContextPayload,
   EditableFilesPayload,
   FilePayload,
   InputsPayload,
   LogsPayload,
   LogMode,
+  ModelTestPayload,
   ProjectFolderOpenResult,
   ProjectOpenResult,
   ProjectTrashResult,
   ProjectsPayload,
+  RagQueryPayload,
+  RemoteModelsPayload,
+  TracesPayload,
   WorkflowStateSnapshot,
 } from "./types";
 
@@ -100,5 +106,51 @@ export async function rollbackSnapshot(baseUrl: string, statePath: string): Prom
   return requestJson<ActionResult>(`${baseUrl}/api/snapshot/rollback`, {
     method: "POST",
     body: JSON.stringify({ state_path: statePath }),
+  });
+}
+
+export async function fetchTraces(baseUrl: string, traceId = ""): Promise<TracesPayload> {
+  const qs = traceId ? `trace_id=${encodeURIComponent(traceId)}&` : "";
+  return requestJson<TracesPayload>(`${baseUrl}/api/traces?${qs}limit=250&_=${Date.now()}`);
+}
+
+export async function fetchCitations(baseUrl: string): Promise<CitationsPayload> {
+  return requestJson<CitationsPayload>(`${baseUrl}/api/citations?_=${Date.now()}`);
+}
+
+export async function fetchContextState(baseUrl: string): Promise<ContextPayload> {
+  return requestJson<ContextPayload>(`${baseUrl}/api/context?_=${Date.now()}`);
+}
+
+export async function queryHybridRag(
+  baseUrl: string,
+  query: string,
+  topK = 5,
+  sourceType = "",
+): Promise<RagQueryPayload> {
+  return requestJson<RagQueryPayload>(`${baseUrl}/api/rag/query`, {
+    method: "POST",
+    body: JSON.stringify({ query, top_k: topK, source_type: sourceType || undefined }),
+  });
+}
+
+export async function fetchRemoteModels(
+  baseUrl: string,
+  endpointBaseUrl: string,
+  apiKey: string,
+): Promise<RemoteModelsPayload> {
+  return requestJson<RemoteModelsPayload>(`${baseUrl}/api/models/list`, {
+    method: "POST",
+    body: JSON.stringify({ base_url: endpointBaseUrl, api_key: apiKey }),
+  });
+}
+
+export async function testModelConnection(
+  baseUrl: string,
+  payload: { base_url: string; api_key: string; model: string; provider: string },
+): Promise<ModelTestPayload> {
+  return requestJson<ModelTestPayload>(`${baseUrl}/api/models/test`, {
+    method: "POST",
+    body: JSON.stringify(payload),
   });
 }

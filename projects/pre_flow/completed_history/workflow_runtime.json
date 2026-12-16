@@ -1,0 +1,10 @@
+{
+  "interaction_mode": "web",
+  "message": "默认暂停启动，请点击“继续流程”后再执行。",
+  "node": "bootstrap",
+  "pending_action": "",
+  "pending_action_message": "",
+  "phase": "startup",
+  "status": "paused",
+  "time": "2026-12-16 22:46:13"
+}

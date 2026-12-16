@@ -1,0 +1,27 @@
+{
+  "language": "Chinese",
+  "target_venue": "Top-tier Academic Journal / Conference",
+  "citation_style": "IEEE / Author-Year",
+  "tone": "严谨、简洁、客观",
+  "structure_preference": "Problem -\u003e Gap -\u003e Method -\u003e Faithful Experimental Analysis -\u003e Honest Limitations",
+  "terminology_glossary": {},
+  "forbidden_phrases": [
+    "delve into",
+    "tapestry",
+    "in conclusion, it is worth noting",
+    "毋庸置疑",
+    "颠覆性革命"
+  ],
+  "custom_rules": [
+    "每个章节开头先用一句话给出该节的核心结论（结论前置），再展开论证与细节。",
+    "正文中禁止使用“颠覆性”（含“颠覆性革命”等变体）一词，改用中性、可验证的表述（如“显著改进”“明显提升”并附具体指标）。"
+  ],
+  "model_routing": {
+    "lead_model": "DeepSeek-V4.1-Flash",
+    "worker_model": "DeepSeek-V4.1-Flash",
+    "fast_model": "",
+    "embed_model": "",
+    "rerank_model": ""
+  },
+  "updated_at": "2026-12-16T23:44:14+08:00"
+}

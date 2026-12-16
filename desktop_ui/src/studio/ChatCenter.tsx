@@ -1,0 +1,535 @@
+// 中栏对话流：顶部状态细条 + 消息区（含流式气泡、待审 Diff 横幅）+ 底部 Composer。
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { clearChatHistory } from "./api";
+import { Composer } from "./Composer";
+import type { ChatCenterProps } from "./contract";
+import { ToolCallCard } from "./ToolCallCard";
+import type { ChatMessage, InboxMode } from "./types";
+
+const EXAMPLES = [
+  "根据我的原始实验数据撰写第 4 章实验分析",
+  "把第 2 节精简 20% 并补两篇引用",
+  "运行中直接插话：Enter 下一步生效，Ctrl+Enter 排到下一轮",
+];
+
+/** 插话模式的中文说明 */
+const MODE_TEXT: Record<InboxMode, string> = {
+  steer: "下一步生效",
+  queue: "下一轮",
+  interrupt: "立即打断",
+};
+
+function clip(text: string, max: number): string {
+  const s = text.replace(/\s+/g, " ").trim();
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
+function fmtClock(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+}
+
+/** 极简 markdown 行内渲染：**bold** 与 `code`，全部走 React 节点，不拼 HTML。 */
+function renderInline(text: string, keyBase: string): ReactNode[] {
+  const nodes: ReactNode[] = [];
+  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+  let last = 0;
+  let idx = 0;
+  let m: RegExpExecArray | null = re.exec(text);
+  while (m) {
+    if (m.index > last) nodes.push(text.slice(last, m.index));
+    const token = m[0];
+    if (token.startsWith("**")) {
+      nodes.push(
+        <strong key={`${keyBase}-b${idx}`} className="tsl-chat-strong">
+          {token.slice(2, -2)}
+        </strong>,
+      );
+    } else {
+      nodes.push(
+        <code key={`${keyBase}-c${idx}`} className="tsl-chat-code">
+          {token.slice(1, -1)}
+        </code>,
+      );
+    }
+    idx += 1;
+    last = m.index + token.length;
+    m = re.exec(text);
+  }
+  if (last < text.length) nodes.push(text.slice(last));
+  return nodes;
+}
+
+/** 极简 markdown 块渲染：### 标题、- 无序、1. 有序、空行分段，其余为段落。 */
+function renderMarkdown(src: string): ReactNode {
+  const out: ReactNode[] = [];
+  let para: string[] = [];
+  let items: string[] = [];
+  let ordered = false;
+  let key = 0;
+
+  const flushPara = () => {
+    if (!para.length) return;
+    const text = para.join(" ");
+    out.push(
+      <p key={`p${key++}`} className="tsl-chat-p">
+        {renderInline(text, `p${key}`)}
+      </p>,
+    );
+    para = [];
+  };
+  const flushList = () => {
+    if (!items.length) return;
+    const lis = items.map((it, i) => (
+      <li key={`li${i}`} className="tsl-chat-li">
+        {renderInline(it, `l${key}-${i}`)}
+      </li>
+    ));
+    out.push(
+      ordered ? (
+        <ol key={`o${key++}`} className="tsl-chat-listblock tsl-chat-ordered">
+          {lis}
+        </ol>
+      ) : (
+        <ul key={`u${key++}`} className="tsl-chat-listblock">
+          {lis}
+        </ul>
+      ),
+    );
+    items = [];
+  };
+
+  const lines = src.split("\n");
+  const isTableRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
+  const isTableSep = (l: string) => /\|?[\s:|-]*-[\s:|-]*\|?/.test(l) && /^[\s|:-]+$/.test(l);
+  const splitRow = (l: string) =>
+    l
+      .trim()
+      .replace(/^\|/, "")
+      .replace(/\|$/, "")
+      .split("|")
+      .map((c) => c.trim());
+
+  for (let li = 0; li < lines.length; li += 1) {
+    const line = lines[li].replace(/\s+$/, "");
+    if (!line.trim()) {
+      flushPara();
+      flushList();
+      continue;
+    }
+    // markdown 表格：| a | b |  +  |---|---|
+    if (isTableRow(line) && li + 1 < lines.length && isTableSep(lines[li + 1])) {
+      flushPara();
+      flushList();
+      const header = splitRow(line);
+      const rows: string[][] = [];
+      let ri = li + 2;
+      while (ri < lines.length && isTableRow(lines[ri])) {
+        rows.push(splitRow(lines[ri]));
+        ri += 1;
+      }
+      const tid = key++;
+      out.push(
+        <div key={`tw${tid}`} className="tsl-chat-tablewrap">
+          <table className="tsl-chat-table">
+            <thead>
+              <tr>
+                {header.map((h, hi) => (
+                  <th key={hi}>{renderInline(h, `th${tid}-${hi}`)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rj) => (
+                <tr key={rj}>
+                  {header.map((_, ci) => (
+                    <td key={ci}>{renderInline(row[ci] || "", `td${tid}-${rj}-${ci}`)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+      );
+      li = ri - 1;
+      continue;
+    }
+    const head = /^###\s+(.*)$/.exec(line);
+    if (head) {
+      flushPara();
+      flushList();
+      out.push(
+        <h4 key={`h${key++}`} className="tsl-chat-h">
+          {renderInline(head[1], `h${key}`)}
+        </h4>,
+      );
+      continue;
+    }
+    const ul = /^[-*]\s+(.*)$/.exec(line);
+    if (ul) {
+      flushPara();
+      if (!items.length) ordered = false;
+      else if (ordered) flushList();
+      ordered = false;
+      items.push(ul[1]);
+      continue;
+    }
+    const ol = /^\d+\.\s+(.*)$/.exec(line);
+    if (ol) {
+      flushPara();
+      if (!items.length) ordered = true;
+      else if (!ordered) flushList();
+      ordered = true;
+      items.push(ol[1]);
+      continue;
+    }
+    flushList();
+    para.push(line);
+  }
+  flushPara();
+  flushList();
+  return <>{out}</>;
+}
+
+/** 思考过程折叠块，默认收起。 */
+function ThinkingBlock({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="tsl-chat-think">
+      <button
+        className="tsl-chat-think-toggle"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        title={open ? "收起思考过程" : "展开思考过程"}
+      >
+        <span className={["tsl-chat-think-caret", open ? "tsl-chat-think-caret-open" : ""].filter(Boolean).join(" ")}>▸</span>
+        思考过程 · {text.length} 字
+      </button>
+      {open && <div className="tsl-chat-think-body">{text}</div>}
+    </div>
+  );
+}
+
+export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
+  const { state, actions, runtime } = model;
+  const bb = state.ws?.blackboard;
+  const current = state.project || bb?.project_slug || "";
+  const messages: ChatMessage[] = bb?.chat_history || [];
+  const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending");
+  const streaming = state.streaming;
+  const streamingActive = Boolean(streaming.text || streaming.thinking || streaming.activity);
+  const busy = state.running || streamingActive;
+  /** 运行中即视为「可插话」状态（与 Composer 的语义保持一致） */
+  const composerRunning = state.running || Boolean(streaming.text);
+
+  // v3.2 插话收件箱：queued 待处理 / claimed 已注入当前步
+  const queuedInbox = useMemo(() => state.inbox.filter((m) => m.status === "queued"), [state.inbox]);
+  const claimedInbox = useMemo(() => {
+    const list = state.inbox.filter((m) => m.status === "claimed");
+    return list.length ? list[list.length - 1] : null;
+  }, [state.inbox]);
+  const claimedExtra = useMemo(() => state.inbox.filter((m) => m.status === "claimed").length - 1, [state.inbox]);
+  const steerCount = queuedInbox.filter((m) => m.mode === "steer").length;
+  const queueCount = queuedInbox.filter((m) => m.mode === "queue").length;
+  const interruptCount = queuedInbox.filter((m) => m.mode === "interrupt").length;
+
+  const [draft, setDraft] = useState("");
+  const [inboxOpen, setInboxOpen] = useState(false);
+  const taRef = useRef<HTMLTextAreaElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const stickRef = useRef(true);
+  const inboxRef = useRef<HTMLDivElement>(null);
+
+  // 点击收件箱外部关闭 popover；队列清空时也自动收起
+  useEffect(() => {
+    if (!inboxOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (inboxRef.current && !inboxRef.current.contains(e.target as Node)) setInboxOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [inboxOpen]);
+
+  useEffect(() => {
+    if (queuedInbox.length === 0) setInboxOpen(false);
+  }, [queuedInbox.length]);
+
+  const lastAssistantId = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      if (messages[i].role === "assistant") return messages[i].id;
+    }
+    return "";
+  }, [messages]);
+
+  // 贴底时自动跟随新内容；用户上滚后不抢滚动。
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !stickRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [messages.length, streaming.text, streaming.thinking, streaming.activity, streaming.pendingUser]);
+
+  const handleSubmit = useCallback(
+    (text: string, mode?: InboxMode) => {
+      setDraft("");
+      stickRef.current = true;
+      void actions.sendChat(text, mode);
+    },
+    [actions],
+  );
+
+  const handleClear = useCallback(async () => {
+    if (!current) return;
+    if (!window.confirm("清空当前项目的对话历史？章节、证据与补丁不受影响。")) return;
+    try {
+      await clearChatHistory(current);
+      actions.toast("对话历史已清空");
+      await actions.refresh();
+    } catch (e) {
+      actions.toast(`清空失败：${String(e)}`);
+    }
+  }, [current, actions]);
+
+  const handleCopy = useCallback(
+    (text: string) => {
+      if (!navigator.clipboard) {
+        actions.toast("当前环境不支持剪贴板");
+        return;
+      }
+      navigator.clipboard.writeText(text).then(
+        () => actions.toast("已复制到剪贴板"),
+        () => actions.toast("复制失败"),
+      );
+    },
+    [actions],
+  );
+
+  const useExample = useCallback((text: string) => {
+    setDraft(text);
+    window.requestAnimationFrame(() => {
+      const el = taRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(text.length, text.length);
+    });
+  }, []);
+
+  return (
+    <section className="tsl-chat">
+      <div className="tsl-chat-head">
+        <div className="tsl-chat-head-main">
+          <span className="tsl-chat-avatar">LA</span>
+          <strong className="tsl-chat-name">Lead Architect</strong>
+          {busy ? (
+            <span className="tsl-chip run">
+              <i className="tsl-spinner" />
+              运行中
+            </span>
+          ) : (
+            <span className="tsl-chip">空闲</span>
+          )}
+          <span className="tsl-chip mono tsl-chat-model" title="当前 Lead 模型">
+            {runtime.model || "未配置模型"}
+          </span>
+        </div>
+        <div className="tsl-chat-head-actions">
+          {queuedInbox.length > 0 && (
+            <div className="tsl-chat-inbox" ref={inboxRef}>
+              <button
+                className={["tsl-chip tsl-chat-inbox-chip", inboxOpen ? "tsl-chat-inbox-chip-open" : ""]
+                  .filter(Boolean)
+                  .join(" ")}
+                aria-expanded={inboxOpen}
+                title="运行中插话收件箱（点击查看）"
+                onClick={() => setInboxOpen((v) => !v)}
+              >
+                <i className="tsl-dot run" />
+                {queuedInbox.length} 条排队
+                <span className="tsl-chat-inbox-split">
+                  steer {steerCount} / queue {queueCount}
+                  {interruptCount > 0 ? ` / interrupt ${interruptCount}` : ""}
+                </span>
+              </button>
+
+              {inboxOpen && (
+                <div className="tsl-chat-inbox-pop">
+                  <div className="tsl-chat-inbox-pop-head">插话收件箱 · {queuedInbox.length} 条待处理</div>
+                  <div className="tsl-chat-inbox-list">
+                    {queuedInbox.map((m) => (
+                      <div key={m.id} className="tsl-chat-inbox-item">
+                        <span className="tsl-chat-inbox-id">#{m.id.slice(-6)}</span>
+                        <span className={["tsl-chat-inbox-mode", `tsl-chat-inbox-mode-${m.mode}`].join(" ")}>
+                          {m.mode}
+                        </span>
+                        <span className="tsl-chat-inbox-text">{clip(m.text, 40)}</span>
+                        <span className="tsl-chat-inbox-time">{fmtClock(m.created_at)}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="tsl-chat-inbox-pop-foot">
+                    运行中 Enter=下一步生效 · Ctrl+Enter=下一轮 · Ctrl+Shift+Enter=打断
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+          <button
+            className="tsl-btn ghost"
+            title="丢弃最后一条回复并用同一条输入重跑"
+            disabled={busy || !current}
+            onClick={() => void actions.retryLast()}
+          >
+            ↻ 重试上一轮
+          </button>
+          <button
+            className="tsl-btn ghost"
+            title="清空当前项目的对话历史"
+            disabled={busy || !current}
+            onClick={() => void handleClear()}
+          >
+            ＋ 新对话
+          </button>
+        </div>
+      </div>
+
+      <div
+        className="tsl-scroll tsl-chat-scroll"
+        ref={scrollRef}
+        onScroll={() => {
+          const el = scrollRef.current;
+          if (!el) return;
+          stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+      >
+        {pendingPatches.length > 0 && (
+          <div className="tsl-chat-banner">
+            <span className="tsl-chat-banner-text">{pendingPatches.length} 个修订补丁待确认</span>
+            <span className="tsl-muted tsl-chat-banner-sub">逐条对比 before/after 后再决定是否落盘</span>
+            <button className="tsl-btn tsl-chat-banner-btn" onClick={() => onOpenView("canvas")}>
+              去画布审阅
+            </button>
+          </div>
+        )}
+
+        <div className="tsl-chat-list">
+          {messages.length === 0 && !streamingActive && !streaming.pendingUser && (
+            <div className="tsl-chat-welcome">
+              <div className="tsl-chat-welcome-title">多阶段科研论文 Copilot</div>
+              <p className="tsl-chat-welcome-sub">
+                从原始素材到可投稿终稿：调研 → 架构 → 逐节撰写 → 证据核验 → 盲审 → 补丁审阅。所有改动都以 Diff
+                形式先给你确认。
+              </p>
+              <div className="tsl-chat-examples">
+                {EXAMPLES.map((t) => (
+                  <button key={t} className="tsl-chat-example" onClick={() => useExample(t)}>
+                    <span className="tsl-chat-example-glyph">▸</span>
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {messages.map((m) => {
+            if (m.role === "user") {
+              return (
+                <div key={m.id} className="tsl-chat-msg tsl-chat-msg-user user">
+                  <div className="tsl-chat-bubble tsl-chat-bubble-user">
+                    <div className="tsl-chat-msg-time">{fmtClock(m.timestamp)}</div>
+                    <div className="tsl-chat-text">{renderMarkdown(m.content)}</div>
+                  </div>
+                </div>
+              );
+            }
+            if (m.role === "system") {
+              return (
+                <div key={m.id} className="tsl-chat-msg tsl-chat-msg-system">
+                  <div className="tsl-chat-sysline">{m.content}</div>
+                </div>
+              );
+            }
+            return (
+              <div key={m.id} className="tsl-chat-msg tsl-chat-msg-assistant assistant">
+                <div className="tsl-chat-avatar">LA</div>
+                <div className="tsl-chat-body">
+                  {m.thinking && <ThinkingBlock text={m.thinking} />}
+                  {(m.tool_calls || []).map((c) => (
+                    <ToolCallCard key={c.id} call={c} />
+                  ))}
+                  <div className="tsl-chat-text">{renderMarkdown(m.content)}</div>
+                  <div className="tsl-chat-foot">
+                    <span className="tsl-chat-foot-time">{fmtClock(m.timestamp)}</span>
+                    <button
+                      className="tsl-btn ghost tsl-chat-foot-btn"
+                      title="复制回复正文"
+                      onClick={() => handleCopy(m.content)}
+                    >
+                      ⧉ 复制
+                    </button>
+                    {m.id === lastAssistantId && (
+                      <button
+                        className="tsl-btn ghost tsl-chat-foot-btn"
+                        title="重新生成这一轮"
+                        disabled={busy}
+                        onClick={() => void actions.retryLast()}
+                      >
+                        ↻ 重新生成
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+
+          {streaming.pendingUser && (
+            <div className="tsl-chat-msg tsl-chat-msg-user user">
+              <div className="tsl-chat-bubble tsl-chat-bubble-user tsl-chat-bubble-pending">
+                <div className="tsl-chat-msg-time">刚刚</div>
+                <div className="tsl-chat-text">{renderMarkdown(streaming.pendingUser)}</div>
+              </div>
+            </div>
+          )}
+
+          {claimedInbox && (
+            <div className="tsl-chat-inbox-injected">
+              <span className="tsl-chat-inbox-injected-tag">
+                已注入插话 · {MODE_TEXT[claimedInbox.mode]}
+              </span>
+              <span className="tsl-chat-inbox-injected-text">{clip(claimedInbox.text, 30)}</span>
+              {claimedExtra > 0 && <span className="tsl-chat-inbox-injected-more">+{claimedExtra}</span>}
+            </div>
+          )}
+
+          {streamingActive && (
+            <div className="tsl-chat-msg tsl-chat-msg-assistant assistant">
+              <div className="tsl-chat-avatar">LA</div>
+              <div className="tsl-chat-body">
+                <div className="tsl-chat-activity">
+                  <i className="tsl-spinner" />
+                  {streaming.activity || "正在生成…"}
+                </div>
+                {streaming.thinking && <ThinkingBlock text={streaming.thinking} />}
+                {streaming.text && <div className="tsl-chat-text">{renderMarkdown(streaming.text)}</div>}
+                <span className="tsl-chat-cursor" />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <Composer
+        draft={draft}
+        onDraftChange={setDraft}
+        onSubmit={handleSubmit}
+        onCancel={actions.cancel}
+        running={composerRunning}
+        disabled={!current}
+        modelName={runtime.model}
+        textareaRef={taRef}
+      />
+    </section>
+  );
+}

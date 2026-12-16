@@ -1,4 +1,4 @@
-﻿# ThesisLoom
+# ThesisLoom
 
 ThesisLoom 是一个面向论文写作的本地化人机协作系统。它不是“一次性生成全文”的黑盒工具，而是一条可观察、可暂停、可恢复、可人工决策的写作工作流。
 
@@ -28,6 +28,33 @@ ThesisLoom 是一个面向论文写作的本地化人机协作系统。它不是
 1. 需要结构化推进论文写作的研究生、科研人员。
 2. 需要在自动化与人工把控之间取得平衡的写作者。
 3. 希望使用桌面安装包直接开始，而不想先搭建开发环境的用户。
+
+## 下载即用：一个 exe，双击启动
+
+从 [Releases](https://github.com/ranranxuejie/ThesisLoom/releases) 下载 `ThesisLoom.exe`（约 15 MB），双击即可：
+
+1. 自带图标与原生窗口（WebView2），不弹浏览器、不需要装 Python/Node。
+2. 首次启动自动在 `%LOCALAPPDATA%\ThesisLoom\workspace` 建工作区；放在含 `projects/` 的目录旁则直接用该目录。
+3. 后端（Go 单文件）与前端（静态资源）全部内嵌在 exe 里，随进程启停，端口自动挑空闲的。
+4. 想确认能否启动：`ThesisLoom.exe --smoke-check` 会打印 `{"ok":true,"port":...}` 后退出。
+
+## 双模型指挥：贵的做规划，便宜的做执行
+
+顶栏点模型 chip 打开「模型分工」面板：
+
+![模型分工面板](docs/images/ui-model-picker.png)
+
+| 角色 | 负责什么 | 建议选择 |
+| :--- | :--- | :--- |
+| **规划模型**（planner） | 拆解任务、决定调哪个工具、写计划、和用户对话、审稿判断 | 能力强但贵的模型（如 DeepSeek-V4.1-Flash / Claude Opus） |
+| **执行模型**（executor） | 按已经拆好的精准指令干活：逐节写作、局部改稿、图表、卡片抽取、上下文压缩 | 便宜且听话的模型（如 Qwen3.8-Flash-Next / GLM-5.3-Flash） |
+
+机制要点：
+
+1. 兜底链 `执行模型 → fast_model → 规划模型`，没配执行模型时行为与旧版一致。
+2. 规划模型只处理「决策」；一旦决定调用 `draft_sections` / `propose_section_patch`，具体长文生成交给执行模型，账单可省一个数量级。
+3. 面板里直接拉取当前 `base_url + key` 下的可用模型列表，选中即保存到项目 `inputs.json` 与全局 profile。
+4. 右栏「上下文」页与顶栏会分别显示两个模型的调用次数与 token 用量，方便核对「贵的只用在刀刃上」。
 
 ## 工作流原理（可视化）
 
@@ -102,40 +129,41 @@ flowchart TD
 
 如果你不需要 MSI/EXE，只想在本地直接运行代码，推荐下面两种方式。
 
-### 方式 A：Python 后端 + Vite 前端（推荐调试）
+### 方式 A：Go 后端 + Vite 前端（推荐调试）
 
-1. 安装 Python 依赖（仓库根目录执行）：
-
-```powershell
-pip install -r requirements.txt
-```
-
+1. 准备 Go 工具链（Go 1.24+，无第三方 Go 依赖，仅使用标准库）。
 2. 启动后端（仓库根目录执行）：
 
 ```powershell
-python main.py --host 127.0.0.1 --port 18765 --interaction web
+go run ./cmd/thesisloom --no-ui --host 127.0.0.1 --port 18765
 ```
 
 3. 启动前端（新开终端，`desktop_ui` 目录执行）：
 
 ```powershell
-npm install
-npm run dev -- --host 127.0.0.1 --port 1510
+npm.cmd install
+npm.cmd run dev -- --host 127.0.0.1 --port 1510
 ```
 
-4. 浏览器打开 `http://127.0.0.1:1510`。
+4. 浏览器打开 `http://127.0.0.1:1510`；或直接编译单文件可执行程序：
 
-说明：前端默认请求后端 `http://127.0.0.1:18765`，与上述命令一致。
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_go_exe.ps1
+.\dist\ThesisLoom.exe
+```
+
+说明：前端默认请求后端 `http://127.0.0.1:18765`，与上述命令一致；`ThesisLoom.exe` 已内嵌前端静态资源与默认模板。
 
 ### 方式 B：Tauri 开发模式（桌面窗口）
 
-1. 先准备 Rust 工具链（需可用 `cargo`）。
-2. 在 `desktop_ui` 目录执行：
+1. 先准备 Rust 工具链（需可用 `cargo`）与 Go 工具链。
+2. 先构建 Sidecar 后端，再启动 Tauri：
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_go_exe.ps1
 cd desktop_ui
-npm install
-npm run tauri dev
+npm.cmd install
+npm.cmd run tauri dev
 ```
 
 该模式用于本地桌面调试，不会生成安装包。
@@ -155,3 +183,253 @@ npm run tauri dev
 
 1. docs/workflow_stage_architecture.md
 2. docs/build_and_package.md
+
+
+---
+
+## v2.0 Agentic Go 架构升级总览
+
+ThesisLoom v2.0 后端已全面迁移为零外部依赖的纯 Go 实现（编译为原生单文件 `.exe`），在保留确定性五阶段状态机（`internal/workflow`）与 HITL 审批主干的基础上，提供五大生产级 Agent 能力：
+
+```mermaid
+flowchart LR
+    W["internal/workflow\n确定性状态机 + HITL + Mid-Run Reconciler"] --> P1["pre_research\nResearchAgent 多轮自主调研"]
+    W --> P2["drafting\nConstraintLedger + ArtifactOffloader + CitationVerifier"]
+    W --> P3["reviewing\nReviewVerifierAgent 跨节证据核查"]
+    P1 & P3 --> AL["internal/agent\nLoop Orchestrator + Harness (预算/去重/振荡/熔断/沙箱)"]
+    AL --> TL["internal/tools & internal/mcp\nSchema Registry / 并发 Executor / stdio & SSE"]
+    P1 & P2 & P3 --> RAG["internal/rag\n父子切分 + BM25/Dense RRF + CitationVerifier"]
+    W & AL & TL & RAG --> OBS["internal/observability & internal/eval\nTrace/Span 瀑布流 + Eval 消融评测"]
+```
+
+### v2.0 开发者命令
+
+```powershell
+# 1. 运行全量单元测试与集成测试
+go test -v ./...
+
+# 2. 编译独立 .exe（ThesisLoom.exe / ThesisLoomBackend.exe / ThesisLoomCLI.exe）
+powershell -ExecutionPolicy Bypass -File .\scripts\build_go_exe.ps1
+
+# 3. 运行 12 组跨学科课题三阶段消融评测（Baseline vs V1 vs V2 + 故障注入）
+.\dist\ThesisLoomCLI.exe --eval
+
+# 4. 启动标准 MCP Server（支持 stdio 或 SSE，暴露学术检索与本地 Hybrid RAG 工具）
+.\dist\ThesisLoomCLI.exe --mcp --transport stdio
+.\dist\ThesisLoomCLI.exe --mcp --transport sse --host 127.0.0.1 --port 18770
+```
+
+---
+
+## v3.1 Agent Studio（当前界面）
+
+v3.1 把桌面端重构为「三栏 + 状态栏」的 Agent 工作台，参考 Codex Desktop、Google Antigravity、DeepSeek Harness、Cursor 3、Claude Desktop 的共识布局：
+
+```text
+┌ 顶栏：项目 ▸ 论文标题 ▸ 阶段 │ ⌘K │ 模型 │ 主题 │ 窗口控制 ──────────────┐
+├ 图标栏 ┬ 左栏：项目列表 + 本会话资产 ┬ 中栏：对话流 / 画布 / 证据 / 审稿 / 导出 ┬ 右栏：Run Console ┤
+│ 52px   │ 264px                      │ 自适应（工具调用内联在对话流里）        │ 344px            │
+│        │ 搜索 / 新建 / 相对时间       │ 思考折叠 · 工具卡片 · Diff 决策         │ 计划/智能体/上下文/记忆/轨迹 │
+└────────┴────────────────────────────┴─────────────────────────────────────────┴──────────────────┘
+└ 状态栏：运行状态 · 阶段 · 上下文占用 · 成本 · 工具/重试/压缩 · trace · SSE ─────────────┘
+```
+
+### 交互要点
+
+1. **工具调用默认单行折叠**：状态图标 + 工具名 + 参数摘要 + 耗时 + 重试徽章，点击展开参数 JSON / 输出预览 / 产物句柄 / 错误。
+2. **思考过程默认折叠**为「思考过程 · N 字」，展开看完整推理。
+3. **Diff 内联决策**：待审补丁在中栏顶部横幅提示，到画布逐条 Accept / Reject，采纳后自动写入情景记忆。
+4. **右栏实时面板**：计划进度、子智能体当前工具与耗时、上下文水位与压缩统计、长期/情景记忆、trace 瀑布流。
+5. **快捷键**：`Ctrl/⌘+K` 命令面板、`Ctrl/⌘+B` 收起左栏、`Ctrl/⌘+J` 收起右栏、`Ctrl/⌘+1..5` 切视图、`Esc` 关闭面板。
+6. **窄屏**：≤1180px 右栏转为抽屉、≤900px 左栏转为抽屉，默认收起不遮挡对话。
+7. **视觉验收模式**：`http://127.0.0.1:1510/?preview=1` 用固定 fixture 点亮全部面板，无需模型 key。
+
+### 本轮补齐的 Agent 能力
+
+| 能力 | 实现 | 关键参数 |
+| :--- | :--- | :--- |
+| 重试 | LLM 指数退避 + fallback；只读/幂等工具工具级重试；**轮级 regenerate**（`/api/v3/chat/retry`） | 模型 2 次 / 工具 2 次；退避 400ms×2ⁿ |
+| 检索 | 项目级 Hybrid RAG（BM25 + Dense + RRF）懒加载缓存；`query_knowledge_base` 工具；写作前按 query 注入证据 | top-k 5；父子分块 |
+| 上下文管理 | `ConstraintLedger` 钉住红线（论点/术语/否定约束/定稿摘要）永不压缩；章节正文外置句柄 + `read_draft_section` 按需读取 | pinned 块固定置顶 |
+| 定期压缩 | 65% 水位自动分层压缩（pinned + 摘要 + 最近 4 轮），压缩后实体回填校验；连续失败回退确定性摘要 | 水位 0.65 / keep 4 / 预算 24k |
+| 记忆 | 短期=窗口+压缩；工作=黑板；长期=确认偏好（冲突消解、拒绝猜测词）；情景=决策+反馈按相似度召回 | 注入 12 条长期 / 3 条情景 |
+| 防失控 | 指纹去重、A→B→A 振荡拦截、单工具连败 3 次熔断、全局连败 4 步中断、步数/时长/token/成本预算 | 复用 `internal/agent.AgentHarness` |
+| 引用核验 | `[cite:key]` 确定性核验，幽灵引用与不忠实断言落盘并在画布展示 | 每节一份 `citation_reports` |
+| 可观测 | 每轮 `trace_id`，span 瀑布流（LLM/工具/RAG/智能体/护栏）进右栏「轨迹」 | `completed_history/traces.jsonl` |
+
+### 新增/扩展 API
+
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| GET | `/api/v3/workspace` | 项目列表带元信息；黑板含 plan/subagents/context/harness/episodic/citations |
+| POST | `/api/v3/chat/retry` | 轮级重试：丢弃最后一条 assistant 回复并重跑 |
+| GET | `/api/v3/memory` | 长期记忆规则 + 情景记忆 |
+| POST | `/api/v3/memory/rule` | 写入确认规则（冲突消解、拒绝猜测词） |
+| POST | `/api/v3/memory/delete` | 删除规则 |
+| GET | `/api/v3/context` | 上下文指标 + 约束台账 + 外置句柄 |
+| GET | `/api/v3/traces` | 按项目 / trace_id 取 span 瀑布流 |
+
+设计文档：`docs/superpowers/specs/2026-12-16-thesisloom-agent-studio-design.md`；页面导览：`docs/ui_page_guide.md`。
+
+---
+
+## v3.2 PaperHarness：DSH 级 harness + 论文级确定性
+
+读懂了本机安装版 DeepSeek Harness（`app.asar` 源码）之后，v3.2 把它的 harness 工程结论逐条对齐，再用论文写作的确定性把通用 Agent 做不到的事做掉。
+
+### 对齐 DSH 的六个机制
+
+| 机制 | DSH 的做法（实测参数） | ThesisLoom v3.2 |
+| :--- | :--- | :--- |
+| 分节提示 | 段按 order 排序、只追加变化段、压缩后重建 system head、tool guidance 随工具可见性出现 | `prompt.go`：10 个固定 order 段 + 段级 digest 增量提交 + 压缩后 epoch 失效强制重建 |
+| 压力式压缩 | `floor(min(W×0.8, W−O−B))`、headroom 65536、`retainRatio 0.16`、先裁剪再摘要 | `context.go`：同公式，按模式 0.80/0.75/0.72，`B=min(65536, W×7%)`，保留尾部 16% |
+| 零成本裁剪 | 工具结果 >8192 字符 → head 4096 + 标记 + tail 1024 | `pruneToolResults`：同参数，裁剪后重估，未超阈值就不调 LLM |
+| 收件箱插话 | steer 下一步生效 / queue 下一轮 / interrupt 打断 | `inbox.go` + Composer 三档（Enter / Ctrl+Enter / Ctrl+Shift+Enter） |
+| 任务板 | 任务快照 + revision CAS + blockedBy + writeScopes 仅告警 | `board.go`：同语义，章节写作任务带 `section:<id>` 写作用域，失败自动重试 2 次 |
+| 子智能体隔离 | 父级只收完成通知（最终文本 + 可选结构化 JSON） | `handoff.go`：章节产物 → `SectionHandoff{摘要/引用/论点/待办}`，全文留黑板 |
+
+### 比「DSH + 多智能体 + 写作 skill」多出来的部分
+
+1. **记忆**：DSH 没有记忆子系统（只有会话日志 + `AGENTS.md` + skills）。这里有四层——用户级长期规则（冲突消解）、项目级 `memory/project.md`（人工可读）、章节级 handoff、情景记忆（决策+反馈），并带相似合并与总量封顶。
+2. **检索**：DSH 只有 ripgrep/glob/web（本机 session 全文检索还被禁用），没有向量 RAG。这里有 BM25+Dense+RRF 混合检索，外加三个领域检索单元：`search_claims`（论点图）、`search_past_decisions`（历史决策）、`search_memory`（三层记忆）。
+3. **token 估算**：DSH 用 4 字符/token，中文与 JSON 严重低估。这里用 CJK 感知估算并取「词法 vs 字符」较大值——长 JSON/base64 不再被算成 1 个 token。
+4. **确定性核验**：引用落地率、幽灵引用、数值保真审计、章节级 Diff 审批——这些 DSH 只能靠 skill 提示词"尽量别编"，这里是程序化判定并落盘。
+5. **交付物**：LaTeX/DOCX/BibTeX/图表导出 + 一致性检查。
+
+### 关键参数
+
+```text
+窗口 W            = inputs.json.context_window 或 131072
+输出预留 O        = max_output_tokens 或 8192
+余量 B            = min(65536, W×7%)
+压缩阈值 threshold = floor(min(W×ratio, W−O−B))，ratio: drafting 0.75 / revision 0.70 / polish 0.72 / chat 0.80
+保留尾部 retain   = floor((W−O)×0.16)
+裁剪阈值          = 8192 字符 → head 4096 + tail 1024
+任务重试          = attempts ≥ 2 置 failed
+子智能体并发      = 3（写作）/ 1（审稿面板内部再并行 3 人）
+```
+
+### 新增事件与字段
+
+- SSE：`inbox_update`、`board_update`、`handoff_update`
+- 黑板：`board[]`、`inbox[]`、`handoffs{}`、`prompt_commit`、`prompt_log`
+- 指标：`threshold_tokens / retain_tokens / pressure_pct / pruned_tool_results / prompt_rebuilds / prompt_delta_sections / handoff_count`
+- `POST /api/v3/chat` 新增 `mode` 参数（`steer|queue|interrupt`），运行中自动入队而不是抢跑
+
+设计文档：`docs/superpowers/specs/2026-12-16-thesisloom-paperharness-design.md`。
+
+---
+
+## 真实用例走查：从一份实验素材到成稿（端到端）
+
+> 下面所有截图都来自**实际运行**（真实模型 DeepSeek-V4.1-Flash，未使用任何构造数据）。课题：**面向标签稀缺场景的半监督图神经网络工业物联网故障诊断**。输入只有一段实验素材，没有提纲、没有文献、没有初稿。
+
+### 步骤 0 · 空工作区
+
+![空工作区](docs/images/walkthrough/00-empty-workspace.png)
+
+左侧只有项目列表；中栏给出 3 条可点示例任务；右栏计划/上下文为空——不是一屏「功能按钮」，而是等你下指令。
+
+### 步骤 1 · 录入实验素材（事实真源）
+
+![素材弹窗](docs/images/walkthrough/01-materials-modal.png)
+
+左栏「原始素材」→ 打开编辑器，粘贴实验数据、基线、消融、**尚未做的实验**以及写作要求。保存后系统立刻做一次数值一致性审计。这一步决定了后面所有数字的唯一来源。
+
+### 步骤 2 · 文献调研 + 七章架构
+
+> 用户：「先读我给的素材。请做一次深度文献调研（arXiv + OpenAlex），然后给出中文学位论文的七章架构，架构里要写明每章的写作要点。」
+
+![调研进行中](docs/images/walkthrough/03-research-running.png)
+
+运行中的中间过程全部可见：思考折叠、工具卡片（`run_deep_research` / `update_outline`）、计划推进、子智能体状态。
+
+![调研与架构完成](docs/images/walkthrough/04-research-outline.png)
+
+**耗时 247 秒、10 次工具调用**，产出 **43 篇结构化 PaperCard** 和一份中文学位论文七章架构（章节标题也由模型改写成中文）。这一轮里规划模型只做决策，长文生成留给执行模型。
+
+### 步骤 3 · 并行撰写两章（任务板驱动）
+
+> 用户：「按架构并行撰写「2. 相关工作」和「3. 方法」两章。数字严格按素材，缺失的地方标【待补充】。」
+
+![任务板运行中](docs/images/walkthrough/05-drafting-board.png)
+
+右栏「任务」页是并行写作的唯一真相：每章一个任务，带 owner、revision、`write_scope=section:xxx`、依赖关系；两个 writer 不会同时写同一节。
+
+![任务板完成](docs/images/walkthrough/06-board-done.png)
+
+**耗时 238 秒、14 次工具调用**：相关工作 3,782 字、方法 8,692 字，同时生成 2 份结构化交接（摘要 + 引用 + 待办），并完成数值一致性审计。
+
+### 步骤 4 · 上下文压力与交接
+
+![上下文面板](docs/images/walkthrough/07-context-pressure.png)
+
+上下文页显示真实压力：`20.8k / 98.3k`（21.1%），提示重建仅 1 次、本轮增量 4 段（其余 7 段没有重发）；每章的交接只保留摘要、引用数、待办数——Lead 不会把全文塞回上下文。
+
+### 步骤 5 · 3 视角盲审
+
+> 用户：「运行一次 3 视角审稿，给出 Meta Summary 和最需要改的三点。」
+
+![审稿](docs/images/walkthrough/08-review.png)
+
+**耗时 209 秒、7 次工具调用**：3 位审稿人（写作编辑 / 数据保真 / 文献）并行评审，产出 Meta Summary、逐条意见与 Rebuttal 草稿；每条意见都能一键生成修改补丁。
+
+### 步骤 6 · 局部改稿：可审阅的 Diff
+
+在画布中**选中要改的片段**，输入要求，Copilot 只返回这一段的替换文本，生成 Diff 供你 Accept / Reject。
+
+![Diff 待审](docs/images/walkthrough/09-patch-diff.png)
+
+![Diff 已采纳](docs/images/walkthrough/10-patch-accepted.png)
+
+采纳后章节从 8,656 字变成 8,692 字（只替换了选中的 113 字片段），并自动写入情景记忆（`patch_accepted`），下次改稿会先检索这条决策。
+
+### 步骤 7 · 引用核验
+
+![引用核验](docs/images/walkthrough/11-citations.png)
+
+点「重新核验」对全文做确定性检查：相关工作 **26/26 条引用可溯源（100%）**，方法 **28/29（96.5%，1 条幽灵引用 `doc_id`）**。幽灵引用不是"提示词约束"，而是程序化比对文献池后的判定。
+
+### 步骤 8 · 导出与过程留痕
+
+![导出](docs/images/walkthrough/12-export.png)
+
+Word（16.7 KB）、LaTeX（32.3 KB）、BibTeX、Markdown、Rebuttal 一键导出；图表与数值审计在同一页。
+
+![记忆](docs/images/walkthrough/13-memory.png)
+
+四层记忆：用户级规则、项目级 `memory/project.md`、章节交接、情景记忆（采纳/拒绝/审稿轮次）。
+
+![轨迹](docs/images/walkthrough/14-trace.png)
+
+每轮一个 `trace_id`，span 瀑布流覆盖 LLM / 工具 / RAG / 智能体 / 校验 / 护栏，成本与 token 归因到每一步。
+
+### 这一轮到底发生了什么
+
+| 指标 | 实测值 |
+| :--- | :--- |
+| 对话轮次 / 工具调用 | 4 轮 / 39 次 |
+| 累计 tokens | 207,411 |
+| 文献卡 | 43 篇（arXiv + OpenAlex + 滚雪球） |
+| 成稿 | 相关工作 3,782 字 + 方法 8,692 字 |
+| 任务板 | 6 个任务全部 done（含补丁任务） |
+| 审稿 | 1 轮 3 视角，7 次工具调用 |
+| 引用核验 | 26/26（100%）、28/29（96.5%） |
+| 上下文 | 20.8k / 98.3k（21.1%），提示重建 1 次、增量 4 段 |
+| 导出 | docx 16.7 KB、tex 32.3 KB |
+| 人工介入 | 1 次 Diff 采纳、1 次素材录入 |
+
+### 走查中发现并修掉的问题（真实记录）
+
+1. **整节补丁会丢正文**：未选片段时，模型只回了摘要却替换了整节（8,656 → 479 字）。已修：整节改写走写作级提示并要求返回完整正文；同时加双向护栏（新内容 < 原文 50% 或片段补丁返回整节 → 拒绝并提示）。
+2. **推理模型把思维链写进正文**：某次方法章正文混入英文思维链。已修：流式响应里区分 `reasoning` 与 `content`，并加 `StripMetaPreamble` 保守清洗 + 提示词禁止输出推理。
+3. **同一章被连续读 8 次直到 token 预算熔断**：已修：加入 DSH 同款分级重复提醒（同工具连续 3/6 次注入提醒），并把 `read_draft_section` 默认返回限制在 2,500 字。
+4. **中文断言 + 英文摘要被误判为"不忠实引用"**：跨语言无法用词面重合度判断，已修：跨语言只做「doc 是否存在 + 数字是否出现」的确定性检查，落地率从 0% 恢复为真实值。
+
+### 复现
+
+```powershell
+.\ThesisLoom.exe                  # 双击或命令行启动
+# 左栏「原始素材」粘贴素材 → 依次发送上面四条指令
+# 画布选中片段 → 局部改稿 → Accept；导出页下载 docx/tex
+```

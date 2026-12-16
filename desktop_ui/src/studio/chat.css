@@ -1,0 +1,985 @@
+/* ============================================================================
+   ThesisLoom Studio —— 左栏项目列表 / 中栏对话流 / 工具调用 / Composer
+   仅新增 .tsl-side- .tsl-rail- .tsl-chat- .tsl-tool- .tsl-composer- 前缀类名，
+   不覆盖 studio.css 的原子类，不写全局选择器。
+   ========================================================================== */
+
+/* ---------------------------------------------------------------- 左栏 */
+
+.tsl-side-body {
+  padding-bottom: 4px;
+}
+
+.tsl-side-mini {
+  padding: 1px 7px;
+  height: 20px;
+  font-size: var(--tsl-fs-xs);
+  font-weight: 600;
+}
+
+.tsl-side-hint {
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--tsl-fs-xs);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--subtle);
+}
+
+.tsl-side-empty {
+  margin: 2px 4px;
+  padding: 10px;
+}
+
+.tsl-side-projrow {
+  position: relative;
+}
+
+.tsl-side-projbtn {
+  width: 100%;
+}
+
+.tsl-side-projname {
+  min-width: 0;
+}
+
+.tsl-side-projmeta {
+  transition: opacity 0.12s ease;
+}
+
+.tsl-side-projrow > .tsl-side-projdel {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tsl-side-projrow:hover > .tsl-side-projdel,
+.tsl-side-projrow > .tsl-side-projdel:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tsl-side-projrow:hover .tsl-side-projmeta {
+  opacity: 0;
+}
+
+.tsl-side-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: var(--tsl-fs-xs);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.tsl-side-foot-item {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsl-side-foot-ver {
+  margin-left: auto;
+  color: var(--subtle);
+}
+
+/* ---------------------------------------------------------------- 中栏容器 */
+
+.tsl-chat {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.tsl-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.tsl-chat-head-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tsl-chat-avatar {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.tsl-chat-name {
+  font-size: var(--tsl-fs-md);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tsl-chat-model {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsl-chat-head-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tsl-chat-scroll {
+  padding: 0;
+}
+
+.tsl-chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 10px;
+}
+
+/* 待审 Diff 横幅（浅黄底，随滚动吸顶） */
+.tsl-chat-banner {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: color-mix(in srgb, var(--tsl-warn) 10%, var(--surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--tsl-warn) 26%, var(--line));
+  color: var(--ink-secondary);
+  font-size: var(--tsl-fs-sm);
+}
+
+.tsl-chat-banner-text {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tsl-chat-banner-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--tsl-fs-xs);
+}
+
+.tsl-chat-banner-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 2px 9px;
+  font-size: var(--tsl-fs-xs);
+  background: var(--surface);
+}
+
+/* 空状态欢迎卡 */
+.tsl-chat-welcome {
+  width: 100%;
+  max-width: 580px;
+  margin: 8px auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--tsl-radius);
+  background: var(--bg-elevated);
+}
+
+.tsl-chat-welcome-title {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.tsl-chat-welcome-sub {
+  margin: 0;
+  font-size: var(--tsl-fs-sm);
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.tsl-chat-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tsl-chat-example {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--tsl-radius-sm);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: var(--tsl-fs-sm);
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.tsl-chat-example:hover {
+  background: var(--surface-subtle);
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.tsl-chat-example-glyph {
+  flex-shrink: 0;
+  color: var(--subtle);
+  font-size: 10px;
+}
+
+/* ---------------------------------------------------------------- 消息 */
+
+.tsl-chat-msg {
+  display: flex;
+  gap: 9px;
+  min-width: 0;
+}
+
+.tsl-chat-msg-user {
+  justify-content: flex-end;
+}
+
+.tsl-chat-msg-assistant {
+  align-items: flex-start;
+}
+
+.tsl-chat-msg-system {
+  justify-content: center;
+}
+
+.tsl-chat-sysline {
+  padding: 3px 10px;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  color: var(--subtle);
+  font-size: var(--tsl-fs-xs);
+}
+
+.tsl-chat-bubble {
+  max-width: 88%;
+  min-width: 0;
+  padding: 6px 11px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--tsl-radius) var(--tsl-radius) 3px var(--tsl-radius);
+  background: var(--surface-subtle);
+}
+
+.tsl-chat-bubble-pending {
+  border-style: dashed;
+  opacity: 0.86;
+}
+
+.tsl-chat-msg-time {
+  margin-bottom: 2px;
+  color: var(--subtle);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.tsl-chat-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.tsl-chat-text {
+  color: var(--ink);
+  font-size: var(--tsl-fs-chat);
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+}
+
+.tsl-chat-p {
+  margin: 0 0 6px;
+}
+
+.tsl-chat-p:last-child {
+  margin-bottom: 0;
+}
+
+.tsl-chat-h {
+  margin: 8px 0 4px;
+  color: var(--ink);
+  font-size: var(--tsl-fs-md);
+  font-weight: 700;
+}
+
+.tsl-chat-listblock {
+  margin: 2px 0 6px;
+  padding-left: 18px;
+}
+
+.tsl-chat-li {
+  margin: 1px 0;
+  line-height: 1.68;
+}
+
+.tsl-chat-strong {
+  font-weight: 700;
+}
+
+.tsl-chat-code {
+  padding: 1px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.tsl-chat-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--subtle);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tsl-chat-foot-time {
+  white-space: nowrap;
+}
+
+.tsl-chat-foot-btn {
+  height: 20px;
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+
+/* 思考过程折叠块 */
+.tsl-chat-think {
+  border: 1px solid var(--line);
+  border-radius: var(--tsl-radius-sm);
+  background: var(--bg-elevated);
+  overflow: hidden;
+}
+
+.tsl-chat-think-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 8px;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: var(--tsl-fs-xs);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tsl-chat-think-toggle:hover {
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.tsl-chat-think-caret {
+  color: var(--subtle);
+  font-size: 9px;
+  transition: transform 0.14s ease;
+}
+
+.tsl-chat-think-caret-open {
+  transform: rotate(90deg);
+}
+
+.tsl-chat-think-body {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px 10px 8px;
+  border-top: 1px dashed var(--line);
+  color: var(--muted);
+  font-size: var(--tsl-fs-sm);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 流式活动行 + 闪烁光标 */
+.tsl-chat-activity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--tsl-fs-sm);
+}
+
+.tsl-chat-cursor {
+  display: inline-block;
+  width: 6px;
+  height: 13px;
+  border-radius: 1px;
+  background: var(--ink);
+  animation: tsl-chat-blink 1s steps(2, start) infinite;
+}
+
+@keyframes tsl-chat-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- 工具调用卡 */
+
+.tsl-tool {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+}
+
+.tsl-tool:hover {
+  background: var(--surface-subtle);
+  border-color: var(--line);
+}
+
+.tsl-tool-expanded {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+.tsl-tool-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.tsl-tool-head:focus-visible {
+  outline: 1px solid var(--line-strong);
+  outline-offset: -1px;
+}
+
+.tsl-tool-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+}
+
+.tsl-tool-name {
+  flex-shrink: 0;
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--tsl-fs-sm);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.tsl-tool-args {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--tsl-fs-xs);
+}
+
+.tsl-tool-retries {
+  flex-shrink: 0;
+  color: var(--tsl-warn);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tsl-tool-dur {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tsl-tool-caret {
+  flex-shrink: 0;
+  color: var(--subtle);
+  font-size: 9px;
+  line-height: 1;
+  transition: transform 0.14s ease;
+}
+
+.tsl-tool-caret-open {
+  transform: rotate(90deg);
+}
+
+/* 展开后左侧 2px 竖线，形成时间线视觉 */
+.tsl-tool-body {
+  margin: 0 8px 6px 15px;
+  padding: 6px 0 2px 10px;
+  border-left: 2px solid var(--line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.tsl-tool-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.tsl-tool-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.tsl-tool-label {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tsl-tool-pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--tsl-radius-sm);
+  background: var(--surface-subtle);
+  color: var(--ink-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tsl-tool-out {
+  max-height: 220px;
+}
+
+.tsl-tool-err {
+  padding: 5px 8px;
+  border: 1px solid color-mix(in srgb, var(--tsl-err) 32%, var(--line));
+  border-radius: var(--tsl-radius-sm);
+  background: var(--tsl-err-soft);
+  color: var(--tsl-err);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------------------------------------------------------------- Composer */
+
+.tsl-composer {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 14px 9px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-elevated);
+}
+
+.tsl-composer-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.tsl-composer-slash {
+  padding: 0 6px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.7;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+}
+
+.tsl-composer-slash:hover {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+
+.tsl-composer-model {
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10px;
+}
+
+.tsl-composer-hint {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--subtle);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.tsl-composer-box {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--tsl-radius);
+  background: var(--surface);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.tsl-composer-box:focus-within {
+  border-color: var(--line-strong);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ink) 8%, transparent);
+}
+
+.tsl-composer-input {
+  flex: 1;
+  min-width: 0;
+  max-height: 134px;
+  padding: 2px 0;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--tsl-fs-chat);
+  line-height: 1.6;
+  overflow-y: hidden;
+}
+
+.tsl-composer-input::placeholder {
+  color: var(--subtle);
+}
+
+.tsl-composer-input:disabled {
+  color: var(--muted);
+  cursor: not-allowed;
+}
+
+.tsl-composer-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.tsl-composer-note {
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tsl-chat-cursor,
+  .tsl-chat-think-caret,
+  .tsl-tool-caret {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* markdown 表格（模型经常用表格做保真核对） */
+.tsl-chat-tablewrap {
+  margin: 8px 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.tsl-chat-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.tsl-chat-table th,
+.tsl-chat-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 5px 9px;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+}
+
+.tsl-chat-table th {
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tsl-chat-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.tsl-chat-table td {
+  color: var(--ink-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------- v3.2 三档插话 / 收件箱 */
+
+.tsl-chat-inbox {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.tsl-chat-inbox-chip {
+  gap: 5px;
+  padding: 1px 8px;
+  border-color: color-mix(in srgb, var(--tsl-run) 30%, var(--line));
+  background: var(--tsl-run-soft);
+  color: var(--tsl-run);
+  font-family: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tsl-chat-inbox-chip:hover {
+  border-color: var(--tsl-run);
+}
+
+.tsl-chat-inbox-chip-open {
+  border-color: var(--tsl-run);
+  background: var(--surface);
+}
+
+.tsl-chat-inbox-split {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 500;
+}
+
+.tsl-chat-inbox-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: min(392px, 78vw);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--tsl-radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.tsl-chat-inbox-pop-head {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elevated);
+  color: var(--muted);
+  font-size: var(--tsl-fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tsl-chat-inbox-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.tsl-chat-inbox-item {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--tsl-fs-sm);
+}
+
+.tsl-chat-inbox-item:last-child {
+  border-bottom: none;
+}
+
+.tsl-chat-inbox-id {
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.tsl-chat-inbox-mode {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.tsl-chat-inbox-mode-steer {
+  border-color: color-mix(in srgb, var(--tsl-run) 30%, var(--line));
+  background: var(--tsl-run-soft);
+  color: var(--tsl-run);
+}
+
+.tsl-chat-inbox-mode-queue {
+  color: var(--ink-secondary);
+}
+
+.tsl-chat-inbox-mode-interrupt {
+  border-color: color-mix(in srgb, var(--tsl-warn) 32%, var(--line));
+  background: var(--tsl-warn-soft);
+  color: var(--tsl-warn);
+}
+
+.tsl-chat-inbox-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-secondary);
+}
+
+.tsl-chat-inbox-time {
+  color: var(--subtle);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tsl-chat-inbox-pop-foot {
+  padding: 5px 10px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-elevated);
+  color: var(--subtle);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+
+/* 已注入插话提示行（流式气泡上方） */
+.tsl-chat-inbox-injected {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 9px;
+  border: 1px dashed color-mix(in srgb, var(--tsl-run) 34%, var(--line));
+  border-radius: 999px;
+  background: var(--tsl-run-soft);
+  color: var(--ink-secondary);
+  font-size: var(--tsl-fs-xs);
+  line-height: 1.8;
+}
+
+.tsl-chat-inbox-injected-tag {
+  flex-shrink: 0;
+  color: var(--tsl-run);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tsl-chat-inbox-injected-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsl-chat-inbox-injected-more {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+/* Composer 运行中三档语义提示 */
+.tsl-composer-modehint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--tsl-run) 22%, var(--line));
+  border-radius: var(--tsl-radius-sm);
+  background: var(--tsl-run-soft);
+  color: var(--tsl-run);
+  font-size: 10px;
+  line-height: 1.7;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

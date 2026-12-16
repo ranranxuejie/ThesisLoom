@@ -112,6 +112,138 @@ export interface WorkflowStateSnapshot {
   };
   action_preferences?: Record<string, unknown>;
   action_history?: Array<Record<string, unknown>>;
+  trace_id?: string;
+  rag_doc_count?: number;
+  stale_sub_ids?: string[];
+  citation_summary?: CitationsPayload;
+  agent_run_reports?: Array<Record<string, unknown>>;
+}
+
+export interface TraceSpanItem {
+  trace_id: string;
+  span_id: string;
+  parent_span_id: string;
+  name: string;
+  kind: string;
+  start_time: string;
+  end_time: string;
+  start_ms: number;
+  end_ms: number;
+  latency_ms: number;
+  ttft_ms: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  cache_hit: boolean;
+  retry_count: number;
+  circuit_breaker_tripped: boolean;
+  status: string;
+  error: string;
+  attributes?: Record<string, unknown>;
+}
+
+export interface TraceCostBucket {
+  key: string;
+  count: number;
+  errors: number;
+  latency_ms: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+}
+
+export interface TracesPayload {
+  ok: boolean;
+  trace_ids: string[];
+  active_trace_id: string;
+  span_count: number;
+  total_input_tokens: number;
+  total_output_tokens: number;
+  total_cost_usd: number;
+  total_latency_ms: number;
+  error_count: number;
+  retry_total: number;
+  circuit_breaker_trips: number;
+  by_kind: Record<string, TraceCostBucket>;
+  top_by_cost: TraceCostBucket[];
+  top_by_latency: TraceCostBucket[];
+  spans: TraceSpanItem[];
+}
+
+export interface SectionCitationAudit {
+  section_id: string;
+  total_citations: number;
+  valid_citations: number;
+  ghost_citations: string[];
+  unfaithful_count: number;
+  grounding_rate: number;
+  hallucination_rate: number;
+  passed: boolean;
+  repair_instructions: string;
+}
+
+export interface CitationsPayload {
+  ok: boolean;
+  section_count: number;
+  passed_sections: number;
+  total_citations: number;
+  valid_citations: number;
+  ghost_count: number;
+  unfaithful_count: number;
+  grounding_rate: number;
+  hallucination_rate: number;
+  sections: SectionCitationAudit[];
+}
+
+export interface ContextPayload {
+  ok: boolean;
+  trace_id: string;
+  agent_mode: boolean;
+  rag_doc_count: number;
+  constraint_ledger: Record<string, unknown>;
+  offloaded_sections: Array<Record<string, unknown>>;
+  stale_sub_ids: string[];
+  reconciliation_history: Array<Record<string, unknown>>;
+  agent_run_reports: Array<Record<string, unknown>>;
+  long_term_memory: Array<Record<string, unknown>>;
+}
+
+export interface RagQueryPayload {
+  ok: boolean;
+  query?: string;
+  doc_count?: number;
+  chunk_count?: number;
+  message?: string;
+  results: Array<{
+    doc_id: string;
+    title: string;
+    source_type: string;
+    page_or_section: string;
+    year?: number | null;
+    score: number;
+    bm25_rank?: number | null;
+    dense_rank?: number | null;
+    matched_child_text: string;
+    parent_text: string;
+  }>;
+}
+
+export interface RemoteModelsPayload {
+  ok: boolean;
+  models: string[];
+  count: number;
+  url?: string;
+  message?: string;
+}
+
+export interface ModelTestPayload {
+  ok: boolean;
+  model?: string;
+  provider?: string;
+  latency_ms?: number;
+  reply?: string;
+  usage?: Record<string, unknown>;
+  message?: string;
 }
 
 export interface InputsPayload {

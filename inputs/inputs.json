@@ -1,11 +1,11 @@
-﻿{
-  "topic": "Physics-Informed State Projection: A Trajectory-Based Spatiotemporal Kernel Method for Scalable Traffic Forecasting",
-  "language": "English",
-  "model": "doubao-seed-2-0-pro-260215",
-  "paper_search_limit": 200,
-  "openalex_api_key": "eg2wKcU07gdO6c31i2oT7m",
-  "ark_api_key": "ark-2682fafe-d89b-4eb9-a115-b9f25e59973e-c0683",
-  "base_url": "https://acai-proxy-api.onrender.com/v1",
-  "model_api_key": "",
-  "auto_resume": false
+{
+    "topic":  "Physics-Informed State Projection: A Trajectory-Based Spatiotemporal Kernel Method for Scalable Traffic Forecasting",
+    "language":  "English",
+    "model":  "doubao-seed-2-0-pro-260215",
+    "paper_search_limit":  200,
+    "openalex_api_key":  "",
+    "ark_api_key":  "",
+    "base_url":  "",
+    "model_api_key":  "",
+    "auto_resume":  false
 }

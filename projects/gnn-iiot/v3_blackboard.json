@@ -1,0 +1,144 @@
+{
+  "project_slug": "gnn-iiot",
+  "title": "gnn-iiot",
+  "mode": "drafting",
+  "raw_materials": "",
+  "profile_override": {
+    "language": "",
+    "target_venue": "",
+    "citation_style": "",
+    "tone": "",
+    "structure_preference": "",
+    "terminology_glossary": {},
+    "forbidden_phrases": null,
+    "custom_rules": null,
+    "model_routing": {
+      "lead_model": "",
+      "fast_model": "",
+      "embed_model": "",
+      "rerank_model": ""
+    },
+    "updated_at": ""
+  },
+  "sections": [
+    {
+      "id": "abstract",
+      "title": "Abstract",
+      "order": 1,
+      "content": "",
+      "status": "empty",
+      "word_count": 0,
+      "updated_at": "2026-12-16T23:07:53+08:00"
+    },
+    {
+      "id": "intro",
+      "title": "1. Introduction",
+      "order": 2,
+      "content": "",
+      "status": "empty",
+      "word_count": 0,
+      "updated_at": "2026-12-16T23:07:53+08:00"
+    },
+    {
+      "id": "related",
+      "title": "2. Related Work",
+      "order": 3,
+      "content": "",
+      "status": "empty",
+      "word_count": 0,
+      "updated_at": "2026-12-16T23:07:53+08:00"
+    },
+    {
+      "id": "method",
+      "title": "3. Method",
+      "order": 4,
+      "content": "",
+      "status": "empty",
+      "word_count": 0,
+      "updated_at": "2026-12-16T23:07:53+08:00"
+    },
+    {
+      "id": "experiments",
+      "title": "4. Experiments and Results",
+      "order": 5,
+      "content": "",
+      "status": "empty",
+      "word_count": 0,
+      "updated_at": "2026-12-16T23:07:53+08:00"
+    },
+    {
+      "id": "discussion",
+      "title": "5. Discussion and Limitations",
+      "order": 6,
+      "content": "",
+      "status": "empty",
+      "word_count": 0,
+      "updated_at": "2026-12-16T23:07:53+08:00"
+    },
+    {
+      "id": "conclusion",
+      "title": "6. Conclusion",
+      "order": 7,
+      "content": "",
+      "status": "empty",
+      "word_count": 0,
+      "updated_at": "2026-12-16T23:07:53+08:00"
+    }
+  ],
+  "patches": null,
+  "paper_cards": null,
+  "claim_graph": {
+    "claims": null,
+    "evidences": null,
+    "updated_at": "2026-12-16T23:07:53+08:00"
+  },
+  "review_rounds": null,
+  "figures": null,
+  "consistency_issues": null,
+  "tasks": null,
+  "plan": null,
+  "subagents": null,
+  "constraint_ledger": {
+    "core_thesis": "",
+    "terminology_glossary": {},
+    "negative_constraints": [],
+    "outline_anchors": [],
+    "completed_section_summaries": {},
+    "locked_citation_ids": []
+  },
+  "context_state": {
+    "estimated_tokens": 0,
+    "budget_tokens": 24000,
+    "utilization_pct": 0,
+    "compaction_count": 0,
+    "saved_tokens": 0,
+    "pinned_tokens": 0,
+    "offloaded_artifacts": 0,
+    "indexed_chunks": 0,
+    "memory_rules": 0,
+    "retrieved_chunks": 0,
+    "window_tokens": 0,
+    "output_reserve": 0,
+    "headroom_tokens": 0,
+    "threshold_tokens": 0,
+    "retain_tokens": 0,
+    "pressure_pct": 0,
+    "pruned_tool_results": 0,
+    "prompt_rebuilds": 0,
+    "prompt_delta_sections": 0,
+    "handoff_count": 0
+  },
+  "episodic_memory": null,
+  "citation_reports": null,
+  "harness_stats": {
+    "total_retries": 0,
+    "loop_interceptions": 0,
+    "circuit_trips": 0,
+    "total_tool_calls": 0,
+    "steps_taken": 0,
+    "tokens_used": 0,
+    "cost_usd": 0
+  },
+  "chat_history": null,
+  "updated_at": "2026-12-16T23:07:53+08:00"
+}

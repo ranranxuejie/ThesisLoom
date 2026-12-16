@@ -1,0 +1,31 @@
+﻿# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+
+# Go build outputs
+/dist/
+/launcher/build/
+*.syso
+
+# Node / frontend deps & build caches (desktop_ui/dist 保留，供 go:embed 直接构建)
+/desktop_ui/node_modules/
+/desktop_ui/src-tauri/target/
+/desktop_ui/src-tauri/bin/
+/desktop_ui/.vite/
+
+# local scratch / walkthrough artifacts
+/.wt/
+/.tmp-shots/
+/.shots2/
+/.final-shots/
+/.e2e-ph.py
+/.inspect.py
+/.e2e-turn2.py
+*.tmp
+
+# 本地密钥与用户数据（绝不入库）
+/model_profiles.json
+/projects/semi_gnn_iiot/
+/projects/.long_term_memory.json
+/config.yaml

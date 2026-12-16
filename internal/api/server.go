@@ -1,0 +1,357 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"mime"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"thesisloom"
+	"thesisloom/internal/httpclient"
+	"thesisloom/internal/paths"
+)
+
+func NewHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", handleAll)
+	return corsMiddleware(mux)
+}
+
+func corsMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Access-Control-Allow-Origin", "*")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		if r.Method == http.MethodOptions {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		b = []byte(`{"ok":false,"message":"json encode error"}`)
+		status = http.StatusInternalServerError
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+	w.WriteHeader(status)
+	_, _ = w.Write(b)
+}
+
+func decodeJSONBody(r *http.Request) (map[string]any, error) {
+	body, err := io.ReadAll(io.LimitReader(r.Body, 8*1024*1024))
+	if err != nil {
+		return nil, err
+	}
+	if len(strings.TrimSpace(string(body))) == 0 {
+		return map[string]any{}, nil
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, err
+	}
+	if payload == nil {
+		payload = map[string]any{}
+	}
+	return payload, nil
+}
+
+func handleAll(w http.ResponseWriter, r *http.Request) {
+	p := r.URL.Path
+	if r.Method == http.MethodGet {
+		if handleGET(w, r, p) {
+			return
+		}
+		serveFrontendStatic(w, p)
+		return
+	}
+	if r.Method == http.MethodPost {
+		handlePOST(w, r, p)
+		return
+	}
+	http.NotFound(w, r)
+}
+
+func handleGET(w http.ResponseWriter, r *http.Request, p string) bool {
+	if handleV3GET(w, r, p) {
+		return true
+	}
+	q := r.URL.Query()
+	switch {
+	case strings.HasPrefix(p, "/api/state"):
+		writeJSON(w, 200, ReadStateSnapshot())
+		return true
+	case strings.HasPrefix(p, "/api/inputs"):
+		writeJSON(w, 200, ReadInputsPayload())
+		return true
+	case strings.HasPrefix(p, "/api/logs"):
+		mode := strings.ToLower(strings.TrimSpace(q.Get("mode")))
+		if mode != "key" && mode != "detail" {
+			mode = "key"
+		}
+		lim := toInt(q.Get("limit"))
+		if lim == 0 {
+			lim = 80
+		}
+		if lim < 10 {
+			lim = 10
+		}
+		if lim > 300 {
+			lim = 300
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "mode": mode, "items": ReadWorkflowLogs(mode, lim)})
+		return true
+	case strings.HasPrefix(p, "/api/file"):
+		rel := q.Get("path")
+		if !paths.IsSafeRelPath(rel) {
+			writeJSON(w, 200, map[string]any{"ok": false, "message": "非法路径"})
+			return true
+		}
+		absP := paths.AbsolutePathInProject(rel)
+		txt, err := paths.ReadFileText(absP)
+		if err != nil {
+			writeJSON(w, 200, map[string]any{"ok": false, "message": "文件不存在"})
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "content": txt})
+		return true
+	case strings.HasPrefix(p, "/api/editable-files"):
+		writeJSON(w, 200, map[string]any{"ok": true, "items": GetEditableInputDisplayFiles()})
+		return true
+	case strings.HasPrefix(p, "/api/input-file"):
+		rel := q.Get("path")
+		absP := paths.AbsolutePathInProject(rel)
+		if !paths.IsSafeRelPath(rel) || !IsAllowedEditableInputFile(absP) {
+			writeJSON(w, 200, map[string]any{"ok": false, "message": "非法或不允许编辑的路径"})
+			return true
+		}
+		txt, err := paths.ReadFileText(absP)
+		if err != nil {
+			writeJSON(w, 200, map[string]any{"ok": true, "path": rel, "content": ""})
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "path": rel, "content": txt})
+		return true
+	case strings.HasPrefix(p, "/api/traces"):
+		tid := strings.TrimSpace(q.Get("trace_id"))
+		lim := toInt(q.Get("limit"))
+		if lim == 0 {
+			lim = 250
+		}
+		writeJSON(w, 200, BuildTracesPayload(tid, lim))
+		return true
+	case strings.HasPrefix(p, "/api/citations") || strings.HasPrefix(p, "/api/context"):
+		ckpt := latestCheckpointPath()
+		ckptData := map[string]any{}
+		if ckpt != "" {
+			if raw, err := paths.ReadFileText(ckpt); err == nil {
+				_ = json.Unmarshal([]byte(raw), &ckptData)
+			}
+		}
+		if strings.HasPrefix(p, "/api/citations") {
+			writeJSON(w, 200, BuildCitationsPayload(ckptData))
+		} else {
+			writeJSON(w, 200, BuildContextPayload(ckptData))
+		}
+		return true
+	case strings.HasPrefix(p, "/api/projects"):
+		writeJSON(w, 200, map[string]any{"ok": true, "items": paths.ListProjects(), "current": paths.GetActiveProjectName()})
+		return true
+	}
+	return false
+}
+
+func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
+	payload, err := decodeJSONBody(r)
+	if err != nil {
+		writeJSON(w, 400, map[string]any{"ok": false, "message": fmt.Sprintf("请求体解析失败: %v", err)})
+		return
+	}
+	if handleV3POST(w, r, p, payload) {
+		return
+	}
+	switch p {
+	case "/api/project/open":
+		pn := strings.TrimSpace(asStr(payload["project_name"]))
+		if pn == "" {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "project_name 不能为空"})
+			return
+		}
+		name, err := paths.SetActiveProject(pn, "")
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "project_name": name, "project_root": paths.GetActiveProjectRoot()})
+	case "/api/project/trash":
+		pn := strings.TrimSpace(asStr(payload["project_name"]))
+		if pn == "" {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "project_name 不能为空"})
+			return
+		}
+		res := paths.MoveProjectToRecycleBin(pn)
+		code := 200
+		if !asBool(res["ok"]) {
+			code = 400
+		}
+		writeJSON(w, code, res)
+	case "/api/project/open-folder":
+		pn := strings.TrimSpace(asStr(payload["project_name"]))
+		var root, resolved string
+		if pn != "" {
+			root = paths.GetProjectRootByName(pn)
+			if root == "" {
+				writeJSON(w, 400, map[string]any{"ok": false, "message": "项目不存在: " + pn})
+				return
+			}
+			resolved = pn
+		} else {
+			resolved = paths.GetActiveProjectName()
+			root = paths.GetActiveProjectRoot()
+		}
+		if err := paths.OpenFolderInOS(root); err != nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": fmt.Sprintf("打开项目文件夹失败: %v", err), "project_name": resolved, "project_root": root})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "project_name": resolved, "project_root": root, "message": "已打开项目文件夹"})
+	case "/api/snapshot/rollback":
+		res := RollbackToSnapshotState(strings.TrimSpace(asStr(payload["state_path"])))
+		code := 200
+		if !asBool(res["ok"]) {
+			code = 400
+		}
+		writeJSON(w, code, res)
+	case "/api/inputs":
+		res := WriteInputsPayload(asStr(payload["content"]))
+		code := 200
+		if !asBool(res["ok"]) {
+			code = 400
+		}
+		writeJSON(w, code, res)
+	case "/api/input-file":
+		rel := strings.TrimSpace(asStr(payload["path"]))
+		absP := paths.AbsolutePathInProject(rel)
+		if !paths.IsSafeRelPath(rel) || !IsAllowedEditableInputFile(absP) {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "非法或不允许编辑的路径"})
+			return
+		}
+		_ = os.MkdirAll(filepath.Dir(absP), 0o755)
+		if err := os.WriteFile(absP, []byte(asStr(payload["content"])), 0o644); err != nil {
+			writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "path": rel})
+	case "/api/rag/query":
+		topK := toInt(payload["top_k"])
+		if topK == 0 {
+			topK = 5
+		}
+		res := RunRAGQueryPayload(asStr(payload["query"]), topK, strings.TrimSpace(asStr(payload["source_type"])))
+		code := 200
+		if !asBool(res["ok"]) {
+			code = 400
+		}
+		writeJSON(w, code, res)
+	case "/api/memory/rule":
+		res := SaveConfirmedMemoryRule(payload, paths.GetActiveProjectName())
+		code := 200
+		if !asBool(res["ok"]) {
+			code = 400
+		}
+		writeJSON(w, code, res)
+	case "/api/models/list":
+		res := httpclient.FetchOpenAIModels(r.Context(), asStr(payload["base_url"]), asStr(payload["api_key"]))
+		code := 200
+		if !asBool(res["ok"]) {
+			code = 400
+		}
+		writeJSON(w, code, res)
+	case "/api/models/test":
+		res := httpclient.TestLLMConnection(r.Context(), asStr(payload["base_url"]), asStr(payload["api_key"]), asStr(payload["model"]), firstStr(asStr(payload["provider"]), "base_url"))
+		code := 200
+		if !asBool(res["ok"]) {
+			code = 400
+		}
+		writeJSON(w, code, res)
+	case "/api/action":
+		code, res := HandleWorkflowAction(payload)
+		writeJSON(w, code, res)
+	default:
+		http.NotFound(w, r)
+	}
+}
+
+func serveFrontendStatic(w http.ResponseWriter, reqPath string) {
+	if strings.HasPrefix(reqPath, "/api/") {
+		http.NotFound(w, &http.Request{})
+		return
+	}
+	diskDist := filepath.Join(paths.WorkspaceRoot(), "desktop_ui", "dist")
+	if st, err := os.Stat(filepath.Join(diskDist, "index.html")); err == nil && !st.IsDir() {
+		if serveFSFile(w, os.DirFS(diskDist), reqPath) {
+			return
+		}
+	}
+	if sub, err := fs.Sub(thesisloom.EmbeddedDist, "desktop_ui/dist"); err == nil {
+		if serveFSFile(w, sub, reqPath) {
+			return
+		}
+	}
+	http.Error(w, "Frontend dist not found", http.StatusNotFound)
+}
+
+func serveFSFile(w http.ResponseWriter, fsys fs.FS, reqPath string) bool {
+	rel := strings.TrimLeft(reqPath, "/\\")
+	if rel == "" {
+		rel = "index.html"
+	}
+	tryRead := func(name string) ([]byte, string, bool) {
+		b, err := fs.ReadFile(fsys, name)
+		if err != nil {
+			return nil, "", false
+		}
+		return b, name, true
+	}
+	body, servedName, ok := tryRead(rel)
+	if !ok && !strings.Contains(filepath.Base(reqPath), ".") {
+		body, servedName, ok = tryRead("index.html")
+	}
+	if !ok {
+		return false
+	}
+	ext := strings.ToLower(filepath.Ext(servedName))
+	ctype := mime.TypeByExtension(ext)
+	switch ext {
+	case ".js", ".mjs":
+		ctype = "application/javascript; charset=utf-8"
+	case ".css":
+		ctype = "text/css; charset=utf-8"
+	case ".html":
+		ctype = "text/html; charset=utf-8"
+	case ".svg":
+		ctype = "image/svg+xml"
+	case ".png":
+		ctype = "image/png"
+	case ".ico":
+		ctype = "image/x-icon"
+	}
+	if ctype == "" {
+		ctype = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(body)
+	return true
+}

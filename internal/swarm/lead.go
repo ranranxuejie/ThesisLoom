@@ -1,0 +1,617 @@
+package swarm
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"strings"
+	"time"
+
+	"thesisloom/internal/agent"
+	"thesisloom/internal/events"
+	"thesisloom/internal/llm"
+	"thesisloom/internal/observability"
+	"thesisloom/internal/profile"
+)
+
+// memoryTriggerRe 匹配「用户明确要求记住」的表述，用于长期记忆的确定性兜底。
+var memoryTriggerRe = regexp.MustCompile(`(?i)(记住|记一下|以后都|以后每|以后我|从现在起|请始终|始终都要|remember|from now on|always use)`)
+
+// lead.go —— Lead Architect 对话循环（Orchestrator）。
+// 每次 turn：装配上下文 → LLM 决策 → Harness 守卫 → 工具执行（带重试）→ 观测 →
+// 终止判定；全过程写入计划 / 子智能体 / 工具调用 / 上下文 / 护栏指标。
+
+var toolTitles = map[string]string{
+	"run_deep_research":       "深度文献调研",
+	"draft_sections":          "并行撰写章节",
+	"propose_section_patch":   "生成修订补丁",
+	"run_peer_review":         "3 视角盲审",
+	"generate_figure":         "生成学术图表",
+	"audit_consistency":       "数值一致性审计",
+	"query_knowledge_base":    "检索本地知识库",
+	"read_draft_section":      "按需读取章节",
+	"update_outline":          "更新论文架构",
+	"save_writing_preference": "持久化写作规范",
+	"set_paper_mode":          "切换写作阶段",
+}
+
+func toolTitle(name string) string {
+	if t, ok := toolTitles[name]; ok {
+		return t
+	}
+	return name
+}
+
+func modeGuideFor(mode PaperMode) string {
+	switch mode {
+	case ModeRevision:
+		return "Mode: revision (大修改稿/Rebuttal). Focus on surgical patches (propose_section_patch), reviewer responses, and restructuring."
+	case ModePolish:
+		return "Mode: polish (终稿小幅润色). Keep structure and numbers untouched; propose concise language/clarity patches via propose_section_patch."
+	default:
+		return "Mode: drafting (初稿撰写). Focus on clear outline, literature grounding, and faithful section drafting."
+	}
+}
+
+type turnOutcome struct {
+	Reply     string
+	Thinking  string
+	ToolCalls []ToolCallRecord
+	TraceID   string
+	Tokens    int
+	CostUSD   float64
+	Duration  time.Duration
+	Steps     int
+	ToolCount int
+	Intercept int
+	Tripped   bool
+}
+
+func (m *Manager) RunLeadChatTurn(ctx context.Context, slug, userText string, ov RuntimeOverrides) (*Blackboard, error) {
+	return m.runLeadTurn(ctx, slug, userText, ov, true)
+}
+
+// RetryLastTurn 实现「轮级重试」：丢弃最后一条 assistant 回复，用同一条 user 输入重跑。
+func (m *Manager) RetryLastTurn(ctx context.Context, slug string, ov RuntimeOverrides) (bool, error) {
+	bb, err := LoadBlackboard(slug)
+	if err != nil || bb == nil {
+		return false, err
+	}
+	lastUser := -1
+	for i := len(bb.ChatHistory) - 1; i >= 0; i-- {
+		if bb.ChatHistory[i].Role == "user" {
+			lastUser = i
+			break
+		}
+	}
+	if lastUser < 0 {
+		return false, nil
+	}
+	userText := bb.ChatHistory[lastUser].Content
+	_, err = m.WithBlackboard(slug, func(cur *Blackboard) error {
+		cur.ChatHistory = cur.ChatHistory[:lastUser+1]
+		return nil
+	})
+	if err != nil {
+		return false, err
+	}
+	m.Events.Publish(events.Event{Project: slug, Type: "retry", Agent: "LeadArchitect", Message: "轮级重试：重新生成上一轮回复", Data: map[string]any{"scope": "turn", "attempt": 1}})
+	_, err = m.runLeadTurn(ctx, slug, userText, ov, false)
+	return true, err
+}
+
+func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov RuntimeOverrides, appendUser bool) (*Blackboard, error) {
+	trimmed := strings.TrimSpace(userText)
+	if trimmed == "" {
+		return nil, fmt.Errorf("empty chat message")
+	}
+	// 双模型指挥：本轮 Lead 规划用 planner 模型，工具落地一律用 executor 模型
+	leadModel, workerModel, baseReq, effProf := m.ResolveModelRoles(slug, ov)
+
+	traceID := observability.DefaultTracer().NewTrace("")
+	ctx = observability.WithTraceID(ctx, traceID)
+	turnStart := time.Now()
+	_, _, endTurnSpan := observability.StartSpan(ctx, "turn:lead_architect", "workflow", map[string]any{"project": slug})
+	defer endTurnSpan(nil)
+
+	msgID := fmt.Sprintf("msg_a_%d", time.Now().UnixNano())
+	userMsgID := fmt.Sprintf("msg_u_%d", time.Now().UnixNano())
+
+	bb, err := m.WithBlackboard(slug, func(cur *Blackboard) error {
+		if appendUser {
+			cur.ChatHistory = append(cur.ChatHistory, ChatMessage{
+				ID: userMsgID, Role: "user", Content: trimmed, Timestamp: nowISO(),
+			})
+		}
+		cur.TraceID = traceID
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// 收件箱：本轮开始时领取 queue 消息（DSH 的 next-turn 输入）
+	queueClaimed := m.claimInbox(slug, InboxQueue, 4)
+	if len(queueClaimed) > 0 {
+		_, _ = m.WithBlackboard(slug, func(cur *Blackboard) error {
+			for _, q := range queueClaimed {
+				cur.ChatHistory = append(cur.ChatHistory, ChatMessage{
+					ID: "msg_u_" + q.ID, Role: "user", Content: q.Text, Timestamp: nowISO(),
+				})
+			}
+			return nil
+		})
+	}
+	claimedInboxIDs := make([]string, 0, 8)
+	for _, q := range queueClaimed {
+		claimedInboxIDs = append(claimedInboxIDs, q.ID)
+	}
+	if fresh, e := LoadBlackboard(slug); e == nil && fresh != nil {
+		bb = fresh
+	}
+
+	m.Events.Publish(events.Event{
+		Project: slug, Type: "turn_started", Agent: "LeadArchitect",
+		Message: trimmed,
+		Data: map[string]any{
+			"message_id": msgID, "trace_id": traceID, "user_message_id": userMsgID,
+			"queued_inputs": len(queueClaimed),
+		},
+	})
+
+	// 计划：先立「理解需求并规划」
+	planIntentID := fmt.Sprintf("plan_intent_%d", time.Now().UnixNano())
+	m.startPlan(slug, []PlanStep{{
+		ID: planIntentID, Title: "理解需求并规划", Kind: "plan", Stage: string(bb.Mode),
+		Status: "running", Owner: "LeadArchitect",
+	}})
+
+	harness := agent.NewAgentHarness(agent.DefaultBudgetConfig(), m.projectRoot(slug), nil)
+	out := turnOutcome{TraceID: traceID}
+	var toolEvents []map[string]any
+
+	// 斜杠命令：确定性快速通道
+	if appendUser || strings.HasPrefix(strings.ToLower(trimmed), "/") {
+		if handled, reply := m.trySlashCommand(ctx, slug, trimmed, &effProf, baseReq, workerModel); handled {
+			m.setPlanStatus(slug, planIntentID, "done", "已按指令执行")
+			m.finishOpenPlanSteps(slug, "done")
+			out.Reply = reply
+			out.Duration = time.Since(turnStart)
+			m.bumpHarness(slug, func(h *HarnessStats) { h.StepsTaken = 1 })
+			m.publishContext(slug)
+			return m.finalizeAssistantTurn(slug, msgID, reply, "", nil, toolEvents, traceID, out)
+		}
+	}
+
+	asm := m.buildLeadContext(ctx, slug, bb, effProf, trimmed, modeGuideFor(bb.Mode), workerModel, baseReq)
+	msgs := asm.Messages
+	toolDefs := leadArchitectTools()
+	var finalReply, thinkingBuf string
+	var records []ToolCallRecord
+	// 分级重复提醒（对齐 DSH 的 repeat-tool-reminder）：同一工具连续 3/6 次时注入提醒，
+	// 只提醒不阻断；真正的死循环由 Harness 指纹去重与 token 预算兜底。
+	lastToolName := ""
+	sameToolRun := 0
+
+	for step := 0; step < 8; step++ {
+		if ctx.Err() != nil {
+			finalReply = "任务已被中断。已有草稿、写作规范和历史对话已保存。"
+			break
+		}
+		if ok, reason := harness.CheckBudget(); !ok {
+			out.Tripped = true
+			m.Events.Publish(events.Event{Project: slug, Type: "retry", Agent: "Harness", Message: "触发预算/熔断：" + reason, Data: map[string]any{"scope": "budget", "reason": reason}})
+			finalReply = strings.TrimSpace(finalReply + "\n\n[已触发安全预算：" + reason + "，已保留当前进展并停止自动循环。]")
+			break
+		}
+
+		// 收件箱：步骤边界领取 steer 消息（DSH 的 Steer 语义：不打断当前工具，下一步生效）
+		if steers := m.claimInbox(slug, InboxSteer, 3); len(steers) > 0 {
+			for _, st := range steers {
+				msgs = append(msgs, map[string]any{"role": "user", "content": st.Text})
+				claimedInboxIDs = append(claimedInboxIDs, st.ID)
+			}
+			_, _ = m.WithBlackboard(slug, func(cur *Blackboard) error {
+				for _, st := range steers {
+					cur.ChatHistory = append(cur.ChatHistory, ChatMessage{
+						ID: "msg_u_" + st.ID, Role: "user", Content: st.Text, Timestamp: nowISO(),
+					})
+				}
+				return nil
+			})
+			m.Events.Publish(events.Event{
+				Project: slug, Type: "inbox_update", Agent: "Inbox",
+				Message: "插话已在下一步生效",
+				Data:    map[string]any{"steered": len(steers)},
+			})
+		}
+
+		// 压力式上下文：裁剪 → 重估 → 必要时压缩（每步执行）
+		msgs = m.applyContextPressure(ctx, slug, msgs, asm.Ledger, asm.Policy, baseReq, workerModel, &asm.Metrics)
+
+		req := baseReq
+		req.Model = leadModel
+		req.Messages = msgs
+		req.Tools = toolDefs
+		req.ToolChoice = "auto"
+		req.MaxCompletionTokens = 3200
+		req.Timeout = 110 * time.Second
+		req.Node = "lead_architect"
+		req.OnRetry = m.llmRetryHook(slug)
+		req.OnDelta = func(cDelta, rDelta string) {
+			if cDelta != "" {
+				m.Events.Publish(events.Event{
+					Project: slug, Type: "chat_delta", Agent: "LeadArchitect",
+					Data: map[string]any{"delta": cDelta, "message_id": msgID},
+				})
+			}
+			if rDelta != "" {
+				thinkingBuf += rDelta
+				m.Events.Publish(events.Event{
+					Project: slug, Type: "thinking", Agent: "LeadArchitect",
+					Data: map[string]any{"delta": rDelta, "message_id": msgID},
+				})
+			}
+		}
+
+		resp, err := llm.CallLLM(ctx, req)
+		if err != nil {
+			m.Events.Publish(events.Event{Project: slug, Type: "chat_error", Agent: "LeadArchitect", Message: err.Error()})
+			out.Reply = "执行遇到错误：" + err.Error()
+			out.Thinking = thinkingBuf
+			out.ToolCalls = records
+			out.Duration = time.Since(turnStart)
+			m.setPlanStatus(slug, planIntentID, "failed", clipText(err.Error(), 120))
+			m.finishOpenPlanSteps(slug, "failed")
+			harness.RecordStepOutcome(false, err.Error())
+			m.applyHarnessDelta(slug, harness, &out)
+			return m.finalizeAssistantTurn(slug, msgID, out.Reply, thinkingBuf, records, toolEvents, traceID, out)
+		}
+		// 规划侧记账：planner 模型的 token / 成本
+		m.recordModelUsage(slug, resp.Model, ModelRolePlanner, resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostUSD)
+		out.Tokens += resp.Usage.InputTokens + resp.Usage.OutputTokens
+		out.CostUSD += resp.CostUSD
+		harness.RecordUsage(resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostUSD)
+		m.notePromptTokens(slug, resp.Usage.InputTokens)
+		if strings.TrimSpace(resp.Content) != "" {
+			thinkingBuf = strings.TrimSpace(thinkingBuf)
+		}
+
+		if len(resp.ToolCalls) == 0 {
+			finalReply = strings.TrimSpace(resp.Content)
+			m.setPlanStatus(slug, planIntentID, "done", "")
+			harness.RecordStepOutcome(true, "")
+			out.Steps++
+			break
+		}
+
+		// 记录 assistant 的工具调用轮
+		var tcPayload []map[string]any
+		for _, tc := range resp.ToolCalls {
+			argBytes, _ := json.Marshal(tc.Arguments)
+			tcPayload = append(tcPayload, map[string]any{
+				"id": tc.ID, "type": "function",
+				"function": map[string]any{"name": tc.Name, "arguments": string(argBytes)},
+			})
+		}
+		msgs = append(msgs, map[string]any{"role": "assistant", "content": resp.Content, "tool_calls": tcPayload})
+
+		stepHadProgress := false
+		for _, tc := range resp.ToolCalls {
+			callID := tc.ID
+			if callID == "" {
+				callID = shortID("call")
+			}
+			planStepID := "plan_tool_" + callID
+			m.addPlanStep(slug, PlanStep{
+				ID: planStepID, Title: toolTitle(tc.Name), Kind: "tool", Stage: string(bb.Mode),
+				Status: "running", Owner: "LeadArchitect",
+				Detail: previewArgs(tc.Arguments),
+			})
+
+			decision := harness.CheckToolCall(tc.Name, tc.Arguments, nil)
+			if !decision.Allowed {
+				out.Intercept++
+				rec := ToolCallRecord{
+					ID: callID, Tool: tc.Name, ArgsPreview: previewArgs(tc.Arguments),
+					Status: "intercepted", Error: decision.Reason,
+					StartedAt: nowISO(), EndedAt: nowISO(),
+				}
+				records = append(records, rec)
+				m.setPlanStatus(slug, planStepID, "failed", "被护栏拦截："+decision.Reason)
+				m.Events.Publish(events.Event{
+					Project: slug, Type: "tool_call_finished", Agent: "Harness",
+					Message: "已拦截 " + tc.Name,
+					Data: map[string]any{
+						"call_id": callID, "tool": tc.Name, "status": "intercepted",
+						"error": decision.Reason, "duration_ms": 0, "retries": 0,
+					},
+				})
+				msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": tc.ID, "name": tc.Name, "content": decision.CorrectionMessage})
+				toolEvents = append(toolEvents, map[string]any{"tool": tc.Name, "result": decision.CorrectionMessage})
+				continue
+			}
+
+			m.Events.Publish(events.Event{
+				Project: slug, Type: "tool_call_started", Agent: "LeadArchitect",
+				Message: "调用 " + tc.Name,
+				Data: map[string]any{
+					"call_id": callID, "tool": tc.Name,
+					"args_preview": previewArgs(tc.Arguments), "agent": "LeadArchitect",
+				},
+			})
+
+			callStart := time.Now()
+			if tc.Name == lastToolName {
+				sameToolRun++
+			} else {
+				lastToolName = tc.Name
+				sameToolRun = 1
+			}
+			res := m.execToolWithRetry(ctx, slug, tc.Name, func() string {
+				return m.executeLeadTool(ctx, slug, tc.Name, tc.Arguments, &effProf, baseReq, workerModel)
+			})
+			dur := time.Since(callStart).Milliseconds()
+			status := "done"
+			if !res.OK {
+				status = "failed"
+				if res.Retries > 0 {
+					status = "retried"
+				}
+			} else if res.Retries > 0 {
+				status = "retried"
+			}
+			rec := ToolCallRecord{
+				ID: callID, Tool: tc.Name, ArgsPreview: previewArgs(tc.Arguments),
+				Status: status, DurationMS: dur, Retries: res.Retries,
+				OutputPreview: clipText(res.Output, 400),
+				StartedAt:     callStart.Format(time.RFC3339), EndedAt: nowISO(),
+			}
+			if !res.OK {
+				rec.Error = res.ErrMsg
+			}
+			records = append(records, rec)
+			out.ToolCount++
+
+			m.Events.Publish(events.Event{
+				Project: slug, Type: "tool_call_finished", Agent: "LeadArchitect",
+				Message: fmt.Sprintf("%s %s（%dms）", tc.Name, status, dur),
+				Data: map[string]any{
+					"call_id": callID, "tool": tc.Name, "status": status,
+					"duration_ms": dur, "retries": res.Retries,
+					"output_preview": rec.OutputPreview, "error": rec.Error,
+					"artifact_ref": rec.ArtifactRef,
+				},
+			})
+			if res.OK {
+				m.setPlanStatus(slug, planStepID, "done", fmt.Sprintf("耗时 %dms", dur))
+				stepHadProgress = true
+			} else {
+				m.setPlanStatus(slug, planStepID, "failed", clipText(res.ErrMsg, 100))
+			}
+
+			harness.RecordToolOutcome(tc.Name, res.OK, res.ErrMsg)
+			msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": tc.ID, "name": tc.Name, "content": res.Output})
+			toolEvents = append(toolEvents, map[string]any{"tool": tc.Name, "result": clipText(res.Output, 500)})
+
+			if sameToolRun == 3 || sameToolRun == 6 {
+				reminder := fmt.Sprintf("[系统提醒] 你已连续 %d 次调用 `%s`。如果已有足够信息，请直接给出结论或改用 propose_section_patch；不要重复读取同一内容，重复调用会消耗预算并可能被护栏中断。", sameToolRun, tc.Name)
+				msgs = append(msgs, map[string]any{"role": "user", "content": reminder})
+				m.Events.Publish(events.Event{
+					Project: slug, Type: "retry", Agent: "Harness",
+					Message: fmt.Sprintf("重复调用提醒：%s × %d", tc.Name, sameToolRun),
+					Data:    map[string]any{"scope": "reminder", "tool": tc.Name, "count": sameToolRun},
+				})
+			}
+		}
+		harness.RecordStepOutcome(stepHadProgress, "")
+		out.Steps++
+		if bb2, e := LoadBlackboard(slug); e == nil && bb2 != nil {
+			bb = bb2
+		}
+	}
+
+	if strings.TrimSpace(finalReply) == "" {
+		finalReply = "已完成编排与相关工作流更新，请在画布或右栏查看最新进展。"
+	}
+	// 确定性兜底：用户明确说「记住…」但模型没调用 save_writing_preference 时，
+	// 直接把这条要求写入长期记忆，保证「用户说了就真的记住」。
+	savedByModel := false
+	for _, rec := range records {
+		if rec.Tool == "save_writing_preference" && rec.Status != "failed" {
+			savedByModel = true
+			break
+		}
+	}
+	if !savedByModel && memoryTriggerRe.MatchString(trimmed) {
+		if res := m.saveConfirmedRule(firstRunes(trimmed, 240), "semantic_preference", "general", slug, true); res != nil {
+			if ok, _ := res["ok"].(bool); ok {
+				toolEvents = append(toolEvents, map[string]any{
+					"tool": "save_writing_preference", "result": "（确定性兜底）已写入长期记忆",
+				})
+			}
+		}
+	}
+	// 收尾：补一个「汇总回复」步骤
+	m.addPlanStep(slug, PlanStep{
+		ID: fmt.Sprintf("plan_reply_%d", time.Now().UnixNano()), Title: "汇总并回复用户",
+		Kind: "reply", Status: "done", Owner: "LeadArchitect", Stage: string(bb.Mode),
+	})
+	m.finishOpenPlanSteps(slug, "done")
+	m.offloadCompletedSections(slug, bb)
+	m.finishInbox(slug, claimedInboxIDs, inboxDone)
+	if len(m.ListMemoryRules()) > memoryConsolidateThreshold {
+		if report := m.consolidateMemory(); report != nil {
+			m.Events.Publish(events.Event{
+				Project: slug, Type: "memory_updated", Agent: "MemoryStore",
+				Message: fmt.Sprintf("长期记忆合并：%v → %v 条（合并 %v，淘汰 %v）",
+					report["before"], report["after"], report["merged"], report["removed"]),
+				Data: report,
+			})
+		}
+	}
+	m.saveContextState(slug, asm.Metrics)
+	m.applyHarnessDelta(slug, harness, &out)
+
+	out.Reply = finalReply
+	out.Thinking = thinkingBuf
+	out.ToolCalls = records
+	out.Duration = time.Since(turnStart)
+	return m.finalizeAssistantTurn(slug, msgID, finalReply, thinkingBuf, records, toolEvents, traceID, out)
+}
+
+// applyHarnessDelta 把本轮护栏增量累加进黑板统计。
+func (m *Manager) applyHarnessDelta(slug string, harness *agent.AgentHarness, out *turnOutcome) {
+	m.bumpHarness(slug, func(h *HarnessStats) {
+		h.TotalToolCalls += out.ToolCount
+		h.LoopInterceptions += out.Intercept
+		h.StepsTaken = out.Steps
+		h.TokensUsed += out.Tokens
+		h.CostUSD = math.Round((h.CostUSD+out.CostUSD)*1e4) / 1e4
+		if harness != nil && harness.GlobalBreakerTripped {
+			h.CircuitTrips++
+		}
+	})
+	m.publishContext(slug)
+}
+
+func (m *Manager) finalizeAssistantTurn(
+	slug, msgID, reply, thinking string,
+	toolCalls []ToolCallRecord,
+	toolEvents []map[string]any,
+	traceID string,
+	out turnOutcome,
+) (*Blackboard, error) {
+	msg := ChatMessage{
+		ID: msgID, Role: "assistant", Content: reply, Thinking: thinking,
+		ToolCalls: toolCalls, ToolEvents: toolEvents, TraceID: traceID,
+		Timestamp: nowISO(),
+	}
+	bb, err := m.WithBlackboard(slug, func(cur *Blackboard) error {
+		cur.ChatHistory = append(cur.ChatHistory, msg)
+		if len(cur.ChatHistory) > 120 {
+			cur.ChatHistory = cur.ChatHistory[len(cur.ChatHistory)-120:]
+		}
+		return nil
+	})
+	m.Events.Publish(events.Event{
+		Project: slug, Type: "turn_done", Agent: "LeadArchitect",
+		Message: "本轮完成",
+		Data: map[string]any{
+			"message_id": msgID, "trace_id": traceID,
+			"tokens": out.Tokens, "cost_usd": math.Round(out.CostUSD*1e6) / 1e6,
+			"duration_ms": out.Duration.Milliseconds(), "tool_calls": len(toolCalls),
+		},
+	})
+	m.Events.Publish(events.Event{
+		Project: slug, Type: "chat_done", Agent: "LeadArchitect", Message: "回复完成",
+		Data: map[string]any{"message": msg},
+	})
+	return bb, err
+}
+
+func (m *Manager) StartAsyncChat(slug, userText string, ov RuntimeOverrides) {
+	ctx, cleanup := m.registerRun(slug)
+	go func() {
+		defer cleanup()
+		_, _ = m.RunLeadChatTurn(ctx, slug, userText, ov)
+	}()
+}
+
+func (m *Manager) StartAsyncRetry(slug string, ov RuntimeOverrides) {
+	ctx, cleanup := m.registerRun(slug)
+	go func() {
+		defer cleanup()
+		_, _ = m.RetryLastTurn(ctx, slug, ov)
+	}()
+}
+
+func (m *Manager) ClearChat(slug string) (*Blackboard, error) {
+	return m.WithBlackboard(slug, func(bb *Blackboard) error {
+		bb.ChatHistory = nil
+		bb.Plan = nil
+		bb.Subagents = nil
+		bb.PromptCommit = nil
+		bb.PromptLog = nil
+		bb.ContextState = ContextMetrics{}
+		return nil
+	})
+}
+
+func countPendingPatches(patches []SectionPatch) int {
+	n := 0
+	for _, p := range patches {
+		if p.Status == "pending" {
+			n++
+		}
+	}
+	return n
+}
+
+func truncateRaw(s string, max int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= max {
+		return string(r)
+	}
+	return string(r[:max]) + "..."
+}
+
+// trySlashCommand 保留确定性快捷通道，并同步写入计划与子智能体。
+// 所有落地执行（调研 / 写作 / 审稿 / 图表）都走 executor 模型。
+func (m *Manager) trySlashCommand(ctx context.Context, slug, text string, effProf *profile.WritingProfile, baseReq llm.CallRequest, workerModel string) (bool, string) {
+	low := strings.ToLower(strings.TrimSpace(text))
+	switch {
+	case strings.HasPrefix(low, "/research"):
+		q := strings.TrimSpace(text[len("/research"):])
+		if q == "" {
+			if bb, err := LoadBlackboard(slug); err == nil {
+				q = bb.Title
+			}
+		}
+		m.addPlanStep(slug, PlanStep{ID: shortID("plan_research"), Title: "深度文献调研", Kind: "research", Status: "running", Owner: "ResearchSwarm", Detail: q})
+		added, err := m.RunDeepResearchSwarm(ctx, slug, q, 6, true, baseReq, workerModel)
+		if err != nil {
+			return true, "文献调研失败：" + err.Error()
+		}
+		return true, fmt.Sprintf("已完成主题 **%s** 的多源深度调研与引文滚雪球，共新增 **%d** 篇结构化 PaperCard。", q, added)
+
+	case low == "/draft":
+		m.addPlanStep(slug, PlanStep{ID: shortID("plan_draft"), Title: "并行撰写全部章节", Kind: "draft", Status: "running", Owner: "SectionWriterSwarm"})
+		n, err := m.RunParallelDraftSwarm(ctx, slug, nil, "Draft or update all sections faithfully from user results.", *effProf, baseReq, workerModel)
+		if err != nil {
+			return true, "并行撰写失败：" + err.Error()
+		}
+		return true, fmt.Sprintf("已完成 **%d** 个章节的并行起草，并同步更新论点-证据图谱、数值一致性检查与引用核验。", n)
+
+	case low == "/review":
+		m.addPlanStep(slug, PlanStep{ID: shortID("plan_review"), Title: "3 视角盲审", Kind: "review", Status: "running", Owner: "ReviewPanel(3)"})
+		round, err := m.RunPeerReviewSwarm(ctx, slug, *effProf, baseReq, workerModel)
+		if err != nil {
+			return true, "审稿面板运行失败：" + err.Error()
+		}
+		return true, fmt.Sprintf("已完成第 **%d** 轮 3 视角独立审稿。\n\n**Meta Summary**：\n%s", round.Round, round.MetaSummary)
+
+	case low == "/audit":
+		m.addPlanStep(slug, PlanStep{ID: shortID("plan_audit"), Title: "数值一致性审计", Kind: "audit", Status: "running", Owner: "ConsistencyAuditor"})
+		issues, err := m.RunAuditWorker(slug)
+		if err != nil {
+			return true, "数值一致性审计失败：" + err.Error()
+		}
+		return true, fmt.Sprintf("已完成跨章节与原始实验数据的数值一致性审计，发现 **%d** 项潜在数值不一致。", len(issues))
+
+	case strings.HasPrefix(low, "/figure"):
+		desc := strings.TrimSpace(text[len("/figure"):])
+		if desc == "" {
+			desc = "Overall method architecture and pipeline"
+		}
+		m.addPlanStep(slug, PlanStep{ID: shortID("plan_figure"), Title: "生成学术插图", Kind: "figure", Status: "running", Owner: "FigureDesigner"})
+		fig, err := m.RunFigureWorker(ctx, slug, "Paper Architecture", desc, "svg", "method", baseReq, workerModel)
+		if err != nil {
+			return true, "生成学术插图失败：" + err.Error()
+		}
+		return true, fmt.Sprintf("已生成学术插图 **%s**（格式 `%s`），可在中栏 **导出** 查看。", fig.Title, fig.Format)
+	}
+	return false, ""
+}

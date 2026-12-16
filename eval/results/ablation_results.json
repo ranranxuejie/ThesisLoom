@@ -1,0 +1,23 @@
+{
+  "citation_verifier": {
+    "v1_ghost_free_count": 0,
+    "v1_unverified_grounding_rate": 0.5,
+    "v2_ghost_free_count": 12,
+    "v2_verified_grounding_rate": 1
+  },
+  "context_engineering": {
+    "v1_sliding_retention": 0,
+    "v2_compactor_retention": 1
+  },
+  "harness_guard": {
+    "duplicate_interceptions": 12,
+    "topics_tested": 12
+  },
+  "query_count": 48,
+  "retrieval": {
+    "bm25_mrr5": 1,
+    "dense_mrr5": 1,
+    "hybrid_mrr5": 1
+  },
+  "topic_count": 12
+}
