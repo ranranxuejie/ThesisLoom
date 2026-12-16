@@ -1509,3 +1509,227 @@ body,
     max-width: 220px;
   }
 }
+
+/* ============================================================================
+   动效层（克制版）—— 只做「有缓冲、有层次、可预期」的过渡
+   1) 缓动与时长令牌   2) 视图/面板切换   3) 列表交错   4) 按钮按压
+   5) 模态与命令面板   6) 栏位折叠       7) 平滑滚动   8) 减弱动效
+   ========================================================================== */
+
+:root {
+  --tsl-dur-1: 140ms;
+  --tsl-dur-2: 200ms;
+  --tsl-dur-3: 260ms;
+  --tsl-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --tsl-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --tsl-rise: 8px;
+}
+
+/* ---------------------------------------------------------------- 2) 切换 */
+
+.tsl-viewpane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: tsl-view-in var(--tsl-dur-3) var(--tsl-ease-out) both;
+}
+
+@keyframes tsl-view-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--tsl-rise)) scale(0.997);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+.tsl-console-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: tsl-pane-in var(--tsl-dur-2) var(--tsl-ease-out) both;
+}
+
+@keyframes tsl-pane-in {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 激活态背景淡入，避免 tab 高亮硬切 */
+.tsl-viewtab.active,
+.tsl-console-tab.active,
+.tsl-rail-btn.active,
+.tsl-proj.active {
+  animation: tsl-active-bg var(--tsl-dur-2) var(--tsl-ease-out);
+}
+
+@keyframes tsl-active-bg {
+  from {
+    background-color: transparent;
+  }
+}
+
+/* ---------------------------------------------------------------- 3) 交错 */
+
+.tsl-chat-msg {
+  animation: tsl-item-in var(--tsl-dur-2) var(--tsl-ease-out) both;
+}
+
+:is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > * {
+  animation: tsl-item-in var(--tsl-dur-2) var(--tsl-ease-out) both;
+}
+
+@keyframes tsl-item-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 前 8 项每项延后 18ms（再往后不再叠加，避免长列表拖沓） */
+:is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > *:nth-child(2),
+.tsl-chat-msg:nth-child(2) {
+  animation-delay: 18ms;
+}
+:is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > *:nth-child(3),
+.tsl-chat-msg:nth-child(3) {
+  animation-delay: 36ms;
+}
+:is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > *:nth-child(4),
+.tsl-chat-msg:nth-child(4) {
+  animation-delay: 54ms;
+}
+:is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > *:nth-child(5),
+.tsl-chat-msg:nth-child(5) {
+  animation-delay: 72ms;
+}
+:is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > *:nth-child(6),
+.tsl-chat-msg:nth-child(6) {
+  animation-delay: 90ms;
+}
+:is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > *:nth-child(7),
+.tsl-chat-msg:nth-child(7) {
+  animation-delay: 108ms;
+}
+:is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > *:nth-child(n + 8),
+.tsl-chat-msg:nth-child(n + 8) {
+  animation-delay: 126ms;
+}
+
+/* ---------------------------------------------------------------- 4) 按压 */
+
+.tsl-btn,
+.tsl-viewtab,
+.tsl-console-tab,
+.tsl-rail-btn,
+.tsl-win-btn,
+.tsl-palette-item,
+.tsl-proj {
+  transition:
+    background-color var(--tsl-dur-1) ease,
+    border-color var(--tsl-dur-1) ease,
+    color var(--tsl-dur-1) ease,
+    box-shadow var(--tsl-dur-1) ease,
+    transform 120ms var(--tsl-ease-spring);
+}
+
+.tsl-btn:active:not(:disabled),
+.tsl-viewtab:active,
+.tsl-console-tab:active,
+.tsl-rail-btn:active,
+.tsl-win-btn:active,
+.tsl-palette-item:active {
+  transform: scale(0.965);
+}
+
+/* ---------------------------------------------------------------- 5) 模态 */
+
+.studio-modal-backdrop,
+.tsl-palette-backdrop {
+  animation: tsl-fade-in var(--tsl-dur-2) ease-out both;
+}
+
+.studio-modal,
+.tsl-palette {
+  animation: tsl-modal-in var(--tsl-dur-3) var(--tsl-ease-out) both;
+}
+
+@keyframes tsl-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes tsl-modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+
+/* ---------------------------------------------------------------- 6) 折叠 */
+
+.tsl-body {
+  transition: grid-template-columns var(--tsl-dur-3) var(--tsl-ease-out);
+}
+
+/* ---------------------------------------------------------------- 7) 滚动 */
+
+.tsl-scroll {
+  scroll-behavior: smooth;
+}
+
+/* 对话流需要跟手（流式输出时持续贴底），不做平滑 */
+.tsl-chat .tsl-scroll {
+  scroll-behavior: auto;
+}
+
+/* ---------------------------------------------------------------- 8) 减弱 */
+
+@media (prefers-reduced-motion: reduce) {
+  .tsl-viewpane,
+  .tsl-console-pane,
+  .tsl-chat-msg,
+  .studio-modal,
+  .studio-modal-backdrop,
+  .tsl-palette,
+  .tsl-palette-backdrop,
+  .tsl-viewtab.active,
+  .tsl-console-tab.active,
+  .tsl-rail-btn.active,
+  .tsl-proj.active,
+  :is(.tsl-plan-list, .tsl-agent-list, .tsl-board-list, .tsl-mem-list, .tsl-trace-list) > * {
+    animation: none !important;
+  }
+
+  .tsl-body,
+  .tsl-btn,
+  .tsl-viewtab,
+  .tsl-console-tab,
+  .tsl-rail-btn,
+  .tsl-win-btn,
+  .tsl-palette-item,
+  .tsl-proj {
+    transition: none !important;
+  }
+
+  .tsl-scroll {
+    scroll-behavior: auto;
+  }
+}

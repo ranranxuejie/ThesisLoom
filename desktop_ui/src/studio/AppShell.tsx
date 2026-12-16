@@ -249,16 +249,19 @@ export function AppShell({
             </div>
           </div>
 
-          {state.activeView === "chat" && <ChatCenter model={model} onOpenView={actions.setView} />}
-          {state.activeView === "canvas" && <CanvasView model={model} />}
-          {state.activeView === "evidence" && bb && <EvidenceView bb={bb} />}
-          {state.activeView === "review" && bb && (
-            <ReviewView bb={bb} runtime={runtime} onRefresh={() => void actions.refresh()} onToast={actions.toast} />
-          )}
-          {state.activeView === "publish" && bb && (
-            <PublishView bb={bb} runtime={runtime} onRefresh={() => void actions.refresh()} onToast={actions.toast} />
-          )}
-          {!bb && <div className="tsl-empty">正在连接工作区…</div>}
+          {/* key 变化触发一次克制的入场过渡（淡入 + 轻微上浮 + 2px 模糊消除） */}
+          <div key={state.activeView} className="tsl-viewpane">
+            {state.activeView === "chat" && <ChatCenter model={model} onOpenView={actions.setView} />}
+            {state.activeView === "canvas" && <CanvasView model={model} />}
+            {state.activeView === "evidence" && bb && <EvidenceView bb={bb} />}
+            {state.activeView === "review" && bb && (
+              <ReviewView bb={bb} runtime={runtime} onRefresh={() => void actions.refresh()} onToast={actions.toast} />
+            )}
+            {state.activeView === "publish" && bb && (
+              <PublishView bb={bb} runtime={runtime} onRefresh={() => void actions.refresh()} onToast={actions.toast} />
+            )}
+            {!bb && <div className="tsl-empty">正在连接工作区…</div>}
+          </div>
         </main>
 
         <RunConsole model={model} collapsed={consoleCollapsed} onToggleCollapse={() => setConsoleCollapsed((v) => !v)} />

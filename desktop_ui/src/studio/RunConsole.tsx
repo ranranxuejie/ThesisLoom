@@ -78,12 +78,15 @@ export function RunConsole({ model, collapsed, onToggleCollapse }: RunConsolePro
       </div>
 
       <div className="tsl-console-body">
-        {state.consoleTab === "plan" && <PlanPanel model={model} />}
-        {state.consoleTab === "agents" && <SubagentPanel model={model} />}
-        {state.consoleTab === "board" && <BoardPanel model={model} />}
-        {state.consoleTab === "context" && <ContextPanel model={model} />}
-        {state.consoleTab === "memory" && <MemoryPanel model={model} />}
-        {state.consoleTab === "trace" && <TracePanel model={model} />}
+        {/* key 变化触发一次短促淡入，避免右栏切 tab 时内容硬切 */}
+        <div key={state.consoleTab} className="tsl-console-pane">
+          {state.consoleTab === "plan" && <PlanPanel model={model} />}
+          {state.consoleTab === "agents" && <SubagentPanel model={model} />}
+          {state.consoleTab === "board" && <BoardPanel model={model} />}
+          {state.consoleTab === "context" && <ContextPanel model={model} />}
+          {state.consoleTab === "memory" && <MemoryPanel model={model} />}
+          {state.consoleTab === "trace" && <TracePanel model={model} />}
+        </div>
       </div>
     </aside>
   );
