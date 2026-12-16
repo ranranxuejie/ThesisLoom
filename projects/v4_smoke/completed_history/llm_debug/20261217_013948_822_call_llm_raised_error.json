@@ -1,0 +1,9 @@
+{
+  "detail": {
+    "error": "HTTP 500: boom\n",
+    "model": "stub-model",
+    "provider": "base_url"
+  },
+  "event": "call_llm_raised_error",
+  "time": "2026-12-17 01:39:48"
+}

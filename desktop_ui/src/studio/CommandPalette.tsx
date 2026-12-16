@@ -21,10 +21,13 @@ interface PaletteGroup {
 
 const VIEW_ITEMS: Array<{ view: StudioView; label: string; hint: string }> = [
   { view: "chat", label: "对话", hint: "Ctrl+1" },
-  { view: "canvas", label: "画布", hint: "Ctrl+2" },
+  { view: "canvas", label: "论文画布", hint: "Ctrl+2" },
   { view: "evidence", label: "证据", hint: "Ctrl+3" },
   { view: "review", label: "审稿", hint: "Ctrl+4" },
   { view: "publish", label: "导出", hint: "Ctrl+5" },
+  { view: "standards", label: "写作规范", hint: "Ctrl+6" },
+  { view: "attachments", label: "附件库", hint: "上传 / 定位描述" },
+  { view: "settings", label: "设置", hint: "Ctrl+7" },
 ];
 
 export function CommandPalette(props: CommandPaletteProps) {
@@ -35,12 +38,11 @@ export function CommandPalette(props: CommandPaletteProps) {
     currentProject,
     onOpenProject,
     onOpenView,
-    onOpenSettings,
-    onOpenProfile,
     onToggleTheme,
     onNewProject,
     onRefresh,
     onRetryLast,
+    onUpload,
   } = props;
 
   const [query, setQuery] = useState("");
@@ -91,6 +93,13 @@ export function CommandPalette(props: CommandPaletteProps) {
           run: onNewProject,
         },
         {
+          key: "cmd:upload",
+          glyph: "📎",
+          label: "添加参考附件",
+          keywords: "上传 附件 文件 upload attach",
+          run: onUpload,
+        },
+        {
           key: "cmd:refresh",
           glyph: "↻",
           label: "刷新工作区",
@@ -105,20 +114,6 @@ export function CommandPalette(props: CommandPaletteProps) {
           run: onRetryLast,
         },
         {
-          key: "cmd:profile",
-          glyph: "✎",
-          label: "写作规范",
-          keywords: "写作 规范 profile",
-          run: onOpenProfile,
-        },
-        {
-          key: "cmd:settings",
-          glyph: "⚙",
-          label: "模型设置",
-          keywords: "模型 设置 settings",
-          run: onOpenSettings,
-        },
-        {
           key: "cmd:theme",
           glyph: "◐",
           label: "切换主题",
@@ -129,18 +124,7 @@ export function CommandPalette(props: CommandPaletteProps) {
     };
 
     return [projectGroup, viewGroup, commandGroup];
-  }, [
-    projects,
-    currentProject,
-    onOpenProject,
-    onOpenView,
-    onNewProject,
-    onRefresh,
-    onRetryLast,
-    onOpenProfile,
-    onOpenSettings,
-    onToggleTheme,
-  ]);
+  }, [projects, currentProject, onOpenProject, onOpenView, onNewProject, onRefresh, onRetryLast, onToggleTheme, onUpload]);
 
   const needle = query.trim().toLowerCase();
   const filtered = useMemo<PaletteGroup[]>(() => {

@@ -1,4 +1,4 @@
-# OS / editor
+﻿# OS / editor
 .DS_Store
 Thumbs.db
 *.log
@@ -22,13 +22,21 @@ Thumbs.db
 /.e2e-ph.py
 /.inspect.py
 /.e2e-turn2.py
+/.probe*.py
+/.test_*.py
+/.test_*.md
 *.tmp
 
 # 本地密钥与用户数据（绝不入库）
 /model_profiles.json
+/settings.json
 /projects/semi_gnn_iiot/
 /projects/.long_term_memory.json
 /config.yaml
+
+# 附件库（用户上传的原始文件，可能含未公开数据）
+**/inputs/attachments/
+**/attachments/
 
 # 运行时产生的日志/运行时快照（每次运行都会变）
 **/completed_history/workflow_events.jsonl

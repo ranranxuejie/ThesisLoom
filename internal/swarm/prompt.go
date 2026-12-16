@@ -25,6 +25,8 @@ const (
 	orderPersona    = 0
 	orderModePolicy = 100
 	orderFidelity   = 200
+	orderAttach     = 250
+	orderStandards  = 260
 	orderLedger     = 300
 	orderManuscript = 400
 	orderMemory     = 500
@@ -69,6 +71,16 @@ var toolGuidance = map[string]string{
 	"search_past_decisions":   "改稿前检索历史决策与用户反馈，避免推翻已确认的选择。",
 	"search_memory":           "需要确认用户长期偏好或避坑规则时检索记忆。",
 	"save_writing_preference": "用户说「记住/以后都…」时立即调用；只保存可长期复用的规则。",
+	"write_paper":             "正文一律通过它写进文档树；goal 用你自己的话描述本次写作要达成什么，不要复述固定章节模板。",
+	"read_document":           "改稿前先读目标块；outline 模式能拿到全部 block_id。",
+	"edit_document":           "结构性修改（插入标题/新增章节/删除块/改名）用它，标题层级可以随时调整。",
+	"detect_structure":        "没有结构或用户要求重排时调用；apply=true 才会写进画布。",
+	"list_attachments":        "先看附件定位描述，再决定本次任务带哪些附件（set_active_attachments）。",
+	"read_attachment":         "引用附件里的数字/结论前必须读取原文片段，不要凭印象写。",
+	"describe_attachment":     "附件缺少定位描述或描述过旧时刷新它。",
+	"set_active_attachments":  "把本轮真正需要的附件设为 active，避免无关文件挤占上下文。",
+	"list_standards":          "需要确认写作规范/审稿口径时先列出来。",
+	"read_standard":           "规范正文被截断时读取全文。",
 }
 
 // buildPromptSections 组装本轮的提示段。
@@ -78,6 +90,7 @@ func (m *Manager) buildPromptSections(
 	mode PaperMode,
 	ledger *ctxeng.ConstraintLedger,
 	memoryBlock, projectMemory, episodicBlock string,
+	attachmentBlock, standardsBlock string,
 	evidence []rag.RetrievalHit,
 	visibleTools []string,
 ) []promptSection {
@@ -86,7 +99,9 @@ func (m *Manager) buildPromptSections(
 			Name: "identity", Order: orderIdentity, Pin: true,
 			Text: fmt.Sprintf(`You are ThesisLoom Lead Architect — an agentic academic-writing coordinator.
 Project: %s | Paper: %s | Mode: %s
-You orchestrate research, drafting, verification and review through tools; you never invent experimental numbers.`,
+You orchestrate research, drafting, verification and review through tools; you never invent experimental numbers.
+The manuscript is a live document TREE: headings are detected from the text and can be restructured at any time.
+Write prose through write_paper / edit_document, never by pasting whole sections into chat.`,
 				bb.ProjectSlug, bb.Title, bb.Mode),
 		},
 		{
@@ -100,9 +115,15 @@ You orchestrate research, drafting, verification and review through tools; you n
 		{
 			Name: "fidelity", Order: orderFidelity, Pin: true,
 			Text: "## Immutable user materials (facts; never alter, never extrapolate)\n" +
-				truncateRaw(bb.RawMaterials, 3600) +
+				renderMaterialsBlock(bb.RawMaterials, 24000) +
 				"\nRule: any number you write must appear verbatim in the block above; otherwise mark it 【待补充】 and say so.",
 		},
+	}
+	if strings.TrimSpace(attachmentBlock) != "" {
+		secs = append(secs, promptSection{Name: "attachments", Order: orderAttach, Pin: true, Text: attachmentBlock})
+	}
+	if strings.TrimSpace(standardsBlock) != "" {
+		secs = append(secs, promptSection{Name: "standards", Order: orderStandards, Pin: true, Text: standardsBlock})
 	}
 	if ledger != nil {
 		secs = append(secs, promptSection{Name: "ledger", Order: orderLedger, Pin: true, Text: ledger.RenderPinnedBlock()})
@@ -157,6 +178,17 @@ func renderToolGuidance(visible []string) string {
 	}
 	sort.Strings(lines)
 	return "## Tool usage\n" + strings.Join(lines, "\n")
+}
+
+// renderMaterialsBlock 完整注入用户材料（上限 24k 字），并在被截断时明确告知，
+// 避免模型因为看不到数字清单而拒绝动笔。
+func renderMaterialsBlock(raw string, limit int) string {
+	total := len([]rune(raw))
+	body := truncateRaw(raw, limit)
+	if total <= limit {
+		return body
+	}
+	return body + fmt.Sprintf("\n[... 材料共 %d 字，上面是前 %d 字；剩余部分请用 query_knowledge_base 或 read_attachment 读取 ...]", total, limit)
 }
 
 // renderManuscriptState 只给章节状态与 handoff 摘要，绝不塞正文全文。
@@ -246,6 +278,14 @@ func (m *Manager) assemblePrompt(slug string, bb *Blackboard, secs []promptSecti
 			}
 		}
 		sort.Strings(assembly.Changed)
+		// 材料 / 规范 / 附件 / 台账变化时必须整段重建系统提示：
+		// 只追加 delta 会让旧材料全文永久驻留，用户更正材料后模型仍按旧内容写。
+		for _, name := range assembly.Changed {
+			switch strings.TrimSuffix(name, "（已移除）") {
+			case "fidelity", "standards", "attachments", "ledger", "persona", "mode_policy", "identity":
+				assembly.Rebuilt = true
+			}
+		}
 		if len(assembly.Changed) > 0 {
 			var parts []string
 			for _, name := range assembly.Changed {

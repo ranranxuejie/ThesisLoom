@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"thesisloom/internal/api"
+	"thesisloom/internal/appcfg"
 	"thesisloom/internal/eval"
+	"thesisloom/internal/llm"
 	"thesisloom/internal/mcp"
 	"thesisloom/internal/workflow"
 )
@@ -85,6 +87,9 @@ func main() {
 	mcpPort := flag.Int("mcp-port", 18770, "MCP SSE port")
 	runEval := flag.Bool("eval", false, "run offline v2 ablation evaluation")
 	flag.Parse()
+
+	// 全局超参数（上下文窗口、重试、温度、字号等）在启动时注入运行时
+	llm.SetDefaultTemperature(appcfg.Load().Temperature)
 
 	ctx, stopSig := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSig()

@@ -1,13 +1,14 @@
-// 中栏底部输入区：自适应高度、斜杠命令、v3.2 三档插话语义（steer / queue / interrupt）。
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { RefObject } from "react";
-import type { InboxMode } from "./types";
+// 中栏底部输入区：附件拖拽/粘贴上传、逐轮附件选择、斜杠命令、三档插话语义。
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { DragEvent as ReactDragEvent, RefObject } from "react";
+import { AttachmentChip, AttachmentDetail } from "./AttachmentTray";
+import type { Attachment, InboxMode } from "./types";
 
 export interface ComposerProps {
   draft: string;
   onDraftChange: (value: string) => void;
   /** 空闲时 mode 为 undefined（后端直接开新轮）；运行中为三档插话语义 */
-  onSubmit: (text: string, mode?: InboxMode) => void;
+  onSubmit: (text: string, mode?: InboxMode, attachmentIds?: string[]) => void;
   onCancel: () => void;
   /** 运行中（state.running 或流式活跃）：Enter 走插话，不抢跑 */
   running?: boolean;
@@ -15,17 +16,36 @@ export interface ComposerProps {
   modelName: string;
   placeholder?: string;
   textareaRef?: RefObject<HTMLTextAreaElement>;
+  attachments: Attachment[];
+  activeIds: string[];
+  uploading: string[];
+  onUpload: (files: File[]) => void;
+  onToggleActive: (id: string) => void;
+  onDescribe: (id: string) => void;
+  onDelete: (id: string) => void;
+  /** v3.3：上传成功后点击 chip 跳到「附件库」页面 */
+  onOpenAttachments?: () => void;
+}
+
+type UploadChipStatus = "uploading" | "done" | "failed";
+
+interface UploadChip {
+  name: string;
+  status: UploadChipStatus;
 }
 
 const SLASH_COMMANDS = ["/research", "/draft", "/review", "/audit", "/figure"];
-/** 6 行左右的上限（13.5px / 1.6 行高 + 内边距） */
-const MAX_HEIGHT = 134;
+/** 4–5 行左右的上限（15px / 1.72 行高 + 内边距） */
+const MAX_HEIGHT = 120;
 
 const MODE_LABEL: Record<InboxMode, string> = {
   steer: "插话（下一步生效）",
   queue: "排队（下一轮）",
   interrupt: "打断并发送",
 };
+
+const ACCEPT =
+  ".pdf,.docx,.pptx,.xlsx,.md,.txt,.csv,.tex,.json,.bib,.html,.xml";
 
 /** Enter=steer / Ctrl(⌘)+Enter=queue / Ctrl(⌘)+Shift+Enter=interrupt */
 export function resolveMode(ctrl: boolean, shift: boolean): InboxMode {
@@ -35,11 +55,34 @@ export function resolveMode(ctrl: boolean, shift: boolean): InboxMode {
 }
 
 export function Composer(props: ComposerProps) {
-  const { draft, onDraftChange, onSubmit, onCancel, running = false, disabled, modelName, placeholder, textareaRef } =
-    props;
+  const {
+    draft,
+    onDraftChange,
+    onSubmit,
+    onCancel,
+    running = false,
+    disabled,
+    modelName,
+    placeholder,
+    textareaRef,
+    attachments,
+    activeIds,
+    uploading,
+    onUpload,
+    onToggleActive,
+    onDescribe,
+    onDelete,
+    onOpenAttachments,
+  } = props;
   const localRef = useRef<HTMLTextAreaElement | null>(null);
   const taRef: RefObject<HTMLTextAreaElement> = textareaRef ?? localRef;
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [mods, setMods] = useState({ ctrl: false, shift: false });
+  const [dragging, setDragging] = useState(false);
+  const [openDetail, setOpenDetail] = useState("");
+  const [uploadChips, setUploadChips] = useState<UploadChip[]>([]);
+  const seenUploading = useRef<Set<string>>(new Set());
+  const dragDepth = useRef(0);
 
   // textarea 自适应高度（1–6 行）
   useLayoutEffect(() => {
@@ -69,6 +112,96 @@ export function Composer(props: ComposerProps) {
     };
   }, [running]);
 
+  /** 统一入口：先占位一条「上传中」chip，再由父级状态推进到成功 / 失败。 */
+  const startUpload = useCallback(
+    (files: File[]) => {
+      if (!files.length) return;
+      const names = files.map((f) => f.name);
+      setUploadChips((prev) => [
+        ...prev.filter((c) => !names.includes(c.name)),
+        ...names.map((name) => ({ name, status: "uploading" as UploadChipStatus })),
+      ]);
+      onUpload(files);
+      // 父级从未进入 uploading（预览模式 / 上传被禁用）时别让 chip 一直转圈
+      names.forEach((name) => {
+        window.setTimeout(() => {
+          if (seenUploading.current.has(name)) return;
+          setUploadChips((prev) =>
+            prev.map((c) =>
+              c.name === name && c.status === "uploading" ? { ...c, status: "failed" as UploadChipStatus } : c,
+            ),
+          );
+        }, 1200);
+      });
+    },
+    [onUpload],
+  );
+
+  // 父级确实开始上传的文件记一笔，供上面兜底判断
+  useEffect(() => {
+    uploading.forEach((n) => seenUploading.current.add(n));
+  }, [uploading]);
+
+  // 父级 uploading 里消失 = 该文件结束：留 1.5s 宽限等附件列表刷新，再判定成功 / 失败
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
+  const uploadingRef = useRef(uploading);
+  uploadingRef.current = uploading;
+  useEffect(() => {
+    const pending = uploadChips.some((c) => c.status === "uploading" && !uploading.includes(c.name));
+    if (!pending) return;
+    const timer = window.setTimeout(() => {
+      setUploadChips((prev) =>
+        prev.map((c) => {
+          if (c.status !== "uploading") return c;
+          if (uploadingRef.current.includes(c.name)) return c;
+          const done = attachmentsRef.current.some((a) => a.name === c.name);
+          return { ...c, status: (done ? "done" : "failed") as UploadChipStatus };
+        }),
+      );
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [uploadChips, uploading]);
+
+  // 全窗口拖拽：阻止浏览器默认「打开文件」，并显示落点提示
+  useEffect(() => {
+    const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types || []).includes("Files");
+    const onEnter = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth.current += 1;
+      setDragging(true);
+    };
+    const onOver = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    };
+    const onLeave = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      dragDepth.current = Math.max(0, dragDepth.current - 1);
+      if (dragDepth.current === 0) setDragging(false);
+    };
+    const onDrop = (e: DragEvent) => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      dragDepth.current = 0;
+      setDragging(false);
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length) startUpload(files);
+    };
+    window.addEventListener("dragenter", onEnter);
+    window.addEventListener("dragover", onOver);
+    window.addEventListener("dragleave", onLeave);
+    window.addEventListener("drop", onDrop);
+    return () => {
+      window.removeEventListener("dragenter", onEnter);
+      window.removeEventListener("dragover", onOver);
+      window.removeEventListener("dragleave", onLeave);
+      window.removeEventListener("drop", onDrop);
+    };
+  }, [startUpload]);
+
   const canSend = !disabled && draft.trim().length > 0;
   const activeMode: InboxMode | undefined = running ? resolveMode(mods.ctrl, mods.shift) : undefined;
   const sendLabel = running ? MODE_LABEL[activeMode ?? "steer"] : "发送";
@@ -79,7 +212,7 @@ export function Composer(props: ComposerProps) {
 
   const send = (mode?: InboxMode) => {
     if (!canSend) return;
-    onSubmit(draft.trim(), mode);
+    onSubmit(draft.trim(), mode, activeIds);
   };
 
   const insert = (cmd: string) => {
@@ -93,9 +226,140 @@ export function Composer(props: ComposerProps) {
     });
   };
 
+  const handleFiles = (files: FileList | null) => {
+    const list = Array.from(files || []);
+    if (list.length) startUpload(list);
+  };
+
+  const onDropLocal = (e: ReactDragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragging(false);
+    dragDepth.current = 0;
+    handleFiles(e.dataTransfer.files);
+  };
+
+  const activeList = attachments.filter((a) => activeIds.includes(a.id));
+  const openAttachment = attachments.find((a) => a.id === openDetail);
+
   return (
-    <div className="tsl-composer">
+    <div className={`tsl-composer ${dragging ? "is-dragging" : ""}`} onDrop={onDropLocal}>
+      {dragging && (
+        <div className="tsl-dropzone">
+          <div className="tsl-dropzone-card">
+            <div className="tsl-dropzone-title">松手添加参考文件</div>
+            <div className="tsl-muted">PDF / Word / Markdown / 表格 / LaTeX，上传后自动生成「模型定位描述」</div>
+          </div>
+        </div>
+      )}
+
+      {attachments.length > 0 && (
+        <div className="tsl-composer-atts">
+          <div className="tsl-composer-atts-head">
+            <span className="tsl-composer-atts-title">
+              参考附件 {attachments.length}
+              <span className="tsl-muted"> · 已选 {activeList.length} 个进入本轮上下文</span>
+            </span>
+            <button
+              type="button"
+              className="tsl-btn ghost tsl-composer-atts-all"
+              onClick={() => {
+                const allActive = activeList.length === attachments.length;
+                attachments.forEach((a) => {
+                  const on = activeIds.includes(a.id);
+                  if (allActive ? on : !on) onToggleActive(a.id);
+                });
+              }}
+            >
+              {activeList.length === attachments.length ? "全部取消" : "全部带上"}
+            </button>
+          </div>
+          <div className="tsl-composer-attlist">
+            {attachments.map((a) => (
+              <AttachmentChip
+                key={a.id}
+                a={a}
+                active={activeIds.includes(a.id)}
+                expanded={openDetail === a.id}
+                onToggle={() => onToggleActive(a.id)}
+                onExpand={() => setOpenDetail(openDetail === a.id ? "" : a.id)}
+                onDelete={() => onDelete(a.id)}
+              />
+            ))}
+          </div>
+          {openAttachment && (
+            <AttachmentDetail
+              a={openAttachment}
+              onDescribe={() => onDescribe(openAttachment.id)}
+              onDelete={() => {
+                onDelete(openAttachment.id);
+                setOpenDetail("");
+              }}
+            />
+          )}
+        </div>
+      )}
+
+      {uploadChips.length > 0 && (
+        <div className="tsl-composer-uploads">
+          {uploadChips.map((c) => (
+            <button
+              key={c.name}
+              type="button"
+              className={`tsl-chip tsl-upload-chip is-${c.status}`}
+              title={
+                c.status === "done"
+                  ? "已加入附件库，点击查看"
+                  : c.status === "failed"
+                    ? "上传失败，可重新拖入重试"
+                    : "上传中…"
+              }
+              onClick={() => {
+                if (c.status === "done") onOpenAttachments?.();
+              }}
+            >
+              {c.status === "uploading" && <i className="tsl-spinner" />}
+              <span className="tsl-upload-name">{c.name}</span>
+              <span className="tsl-upload-state">
+                {c.status === "uploading" ? "上传中" : c.status === "done" ? "已加入附件库" : "失败"}
+              </span>
+            </button>
+          ))}
+          <button type="button" className="tsl-btn ghost tsl-upload-clear" onClick={() => setUploadChips([])}>
+            清空
+          </button>
+        </div>
+      )}
+
       <div className="tsl-composer-bar">
+        <button
+          type="button"
+          className="tsl-btn ghost icon tsl-composer-plus"
+          title="上传附件（也可直接拖入或粘贴）"
+          aria-label="上传附件"
+          onClick={() => fileRef.current?.click()}
+        >
+          ＋
+        </button>
+        <button
+          type="button"
+          className="tsl-btn ghost tsl-composer-attach"
+          title="上传参考文件（也可直接拖入或粘贴）"
+          onClick={() => fileRef.current?.click()}
+        >
+          <span aria-hidden>📎</span> 附件
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          style={{ display: "none" }}
+          onChange={(e) => {
+            handleFiles(e.target.files);
+            e.currentTarget.value = "";
+          }}
+        />
         {SLASH_COMMANDS.map((cmd) => (
           <button
             key={cmd}
@@ -107,6 +371,11 @@ export function Composer(props: ComposerProps) {
             {cmd}
           </button>
         ))}
+        {uploading.length > 0 && (
+          <span className="tsl-chip run">
+            <i className="tsl-spinner" /> 上传中 {uploading.length}
+          </span>
+        )}
         <span className="tsl-chip mono tsl-composer-model" title="当前 Lead 模型">
           {modelName || "未配置模型"}
         </span>
@@ -142,9 +411,16 @@ export function Composer(props: ComposerProps) {
             placeholder ||
             (running
               ? "运行中：Enter 插话（下一步生效），Ctrl/⌘+Enter 排队到下一轮…"
-              : "描述要写的章节、要改的问题，或用 / 触发命令…")
+              : "描述要写的内容或要改的问题；可直接把参考文件拖进来，或用 / 触发命令…")
           }
           onChange={(e) => onDraftChange(e.target.value)}
+          onPaste={(e) => {
+            const files = Array.from(e.clipboardData?.files || []);
+            if (files.length) {
+              e.preventDefault();
+              startUpload(files);
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
             const ctrl = e.ctrlKey || e.metaKey;
@@ -156,7 +432,6 @@ export function Composer(props: ComposerProps) {
                 e.preventDefault();
                 send("queue");
               } else if (e.shiftKey) {
-                // 运行中 Shift+Enter 仍是换行
                 return;
               } else {
                 e.preventDefault();
@@ -170,6 +445,11 @@ export function Composer(props: ComposerProps) {
           }}
         />
         <div className="tsl-composer-actions">
+          {activeList.length > 0 && (
+            <span className="tsl-chip mono" title="本轮会带上这些附件">
+              附件 {activeList.length}
+            </span>
+          )}
           {running && (
             <button type="button" className="tsl-btn" onClick={onCancel} title="中断当前运行">
               ■ 停止

@@ -17,6 +17,12 @@ import (
 	"thesisloom/internal/httpclient"
 )
 
+// defaultTemperature 由全局设置注入；<0 表示不向请求体写 temperature 字段。
+var defaultTemperature = -1.0
+
+// SetDefaultTemperature 设置所有 OpenAI 兼容请求的采样温度（-1 表示不发送）。
+func SetDefaultTemperature(v float64) { defaultTemperature = v }
+
 func callDoubao(
 	ctx context.Context,
 	cfg runtimeInputsConfig,
@@ -172,6 +178,9 @@ func callOpenAICompat(
 		"messages":       msgs,
 		"stream":         true,
 		"stream_options": map[string]any{"include_usage": true},
+	}
+	if defaultTemperature >= 0 {
+		payload["temperature"] = defaultTemperature
 	}
 	if maxTok > 0 && maxTok <= 8192 {
 		payload["max_tokens"] = maxInt(1, maxTok)

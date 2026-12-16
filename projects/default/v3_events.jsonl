@@ -1,0 +1,4 @@
+{"id":1,"project":"default","type":"attachment_described","agent":"AttachmentLibrarian","message":"已生成附件定位描述：upload_probe.md","data":{"attachment_id":"att_99259ff9f8","summary":"upload_probe.md（md 附件，31 字）。开头内容：# 上传探针\n\n这是一段用于验证上传 chips 的测试文本。"},"timestamp":"2026-12-17T01:53:48.722+08:00"}
+{"id":2,"project":"default","type":"attachments_updated","agent":"AttachmentLibrarian","message":"本轮附件：1 个","data":{"ids":["att_99259ff9f8"]},"timestamp":"2026-12-17T01:53:48.732+08:00"}
+{"id":3,"project":"default","type":"attachment_described","agent":"AttachmentLibrarian","message":"已生成附件定位描述：upload_probe2.md","data":{"attachment_id":"att_72845f94a6","summary":"upload_probe2.md（md 附件，31 字）。开头内容：# 上传探针 2\n\n验证 ＋ 按钮与 chips 的测试文本。"},"timestamp":"2026-12-17T01:54:58.141+08:00"}
+{"id":4,"project":"default","type":"attachments_updated","agent":"AttachmentLibrarian","message":"本轮附件：1 个","data":{"ids":["att_72845f94a6"]},"timestamp":"2026-12-17T01:54:58.152+08:00"}

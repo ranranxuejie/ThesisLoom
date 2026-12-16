@@ -1,0 +1,155 @@
+{
+ "strip": {
+  "chapterButtons": [
+   {
+    "t": "Abstract212",
+    "ti": "Abstract · 212 字 · drafted",
+    "box": {
+     "x": 310,
+     "y": 98,
+     "w": 108,
+     "h": 32,
+     "right": 418
+    },
+    "visibleInViewport": true
+   },
+   {
+    "t": "1. Introduction980",
+    "ti": "1. Introduction · 980 字 · drafted",
+    "box": {
+     "x": 421,
+     "y": 98,
+     "w": 139,
+     "h": 32,
+     "right": 560
+    },
+    "visibleInViewport": true
+   },
+   {
+    "t": "2. Related Work1120",
+    "ti": "2. Related Work · 1120 字 · revised",
+    "box": {
+     "x": 563,
+     "y": 98,
+     "w": 153,
+     "h": 32,
+     "right": 716
+    },
+    "visibleInViewport": true
+   },
+   {
+    "t": "3. Method760",
+    "ti": "3. Method · 760 字 · drafting",
+    "box": {
+     "x": 719,
+     "y": 98,
+     "w": 116,
+     "h": 32,
+     "right": 835
+    },
+    "visibleInViewport": true
+   },
+   {
+    "t": "4. Experiments0",
+    "ti": "4. Experiments · 0 字 · empty",
+    "box": {
+     "x": 838,
+     "y": 98,
+     "w": 130,
+     "h": 32,
+     "right": 968
+    },
+    "visibleInViewport": true
+   },
+   {
+    "t": "5. Discussion0",
+    "ti": "5. Discussion · 0 字 · empty",
+    "box": {
+     "x": 971,
+     "y": 98,
+     "w": 120,
+     "h": 32,
+     "right": 1091
+    },
+    "visibleInViewport": true
+   },
+   {
+    "t": "6. Conclusion0",
+    "ti": "6. Conclusion · 0 字 · empty",
+    "box": {
+     "x": 1094,
+     "y": 98,
+     "w": 123,
+     "h": 32,
+     "right": 1216
+    },
+    "visibleInViewport": true
+   }
+  ],
+  "container": {
+   "cls": "tsl-canvas-sections",
+   "box": {
+    "x": 300,
+    "y": 91,
+    "w": 820,
+    "h": 47,
+    "right": 1120
+   },
+   "scrollW": 1079,
+   "clientW": 820,
+   "overflowX": "auto"
+  },
+  "expandControls": 1,
+  "editor": {
+   "tag": "TEXTAREA",
+   "cls": "tsl-canvas-text",
+   "fs": "14px",
+   "value": "本文提出……",
+   "box": {
+    "x": 314,
+    "y": 186,
+    "w": 452,
+    "h": 641,
+    "right": 766
+   }
+  }
+ },
+ "clicks": [
+  {
+   "editorVal": "本文提出……",
+   "heads": [],
+   "chars": 6,
+   "chapter": "Abstract"
+  },
+  {
+   "editorVal": "工业物联网设备故障……",
+   "heads": [],
+   "chars": 11,
+   "chapter": "1. Introduction"
+  },
+  {
+   "editorVal": "已有工作可分为三类……",
+   "heads": [],
+   "chars": 11,
+   "chapter": "2. Related Work"
+  },
+  {
+   "editorVal": "我们提出 ST-GAT……",
+   "heads": [],
+   "chars": 13,
+   "chapter": "3. Method"
+  },
+  {
+   "editorVal": "",
+   "heads": [],
+   "chars": 0,
+   "chapter": "4. Experiments"
+  },
+  {
+   "editorVal": "",
+   "heads": [],
+   "chars": 0,
+   "chapter": "6. Conclusion"
+  }
+ ]
+}

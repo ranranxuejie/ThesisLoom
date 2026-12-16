@@ -272,10 +272,10 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
   }, [messages.length, streaming.text, streaming.thinking, streaming.activity, streaming.pendingUser]);
 
   const handleSubmit = useCallback(
-    (text: string, mode?: InboxMode) => {
+    (text: string, mode?: InboxMode, attachmentIds?: string[]) => {
       setDraft("");
       stickRef.current = true;
-      void actions.sendChat(text, mode);
+      void actions.sendChat(text, mode, attachmentIds);
     },
     [actions],
   );
@@ -377,14 +377,6 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
           )}
           <button
             className="tsl-btn ghost"
-            title="丢弃最后一条回复并用同一条输入重跑"
-            disabled={busy || !current}
-            onClick={() => void actions.retryLast()}
-          >
-            ↻ 重试上一轮
-          </button>
-          <button
-            className="tsl-btn ghost"
             title="清空当前项目的对话历史"
             disabled={busy || !current}
             onClick={() => void handleClear()}
@@ -418,8 +410,8 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
             <div className="tsl-chat-welcome">
               <div className="tsl-chat-welcome-title">多阶段科研论文 Copilot</div>
               <p className="tsl-chat-welcome-sub">
-                从原始素材到可投稿终稿：调研 → 架构 → 逐节撰写 → 证据核验 → 盲审 → 补丁审阅。所有改动都以 Diff
-                形式先给你确认。
+                把参考文件直接拖进输入框，选好本轮要用的附件，然后说清楚要写什么。写作 agent
+                会在画布上按文档树逐块落笔：调研 → 结构 → 正文 → 证据核验 → 盲审 → 补丁审阅。
               </p>
               <div className="tsl-chat-examples">
                 {EXAMPLES.map((t) => (
@@ -529,6 +521,14 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         disabled={!current}
         modelName={runtime.model}
         textareaRef={taRef}
+        attachments={state.attachments}
+        activeIds={state.activeAttachments}
+        uploading={state.uploading}
+        onUpload={(files) => void actions.uploadFiles(files)}
+        onToggleActive={(id) => void actions.toggleActiveAttachment(id)}
+        onDescribe={(id) => void actions.describeAttachment(id)}
+        onDelete={(id) => void actions.deleteAttachment(id)}
+        onOpenAttachments={() => actions.setView("attachments")}
       />
     </section>
   );

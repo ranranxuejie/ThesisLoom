@@ -6,6 +6,7 @@ import "./theme-monochrome.css";
 import "./studio/studio.css";
 import "./studio/chat.css";
 import "./studio/console.css";
+import "./studio/v4.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

@@ -19,9 +19,9 @@
   "model_routing": {
     "lead_model": "DeepSeek-V4.1-Flash",
     "worker_model": "DeepSeek-V4.1-Flash",
-    "fast_model": "",
+    "fast_model": "DeepSeek-V4.1-Flash",
     "embed_model": "",
     "rerank_model": ""
   },
-  "updated_at": "2026-12-16T23:44:14+08:00"
+  "updated_at": "2026-12-17T01:22:53+08:00"
 }

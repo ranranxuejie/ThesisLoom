@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"strings"
 
+	"thesisloom/internal/attach"
 	"thesisloom/internal/events"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/profile"
+	"thesisloom/internal/standards"
+	"thesisloom/internal/writer"
 )
 
 func leadArchitectTools() []map[string]any {
@@ -57,14 +60,16 @@ func leadArchitectTools() []map[string]any {
 			"snowball": map[string]any{"type": "boolean"},
 		}, []string{"query"}),
 		fn("draft_sections", "Dispatch parallel SectionWriter workers to write or update specified sections (empty list = all sections). Strictly preserves user experimental data.", map[string]any{
-			"section_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
-			"instruction": map[string]any{"type": "string"},
+			"section_ids":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+			"instruction":    map[string]any{"type": "string"},
+			"attachment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Reference attachments to carry into this drafting task (ids from list_attachments)."},
 		}, []string{"instruction"}),
 		fn("propose_section_patch", "Propose a surgical Diff patch (pending user Accept/Reject) for a specific section or selected quote. Ideal for revision or polish turns.", map[string]any{
 			"section_id":     map[string]any{"type": "string"},
 			"selected_quote": map[string]any{"type": "string"},
 			"instruction":    map[string]any{"type": "string"},
 			"rebuttal_reply": map[string]any{"type": "string"},
+			"attachment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Reference attachments that ground this patch (ids from list_attachments)."},
 		}, []string{"section_id", "instruction"}),
 		fn("run_peer_review", "Launch 3 independent peer-reviewers (writing editor, claim-data fidelity checker, literature reviewer) plus Meta-Summary & Rebuttal draft.", map[string]any{}, nil),
 		fn("generate_figure", "Generate a monochrome academic SVG or Mermaid diagram for the paper.", map[string]any{
@@ -95,6 +100,45 @@ func leadArchitectTools() []map[string]any {
 			"query": map[string]any{"type": "string"},
 			"limit": map[string]any{"type": "integer"},
 		}, []string{"query"}),
+		fn("write_paper", "Write the paper as a document tree through an agentic writer. You give the GOAL and constraints; the writer reads blocks/attachments itself and writes block by block. Use this instead of dumping prose in chat. Empty targets = every block that is still empty.", map[string]any{
+			"goal":           map[string]any{"type": "string", "description": "What this writing pass must achieve, in your own words (not a fixed template)."},
+			"constraints":    map[string]any{"type": "string", "description": "Scope, length, what to preserve, what to avoid."},
+			"targets":        map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Block ids or section ids; empty = all empty blocks."},
+			"attachment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Reference attachments this pass should use."},
+		}, []string{"goal"}),
+		fn("read_document", "Read the document outline, one block, or one section. Call before editing so you never overwrite text you have not read.", map[string]any{
+			"block_id":   map[string]any{"type": "string"},
+			"section_id": map[string]any{"type": "string"},
+			"mode":       map[string]any{"type": "string", "enum": []string{"outline", "block", "section"}},
+		}, nil),
+		fn("edit_document", "Edit the document tree directly: replace_block / append_paragraph / insert_heading / add_section / rename_section / delete_block. Headings are detected freely from the text, so you can restructure at any time.", map[string]any{
+			"op":             map[string]any{"type": "string", "enum": []string{"replace_block", "append_paragraph", "insert_heading", "add_section", "rename_section", "delete_block"}},
+			"block_id":       map[string]any{"type": "string"},
+			"section_id":     map[string]any{"type": "string"},
+			"after_block_id": map[string]any{"type": "string"},
+			"title":          map[string]any{"type": "string"},
+			"text":           map[string]any{"type": "string"},
+			"level":          map[string]any{"type": "integer"},
+		}, []string{"op"}),
+		fn("detect_structure", "Detect the paper's heading structure freely from the materials/draft (no fixed template). apply=true writes it into the canvas.", map[string]any{
+			"apply": map[string]any{"type": "boolean"},
+		}, nil),
+		fn("list_attachments", "List reference attachments uploaded by the user with their positioning summary, so you can decide which ones to attach to this task.", map[string]any{}, nil),
+		fn("read_attachment", "Read an excerpt of one reference attachment (grounding for claims and numbers).", map[string]any{
+			"attachment_id": map[string]any{"type": "string"},
+			"query":         map[string]any{"type": "string"},
+			"max_chars":     map[string]any{"type": "integer"},
+		}, []string{"attachment_id"}),
+		fn("describe_attachment", "Generate/refresh the model positioning description for one attachment (what it is, what it supports, where to locate facts).", map[string]any{
+			"attachment_id": map[string]any{"type": "string"},
+		}, []string{"attachment_id"}),
+		fn("set_active_attachments", "Choose which attachments are carried into the current task context.", map[string]any{
+			"attachment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		}, []string{"attachment_ids"}),
+		fn("list_standards", "List the writing standards / routines library (imported skills, paper routines, venue rules) with enabled state.", map[string]any{}, nil),
+		fn("read_standard", "Read the full text of one writing standard by id.", map[string]any{
+			"standard_id": map[string]any{"type": "string"},
+		}, []string{"standard_id"}),
 	}
 }
 
@@ -106,6 +150,9 @@ func leadToolNames() []string {
 		"run_peer_review", "generate_figure", "audit_consistency",
 		"query_knowledge_base", "read_draft_section",
 		"search_claims", "search_past_decisions", "search_memory",
+		"write_paper", "read_document", "edit_document", "detect_structure",
+		"list_attachments", "read_attachment", "describe_attachment", "set_active_attachments",
+		"list_standards", "read_standard",
 	}
 }
 
@@ -217,6 +264,212 @@ func (m *Manager) executeLeadTool(
 			return nil
 		})
 		return `{"ok":true,"message":"outline updated"}`
+
+	case "write_paper":
+		goal := strArg("goal", "Write the next part of the paper from the user's materials.")
+		constraints := strArg("constraints", "")
+		var targets []string
+		if raw, ok := args["targets"].([]any); ok {
+			for _, x := range raw {
+				if s, ok2 := x.(string); ok2 && strings.TrimSpace(s) != "" {
+					targets = append(targets, strings.TrimSpace(s))
+				}
+			}
+		}
+		var attIDs []string
+		if raw, ok := args["attachment_ids"].([]any); ok {
+			for _, x := range raw {
+				if s, ok2 := x.(string); ok2 && strings.TrimSpace(s) != "" {
+					attIDs = append(attIDs, strings.TrimSpace(s))
+				}
+			}
+		}
+		m.SyncAttachments(slug)
+		res, err := m.RunDocumentWriting(ctx, slug, goal, constraints, targets, attIDs, *effProf, baseReq, workerModel)
+		if err != nil {
+			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"ok": true, "applied_blocks": res.Applied, "steps": res.Steps,
+			"summary": res.Summary, "tokens": res.Tokens, "errors": res.Errors,
+		})
+		return string(payload)
+
+	case "read_document":
+		doc, err := m.LoadDocument(slug)
+		if err != nil {
+			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
+		}
+		blockID := strArg("block_id", "")
+		sectionID := strArg("section_id", "")
+		if blockID != "" {
+			b := doc.FindBlock(blockID)
+			if b == nil {
+				return `{"ok":false,"error":"block not found"}`
+			}
+			payload, _ := json.Marshal(map[string]any{
+				"ok": true, "block_id": b.ID, "level": b.Level, "title": b.Title,
+				"content": firstRunes(b.Content, 6000), "word_count": b.WordCount,
+			})
+			return string(payload)
+		}
+		if sectionID != "" {
+			for _, s := range doc.ToSections() {
+				if s.ID == sectionID {
+					payload, _ := json.Marshal(map[string]any{
+						"ok": true, "section_id": s.ID, "title": s.Title,
+						"content": firstRunes(s.Content, 8000), "word_count": s.WordCount, "status": s.Status,
+					})
+					return string(payload)
+				}
+			}
+			return `{"ok":false,"error":"section not found"}`
+		}
+		payload, _ := json.Marshal(map[string]any{"ok": true, "outline": doc.Outline(), "stats": doc.Stats()})
+		return string(payload)
+
+	case "edit_document":
+		doc, err := m.LoadDocument(slug)
+		if err != nil {
+			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
+		}
+		op := strArg("op", "")
+		blockID := strArg("block_id", "")
+		sectionIDArg := strArg("section_id", "")
+		// 允许只给 section_id：追加写该节最后一个正文块，替换写第一个正文块
+		if blockID == "" && sectionIDArg != "" {
+			ids := doc.SectionBlocks(sectionIDArg)
+			if len(ids) > 0 {
+				if op == "replace_block" {
+					blockID = ids[0]
+				} else {
+					blockID = ids[len(ids)-1]
+				}
+			}
+		}
+		text := strArg("text", "")
+		ok := false
+		switch op {
+		case "replace_block":
+			ok = doc.ApplyBlock(blockID, text)
+		case "append_paragraph":
+			ok = doc.AppendParagraph(blockID, text)
+		case "insert_heading":
+			after := strArg("after_block_id", blockID)
+			level := intArg(args["level"], 2)
+			_, ok = doc.InsertHeading(after, strArg("title", "新小节"), level)
+		case "add_section":
+			id := doc.AddSection(strArg("title", "新章节"))
+			if strings.TrimSpace(text) != "" {
+				for _, bid := range doc.SectionBlocks(id) {
+					doc.ApplyBlock(bid, text)
+					break
+				}
+			}
+			ok = true
+		case "rename_section":
+			sectionID := strArg("section_id", "")
+			title := strArg("title", "")
+			for i := range doc.Blocks {
+				if doc.Blocks[i].Level == 1 && doc.Blocks[i].SectionID == sectionID {
+					doc.Blocks[i].Title = title
+					ok = true
+					break
+				}
+			}
+		case "delete_block":
+			next := make([]writer.Block, 0, len(doc.Blocks))
+			for _, b := range doc.Blocks {
+				if b.ID == blockID && b.Level != 1 {
+					ok = true
+					continue
+				}
+				next = append(next, b)
+			}
+			doc.Blocks = next
+			doc.Reindex()
+		}
+		if !ok {
+			return `{"ok":false,"error":"operation not applied (check block_id / section_id)"}`
+		}
+		if err := m.SaveDocument(slug, doc, true); err != nil {
+			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
+		}
+		return fmt.Sprintf(`{"ok":true,"op":%q,"blocks":%d}`, op, len(doc.Blocks))
+
+	case "detect_structure":
+		specs, err := m.ProposeStructure(ctx, slug, baseReq, workerModel)
+		if err != nil {
+			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
+		}
+		apply, _ := args["apply"].(bool)
+		if apply {
+			m.ApplyStructure(slug, specs)
+		}
+		payload, _ := json.Marshal(specs)
+		return fmt.Sprintf(`{"ok":true,"applied":%v,"sections":%s}`, apply, string(payload))
+
+	case "list_attachments":
+		return attachmentToolResult(attach.NewStore(slug).List())
+
+	case "read_attachment":
+		id := strArg("attachment_id", "")
+		store := attach.NewStore(slug)
+		a, ok := store.Get(id)
+		if !ok {
+			return `{"ok":false,"error":"attachment not found"}`
+		}
+		text := store.ReadText(a)
+		if strings.TrimSpace(text) == "" {
+			return `{"ok":false,"error":"attachment has no extractable text"}`
+		}
+		maxChars := intArg(args["max_chars"], 5000)
+		if maxChars > 16000 {
+			maxChars = 16000
+		}
+		body := attach.Excerpt(text, strArg("query", ""), maxChars)
+		if body == "" {
+			body = firstRunes(text, maxChars)
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"ok": true, "attachment_id": id, "name": a.Name, "chars": a.Chars, "content": body,
+		})
+		return string(payload)
+
+	case "describe_attachment":
+		a, err := m.DescribeAttachment(ctx, slug, strArg("attachment_id", ""), baseReq, workerModel)
+		if err != nil {
+			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
+		}
+		payload, _ := json.Marshal(map[string]any{"ok": true, "attachment": a})
+		return string(payload)
+
+	case "set_active_attachments":
+		var ids []string
+		if raw, ok := args["attachment_ids"].([]any); ok {
+			for _, x := range raw {
+				if s, ok2 := x.(string); ok2 {
+					ids = append(ids, s)
+				}
+			}
+		}
+		active := m.SetActiveAttachments(slug, ids)
+		payload, _ := json.Marshal(active)
+		return fmt.Sprintf(`{"ok":true,"active":%s}`, string(payload))
+
+	case "list_standards":
+		return standardsToolResult()
+
+	case "read_standard":
+		it, ok := standards.NewStore().Get(strArg("standard_id", ""))
+		if !ok {
+			return `{"ok":false,"error":"standard not found"}`
+		}
+		payload, _ := json.Marshal(map[string]any{
+			"ok": true, "id": it.ID, "name": it.Name, "category": it.Category,
+			"enabled": it.Enabled, "content": it.Content,
+		})
+		return string(payload)
 	}
 	return m.executeLeadToolSwarm(ctx, slug, name, args, strArg, effProf, baseReq, workerModel)
 }
@@ -254,19 +507,36 @@ func (m *Manager) executeLeadToolSwarm(
 				}
 			}
 		}
+		var attIDs []string
+		if rawAtt, ok := args["attachment_ids"].([]any); ok {
+			for _, x := range rawAtt {
+				if s, ok2 := x.(string); ok2 && strings.TrimSpace(s) != "" {
+					attIDs = append(attIDs, strings.TrimSpace(s))
+				}
+			}
+		}
 		inst := strArg("instruction", "Draft clearly and faithfully from provided results.")
-		updated, err := m.RunParallelDraftSwarm(ctx, slug, ids, inst, *effProf, baseReq, workerModel)
+		// v4：不再按章节套固定提示词，统一走文档树写作 agent
+		res, err := m.RunDocumentWriting(ctx, slug, inst, "严格保留用户实验数据，不得改写数字。", ids, attIDs, *effProf, baseReq, workerModel)
 		if err != nil {
 			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
 		}
-		return fmt.Sprintf(`{"ok":true,"updated_sections":%d}`, updated)
+		return fmt.Sprintf(`{"ok":true,"updated_blocks":%d,"summary":%q}`, res.Applied, clipText(res.Summary, 200))
 
 	case "propose_section_patch":
 		secID := strArg("section_id", "intro")
 		quote := strArg("selected_quote", "")
 		inst := strArg("instruction", "Refine academic expression faithfully.")
 		reb := strArg("rebuttal_reply", "")
-		p, err := m.RunSurgicalPatchWorker(ctx, slug, secID, quote, inst, "", reb, *effProf, baseReq, workerModel)
+		var attIDs []string
+		if rawAtt, ok := args["attachment_ids"].([]any); ok {
+			for _, x := range rawAtt {
+				if s, ok2 := x.(string); ok2 && strings.TrimSpace(s) != "" {
+					attIDs = append(attIDs, strings.TrimSpace(s))
+				}
+			}
+		}
+		p, err := m.RunSurgicalPatchWorker(ctx, slug, secID, quote, inst, "", reb, attIDs, *effProf, baseReq, workerModel)
 		if err != nil {
 			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
 		}

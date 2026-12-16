@@ -1,5 +1,6 @@
-// 右栏 Run Console：计划 / 智能体 / 任务 / 上下文 / 记忆 / 轨迹
+// 右栏 Run Console：计划 / 智能体 / 任务 / 上下文 / 记忆 / 附件 / 轨迹
 import type { RunConsoleProps } from "./contract";
+import { AttachmentLibrary } from "./AttachmentTray";
 import { BoardPanel } from "./BoardPanel";
 import { ContextPanel } from "./ContextPanel";
 import { MemoryPanel } from "./MemoryPanel";
@@ -14,6 +15,7 @@ const TABS: ReadonlyArray<{ id: ConsoleTab; label: string }> = [
   { id: "board", label: "任务" },
   { id: "context", label: "上下文" },
   { id: "memory", label: "记忆" },
+  { id: "attachments", label: "附件" },
   { id: "trace", label: "轨迹" },
 ];
 
@@ -24,8 +26,6 @@ export function RunConsole({ model, collapsed, onToggleCollapse }: RunConsolePro
   const doneSteps = state.plan.filter((s) => s.status === "done").length;
   const runningAgents = state.subagents.filter((s) => s.status === "running").length;
   const runningTasks = state.board.filter((t) => t.status === "running").length;
-  const pendingPatches = (state.ws?.blackboard.patches || []).filter((p) => p.status === "pending").length;
-  const utilization = Math.round(state.context.utilization_pct || 0);
   const spanCount = state.traces?.span_count ?? state.traces?.spans.length ?? 0;
 
   const badgeOf = (tab: ConsoleTab): string => {
@@ -33,14 +33,28 @@ export function RunConsole({ model, collapsed, onToggleCollapse }: RunConsolePro
     if (tab === "agents") return runningAgents > 0 ? String(runningAgents) : "";
     if (tab === "board") return runningTasks > 0 ? String(runningTasks) : "";
     if (tab === "memory") return state.memory.length > 0 ? String(state.memory.length) : "";
+    if (tab === "attachments") return state.attachments.length > 0 ? String(state.attachments.length) : "";
     if (tab === "trace") return spanCount > 0 ? String(spanCount) : "";
     return "";
   };
 
-  const utilTone = utilization >= 85 ? "err" : utilization >= 65 ? "warn" : "";
+  if (collapsed) {
+    return (
+      <aside className="tsl-console is-collapsed">
+        <button
+          className="tsl-console-expand"
+          title="展开右栏 (Ctrl/⌘+J)"
+          aria-label="展开右栏"
+          onClick={onToggleCollapse}
+        >
+          ‹
+        </button>
+      </aside>
+    );
+  }
 
   return (
-    <aside className={`tsl-console ${collapsed ? "is-collapsed" : ""}`}>
+    <aside className="tsl-console">
       <div className="tsl-console-tabs">
         {TABS.map((tab) => {
           const badge = badgeOf(tab.id);
@@ -55,36 +69,24 @@ export function RunConsole({ model, collapsed, onToggleCollapse }: RunConsolePro
             </button>
           );
         })}
-      </div>
-
-      <div className="tsl-console-overview">
-        <span className={`tsl-chip mono ${runningAgents > 0 ? "run" : ""}`}>
-          运行 {runningAgents}
-        </span>
-        <span className="tsl-chip mono">
-          计划 {doneSteps}/{totalSteps}
-        </span>
-        <span className={`tsl-chip mono ${utilTone}`}>上下文 {utilization}%</span>
-        <span className={`tsl-chip mono ${pendingPatches > 0 ? "warn" : ""}`}>
-          待审 Diff {pendingPatches}
-        </span>
         <button
           className="tsl-btn ghost icon tsl-console-collapse"
           title="收起右栏 (Ctrl/⌘+J)"
+          aria-label="收起右栏"
           onClick={onToggleCollapse}
         >
-          ▥
+          ›
         </button>
       </div>
 
       <div className="tsl-console-body">
-        {/* key 变化触发一次短促淡入，避免右栏切 tab 时内容硬切 */}
         <div key={state.consoleTab} className="tsl-console-pane">
           {state.consoleTab === "plan" && <PlanPanel model={model} />}
           {state.consoleTab === "agents" && <SubagentPanel model={model} />}
           {state.consoleTab === "board" && <BoardPanel model={model} />}
           {state.consoleTab === "context" && <ContextPanel model={model} />}
           {state.consoleTab === "memory" && <MemoryPanel model={model} />}
+          {state.consoleTab === "attachments" && <AttachmentLibrary model={model} />}
           {state.consoleTab === "trace" && <TracePanel model={model} />}
         </div>
       </div>

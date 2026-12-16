@@ -1,0 +1,966 @@
+{
+ "bodyText": "TL\nThesisLoom\n/\ngnn-iiot\n▸\nGNN-based Fault Detection for Industrial IoT\n初稿撰写\n⌘K\n规划 DeepSeek-V4.1-Flash\n▾\n▤\n▥\n✎\n⚙\n◐\n▣\n对话\n▤\n画布\n▦\n证据\n◈\n审稿\n⤓\n导出\n◎\n记忆\n⚙\n设置\n‹\n收起\n⌘K\n＋\n项目 (4)\n新建\ngnn-iiot\n10 小时前\n⋯\npre_flow\n1 天前\n⋯\ndemo_preflow\n3 天前\n⋯\nui_auto_e2e\n7 天前\n⋯\n本会话资产\ngnn-iiot\n原始素材\n87 字\n编辑\n对话\n2 轮\n工具调用\n8 次\n待审 Diff\n1 个\n待确认\n章节\n3,072 字\n文献\n3 张\n证据\n0 条\n审稿\n0 轮\n上下文\n15%\n15k\n记忆 5\ntrace tr_9f3a2\nv3.1 Studio\n对话\n论文画布1 Diff\n证据图谱\n审稿\n导出\nLA\nLead Architect\n空闲\nDeepSeek-V4.1-Flash\n2 条排队\nsteer 1 / queue 1\n↻ 重试上一轮\n＋ 新对话\n1 个修订补丁待确认\n逐条对比 before/after 后再决定是否落盘\n去画布审阅\n13:58\n\n先按原始实验数据把 Method 章节写完，不要改动任何数字。\n\nLA\n▸\n思考过程 · 137 字\n✓\nquery_knowledge_base\n{\"query\":\"ST-GAT 时空图注意力 公式定义\",\"top_k\":5}\n1.2s\n完成\n▸\n↻\nrun_deep_research\n{\"query\":\"graph attention industrial iot fault detection\",\"l…\n重试 1\n8.4s\n重试后成功\n▸\ndraft_sections\n{\"section_ids\":[\"method\"],\"instruction\":\"formally define ST-…\n进行中 3.0s\n运行中\n▸\n\n已启动并行撰写并锁定原始数值。Method 章节正在分两小节推进，完成后会立即做证据核验与数值一致性审计。\n\n14:01\n⧉ 复制\n↻ 重新生成\n已注入插话 · 下一步生效\n把 Related Work 的第三段精简 20%。\n/research\n/draft\n/review\n/audit\n/figure\nDeepSeek-V4.1-Flash\n↵\n发送 ·\nShift\n+\n↵\n换行\n发送\n计划3/8\n智能体1\n任务1\n上下文\n记忆5\n轨迹9\n运行 1\n计划 3/8\n上下文 15%\n待审 Diff 1\n▥\n计划 3/8\n38%\n进行中\n撰写 Method 章节\n✓\n确认研究缺口与贡献点\nLeadArchitect\n已生成 3 条 research gaps\n✓\n深度文献调研（arXiv + OpenAlex）\nResearchSwarm\n新增 11 篇 PaperCard\n✓\n锁定论文架构与写作顺序\nLeadArchitect\n撰写 Method 章节\nWriter:method\n第 2/3 小节\n◇\n撰写 Experiments 章节（须逐字对齐原始数值）\nWriter:experiments\n◇\n证据核验与幽灵引用清理\nCitationVerifier\n◇\n3 视角盲审 + Meta Summary\nReviewPanel(3)\n◇\n按审稿意见生成 Diff 补丁\nPatchWorker\n最近更新 · 10 小时前\n空闲\ndrafting\n规划 DeepSeek-V4.1-Flash\n14.9k/98.3k\n$0.0412\n工具 8\n重试 1\n压缩 2\ntrace tr_9f3a2c\nSSE 已连接",
+ "buttons": [
+  {
+   "i": 0,
+   "text": "⌘K",
+   "aria": null,
+   "title": "命令面板 (Ctrl/⌘+K)",
+   "cls": "tsl-btn ghost",
+   "box": {
+    "x": 1046,
+    "y": 10,
+    "w": 39,
+    "h": 28
+   }
+  },
+  {
+   "i": 1,
+   "text": "规划 DeepSeek-V4.1-Flash\n▾",
+   "aria": null,
+   "title": "规划模型：DeepSeek-V4.1-Flash\n点击管理 API 配置",
+   "cls": "tsl-chip mono tsl-modelpop-trigger",
+   "box": {
+    "x": 1091,
+    "y": 13,
+    "w": 169,
+    "h": 22
+   }
+  },
+  {
+   "i": 2,
+   "text": "▤",
+   "aria": null,
+   "title": "收起/展开左栏 (Ctrl/⌘+B)",
+   "cls": "tsl-btn ghost icon",
+   "box": {
+    "x": 1266,
+    "y": 11,
+    "w": 28,
+    "h": 26
+   }
+  },
+  {
+   "i": 3,
+   "text": "▥",
+   "aria": null,
+   "title": "收起/展开右栏 (Ctrl/⌘+J)",
+   "cls": "tsl-btn ghost icon",
+   "box": {
+    "x": 1300,
+    "y": 11,
+    "w": 28,
+    "h": 26
+   }
+  },
+  {
+   "i": 4,
+   "text": "✎",
+   "aria": null,
+   "title": "写作规范",
+   "cls": "tsl-btn ghost icon",
+   "box": {
+    "x": 1334,
+    "y": 11,
+    "w": 28,
+    "h": 26
+   }
+  },
+  {
+   "i": 5,
+   "text": "⚙",
+   "aria": null,
+   "title": "模型设置",
+   "cls": "tsl-btn ghost icon",
+   "box": {
+    "x": 1368,
+    "y": 11,
+    "w": 28,
+    "h": 26
+   }
+  },
+  {
+   "i": 6,
+   "text": "◐",
+   "aria": null,
+   "title": "切换深色",
+   "cls": "tsl-btn ghost icon",
+   "box": {
+    "x": 1402,
+    "y": 11,
+    "w": 28,
+    "h": 26
+   }
+  },
+  {
+   "i": 7,
+   "text": "▣\n对话",
+   "aria": null,
+   "title": "对话 (Ctrl/⌘+1)",
+   "cls": "tsl-rail-btn active",
+   "box": {
+    "x": 8,
+    "y": 56,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 8,
+   "text": "▤\n画布",
+   "aria": null,
+   "title": "论文画布 (Ctrl/⌘+2)",
+   "cls": "tsl-rail-btn ",
+   "box": {
+    "x": 8,
+    "y": 94,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 9,
+   "text": "▦\n证据",
+   "aria": null,
+   "title": "证据图谱 (Ctrl/⌘+3)",
+   "cls": "tsl-rail-btn ",
+   "box": {
+    "x": 8,
+    "y": 132,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 10,
+   "text": "◈\n审稿",
+   "aria": null,
+   "title": "审稿 (Ctrl/⌘+4)",
+   "cls": "tsl-rail-btn ",
+   "box": {
+    "x": 8,
+    "y": 170,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 11,
+   "text": "⤓\n导出",
+   "aria": null,
+   "title": "导出 (Ctrl/⌘+5)",
+   "cls": "tsl-rail-btn ",
+   "box": {
+    "x": 8,
+    "y": 208,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 12,
+   "text": "◎\n记忆",
+   "aria": null,
+   "title": "长期记忆规则",
+   "cls": "tsl-rail-btn ",
+   "box": {
+    "x": 8,
+    "y": 246,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 13,
+   "text": "⚙\n设置",
+   "aria": null,
+   "title": "模型与运行时设置",
+   "cls": "tsl-rail-btn ",
+   "box": {
+    "x": 8,
+    "y": 284,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 14,
+   "text": "‹\n收起",
+   "aria": null,
+   "title": "收起/展开左栏 (Ctrl/⌘+B)",
+   "cls": "tsl-rail-btn",
+   "box": {
+    "x": 8,
+    "y": 794,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 15,
+   "text": "⌘K",
+   "aria": null,
+   "title": "命令面板 (Ctrl/⌘+K)",
+   "cls": "tsl-rail-btn",
+   "box": {
+    "x": 8,
+    "y": 832,
+    "w": 36,
+    "h": 34
+   }
+  },
+  {
+   "i": 16,
+   "text": "＋",
+   "aria": null,
+   "title": "新建项目",
+   "cls": "tsl-btn ghost icon",
+   "box": {
+    "x": 262,
+    "y": 57,
+    "w": 28,
+    "h": 26
+   }
+  },
+  {
+   "i": 17,
+   "text": "新建",
+   "aria": null,
+   "title": null,
+   "cls": "tsl-btn ghost tsl-side-mini",
+   "box": {
+    "x": 251,
+    "y": 100,
+    "w": 37,
+    "h": 20
+   }
+  },
+  {
+   "i": 18,
+   "text": "gnn-iiot\n10 小时前",
+   "aria": null,
+   "title": "GNN-based IIoT Fault Detection",
+   "cls": "tsl-proj tsl-side-projbtn active",
+   "box": {
+    "x": 58,
+    "y": 130,
+    "w": 236,
+    "h": 30
+   }
+  },
+  {
+   "i": 19,
+   "text": "⋯",
+   "aria": "删除 gnn-iiot",
+   "title": "删除 gnn-iiot",
+   "cls": "tsl-btn ghost icon tsl-side-projdel",
+   "box": {
+    "x": 270,
+    "y": 135,
+    "w": 22,
+    "h": 20
+   }
+  },
+  {
+   "i": 20,
+   "text": "pre_flow\n1 天前",
+   "aria": null,
+   "title": "Pre-flow 前置调研",
+   "cls": "tsl-proj tsl-side-projbtn ",
+   "box": {
+    "x": 58,
+    "y": 161,
+    "w": 236,
+    "h": 30
+   }
+  },
+  {
+   "i": 21,
+   "text": "⋯",
+   "aria": "删除 pre_flow",
+   "title": "删除 pre_flow",
+   "cls": "tsl-btn ghost icon tsl-side-projdel",
+   "box": {
+    "x": 270,
+    "y": 166,
+    "w": 22,
+    "h": 20
+   }
+  },
+  {
+   "i": 22,
+   "text": "demo_preflow\n3 天前",
+   "aria": null,
+   "title": "Demo Preflow",
+   "cls": "tsl-proj tsl-side-projbtn ",
+   "box": {
+    "x": 58,
+    "y": 192,
+    "w": 236,
+    "h": 30
+   }
+  },
+  {
+   "i": 23,
+   "text": "⋯",
+   "aria": "删除 demo_preflow",
+   "title": "删除 demo_preflow",
+   "cls": "tsl-btn ghost icon tsl-side-projdel",
+   "box": {
+    "x": 270,
+    "y": 197,
+    "w": 22,
+    "h": 20
+   }
+  },
+  {
+   "i": 24,
+   "text": "ui_auto_e2e\n7 天前",
+   "aria": null,
+   "title": "UI Auto E2E",
+   "cls": "tsl-proj tsl-side-projbtn ",
+   "box": {
+    "x": 58,
+    "y": 223,
+    "w": 236,
+    "h": 30
+   }
+  },
+  {
+   "i": 25,
+   "text": "⋯",
+   "aria": "删除 ui_auto_e2e",
+   "title": "删除 ui_auto_e2e",
+   "cls": "tsl-btn ghost icon tsl-side-projdel",
+   "box": {
+    "x": 270,
+    "y": 228,
+    "w": 22,
+    "h": 20
+   }
+  },
+  {
+   "i": 26,
+   "text": "原始素材\n87 字\n编辑",
+   "aria": null,
+   "title": "打开素材编辑器：实验数据与写作要求是正文的事实真源",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 290,
+    "w": 236,
+    "h": 34
+   }
+  },
+  {
+   "i": 27,
+   "text": "对话\n2 轮",
+   "aria": null,
+   "title": "回到对话流",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 326,
+    "w": 236,
+    "h": 28
+   }
+  },
+  {
+   "i": 28,
+   "text": "工具调用\n8 次",
+   "aria": null,
+   "title": "在右栏查看 trace",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 356,
+    "w": 236,
+    "h": 28
+   }
+  },
+  {
+   "i": 29,
+   "text": "待审 Diff\n1 个\n待确认",
+   "aria": null,
+   "title": "去论文画布审阅补丁",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 386,
+    "w": 236,
+    "h": 34
+   }
+  },
+  {
+   "i": 30,
+   "text": "章节\n3,072 字",
+   "aria": null,
+   "title": "去论文画布逐节编辑",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 422,
+    "w": 236,
+    "h": 28
+   }
+  },
+  {
+   "i": 31,
+   "text": "文献\n3 张",
+   "aria": null,
+   "title": "去证据图谱查看文献卡",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 452,
+    "w": 236,
+    "h": 28
+   }
+  },
+  {
+   "i": 32,
+   "text": "证据\n0 条",
+   "aria": null,
+   "title": "去证据图谱查看论点-证据核验",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 482,
+    "w": 236,
+    "h": 28
+   }
+  },
+  {
+   "i": 33,
+   "text": "审稿\n0 轮",
+   "aria": null,
+   "title": "去审稿视图查看盲审报告",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 512,
+    "w": 236,
+    "h": 28
+   }
+  },
+  {
+   "i": 34,
+   "text": "上下文\n15%\n15k",
+   "aria": null,
+   "title": "14872 / 98304 tokens",
+   "cls": "tsl-asset",
+   "box": {
+    "x": 58,
+    "y": 542,
+    "w": 236,
+    "h": 34
+   }
+  },
+  {
+   "i": 35,
+   "text": "对话",
+   "aria": null,
+   "title": "与 Lead Architect 协作",
+   "cls": "tsl-viewtab active",
+   "box": {
+    "x": 310,
+    "y": 56,
+    "w": 43,
+    "h": 26
+   }
+  },
+  {
+   "i": 36,
+   "text": "论文画布1 Diff",
+   "aria": null,
+   "title": "逐节编辑与 Diff 审阅",
+   "cls": "tsl-viewtab ",
+   "box": {
+    "x": 355,
+    "y": 53,
+    "w": 112,
+    "h": 32
+   }
+  },
+  {
+   "i": 37,
+   "text": "证据图谱",
+   "aria": null,
+   "title": "论点-证据核验",
+   "cls": "tsl-viewtab ",
+   "box": {
+    "x": 469,
+    "y": 56,
+    "w": 66,
+    "h": 26
+   }
+  },
+  {
+   "i": 38,
+   "text": "审稿",
+   "aria": null,
+   "title": "3 视角盲审与 Rebuttal",
+   "cls": "tsl-viewtab ",
+   "box": {
+    "x": 537,
+    "y": 56,
+    "w": 43,
+    "h": 26
+   }
+  },
+  {
+   "i": 39,
+   "text": "导出",
+   "aria": null,
+   "title": "图表与格式导出",
+   "cls": "tsl-viewtab ",
+   "box": {
+    "x": 582,
+    "y": 56,
+    "w": 43,
+    "h": 26
+   }
+  },
+  {
+   "i": 40,
+   "text": "2 条排队\nsteer 1 / queue 1",
+   "aria": null,
+   "title": "运行中插话收件箱（点击查看）",
+   "cls": "tsl-chip tsl-chat-inbox-chip",
+   "box": {
+    "x": 772,
+    "y": 101,
+    "w": 172,
+    "h": 22
+   }
+  },
+  {
+   "i": 41,
+   "text": "↻ 重试上一轮",
+   "aria": null,
+   "title": "丢弃最后一条回复并用同一条输入重跑",
+   "cls": "tsl-btn ghost",
+   "box": {
+    "x": 948,
+    "y": 98,
+    "w": 88,
+    "h": 29
+   }
+  },
+  {
+   "i": 42,
+   "text": "＋ 新对话",
+   "aria": null,
+   "title": "清空当前项目的对话历史",
+   "cls": "tsl-btn ghost",
+   "box": {
+    "x": 1040,
+    "y": 98,
+    "w": 68,
+    "h": 28
+   }
+  },
+  {
+   "i": 43,
+   "text": "去画布审阅",
+   "aria": null,
+   "title": null,
+   "cls": "tsl-btn tsl-chat-banner-btn",
+   "box": {
+    "x": 1034,
+    "y": 141,
+    "w": 73,
+    "h": 21
+   }
+  },
+  {
+   "i": 44,
+   "text": "▸\n思考过程 · 137 字",
+   "aria": null,
+   "title": "展开思考过程",
+   "cls": "tsl-chat-think-toggle",
+   "box": {
+    "x": 346,
+    "y": 247,
+    "w": 757,
+    "h": 23
+   }
+  },
+  {
+   "i": 45,
+   "text": "⧉ 复制",
+   "aria": null,
+   "title": "复制回复正文",
+   "cls": "tsl-btn ghost tsl-chat-foot-btn",
+   "box": {
+    "x": 380,
+    "y": 425,
+    "w": 45,
+    "h": 20
+   }
+  },
+  {
+   "i": 46,
+   "text": "↻ 重新生成",
+   "aria": null,
+   "title": "重新生成这一轮",
+   "cls": "tsl-btn ghost tsl-chat-foot-btn",
+   "box": {
+    "x": 431,
+    "y": 425,
+    "w": 64,
+    "h": 20
+   }
+  },
+  {
+   "i": 47,
+   "text": "/research",
+   "aria": null,
+   "title": "插入命令 /research",
+   "cls": "tsl-chip tsl-composer-slash",
+   "box": {
+    "x": 314,
+    "y": 625,
+    "w": 68,
+    "h": 19
+   }
+  },
+  {
+   "i": 48,
+   "text": "/draft",
+   "aria": null,
+   "title": "插入命令 /draft",
+   "cls": "tsl-chip tsl-composer-slash",
+   "box": {
+    "x": 386,
+    "y": 625,
+    "w": 50,
+    "h": 19
+   }
+  },
+  {
+   "i": 49,
+   "text": "/review",
+   "aria": null,
+   "title": "插入命令 /review",
+   "cls": "tsl-chip tsl-composer-slash",
+   "box": {
+    "x": 440,
+    "y": 625,
+    "w": 56,
+    "h": 19
+   }
+  },
+  {
+   "i": 50,
+   "text": "/audit",
+   "aria": null,
+   "title": "插入命令 /audit",
+   "cls": "tsl-chip tsl-composer-slash",
+   "box": {
+    "x": 500,
+    "y": 625,
+    "w": 50,
+    "h": 19
+   }
+  },
+  {
+   "i": 51,
+   "text": "/figure",
+   "aria": null,
+   "title": "插入命令 /figure",
+   "cls": "tsl-chip tsl-composer-slash",
+   "box": {
+    "x": 554,
+    "y": 625,
+    "w": 56,
+    "h": 19
+   }
+  },
+  {
+   "i": 52,
+   "text": "发送",
+   "aria": null,
+   "title": "Enter 发送 · Shift+Enter 换行",
+   "cls": "tsl-btn primary",
+   "box": {
+    "x": 1056,
+    "y": 830,
+    "w": 43,
+    "h": 28
+   }
+  },
+  {
+   "i": 53,
+   "text": "计划3/8",
+   "aria": null,
+   "title": null,
+   "cls": "tsl-console-tab active",
+   "box": {
+    "x": 1126,
+    "y": 53,
+    "w": 51,
+    "h": 25
+   }
+  },
+  {
+   "i": 54,
+   "text": "智能体1",
+   "aria": null,
+   "title": null,
+   "cls": "tsl-console-tab ",
+   "box": {
+    "x": 1178,
+    "y": 53,
+    "w": 51,
+    "h": 25
+   }
+  },
+  {
+   "i": 55,
+   "text": "任务1",
+   "aria": null,
+   "title": null,
+   "cls": "tsl-console-tab ",
+   "box": {
+    "x": 1229,
+    "y": 53,
+    "w": 51,
+    "h": 25
+   }
+  },
+  {
+   "i": 56,
+   "text": "上下文",
+   "aria": null,
+   "title": null,
+   "cls": "tsl-console-tab ",
+   "box": {
+    "x": 1281,
+    "y": 53,
+    "w": 51,
+    "h": 25
+   }
+  },
+  {
+   "i": 57,
+   "text": "记忆5",
+   "aria": null,
+   "title": null,
+   "cls": "tsl-console-tab ",
+   "box": {
+    "x": 1332,
+    "y": 53,
+    "w": 51,
+    "h": 25
+   }
+  },
+  {
+   "i": 58,
+   "text": "轨迹9",
+   "aria": null,
+   "title": null,
+   "cls": "tsl-console-tab ",
+   "box": {
+    "x": 1384,
+    "y": 53,
+    "w": 51,
+    "h": 25
+   }
+  },
+  {
+   "i": 59,
+   "text": "▥",
+   "aria": null,
+   "title": "收起右栏 (Ctrl/⌘+J)",
+   "cls": "tsl-btn ghost icon tsl-console-collapse",
+   "box": {
+    "x": 1404,
+    "y": 89,
+    "w": 28,
+    "h": 26
+   }
+  }
+ ],
+ "inputs": [
+  {
+   "i": 0,
+   "tag": "INPUT",
+   "type": "text",
+   "ph": "搜索项目…",
+   "aria": "搜索项目",
+   "box": {
+    "x": 62,
+    "y": 56,
+    "w": 194,
+    "h": 27
+   }
+  },
+  {
+   "i": 1,
+   "tag": "TEXTAREA",
+   "type": "textarea",
+   "ph": "描述要写的章节、要改的问题，或用 / 触发命令…",
+   "aria": null,
+   "box": {
+    "x": 325,
+    "y": 658,
+    "w": 723,
+    "h": 200
+   }
+  }
+ ],
+ "regions": [
+  {
+   "tag": "HEADER",
+   "id": "",
+   "cls": "tsl-topbar ",
+   "box": {
+    "x": 0,
+    "y": 0,
+    "w": 1440,
+    "h": 48
+   },
+   "txt": "TL\nThesisLoom\n/\ngnn-iiot\n▸\nGNN-based Fault Detection for Ind"
+  },
+  {
+   "tag": "DIV",
+   "id": "",
+   "cls": "tsl-topbar-right",
+   "box": {
+    "x": 1046,
+    "y": 10,
+    "w": 384,
+    "h": 28
+   },
+   "txt": "⌘K\n规划 DeepSeek-V4.1-Flash\n▾\n▤\n▥\n✎\n⚙\n◐"
+  },
+  {
+   "tag": "ASIDE",
+   "id": "",
+   "cls": "tsl-rail",
+   "box": {
+    "x": 0,
+    "y": 48,
+    "w": 52,
+    "h": 826
+   },
+   "txt": "▣\n对话\n▤\n画布\n▦\n证据\n◈\n审稿\n⤓\n导出\n◎\n记忆\n⚙\n设置\n‹\n收起\n⌘K"
+  },
+  {
+   "tag": "SECTION",
+   "id": "",
+   "cls": "tsl-side",
+   "box": {
+    "x": 52,
+    "y": 48,
+    "w": 248,
+    "h": 826
+   },
+   "txt": "＋\n项目 (4)\n新建\ngnn-iiot\n10 小时前\n⋯\npre_flow\n1 天前\n⋯\ndemo_preflow\n3"
+  },
+  {
+   "tag": "MAIN",
+   "id": "",
+   "cls": "tsl-main",
+   "box": {
+    "x": 300,
+    "y": 48,
+    "w": 820,
+    "h": 826
+   },
+   "txt": "对话\n论文画布1 Diff\n证据图谱\n审稿\n导出\nLA\nLead Architect\n空闲\nDeepSeek-V4.1-"
+  },
+  {
+   "tag": "SECTION",
+   "id": "",
+   "cls": "tsl-chat",
+   "box": {
+    "x": 300,
+    "y": 91,
+    "w": 820,
+    "h": 783
+   },
+   "txt": "LA\nLead Architect\n空闲\nDeepSeek-V4.1-Flash\n2 条排队\nsteer 1 / que"
+  },
+  {
+   "tag": "DIV",
+   "id": "",
+   "cls": "tsl-composer-bar",
+   "box": {
+    "x": 314,
+    "y": 624,
+    "w": 792,
+    "h": 21
+   },
+   "txt": "/research\n/draft\n/review\n/audit\n/figure\nDeepSeek-V4.1-Flash\n"
+  },
+  {
+   "tag": "ASIDE",
+   "id": "",
+   "cls": "tsl-console ",
+   "box": {
+    "x": 1120,
+    "y": 48,
+    "w": 320,
+    "h": 826
+   },
+   "txt": "计划3/8\n智能体1\n任务1\n上下文\n记忆5\n轨迹9\n运行 1\n计划 3/8\n上下文 15%\n待审 Diff 1\n▥\n计"
+  },
+  {
+   "tag": "DIV",
+   "id": "",
+   "cls": "tsl-scroll tsl-console-panel",
+   "box": {
+    "x": 1120,
+    "y": 121,
+    "w": 320,
+    "h": 753
+   },
+   "txt": "计划 3/8\n38%\n进行中\n撰写 Method 章节\n✓\n确认研究缺口与贡献点\nLeadArchitect\n已生成 3"
+  },
+  {
+   "tag": "DIV",
+   "id": "",
+   "cls": "tsl-bar",
+   "box": {
+    "x": 1132,
+    "y": 156,
+    "w": 296,
+    "h": 4
+   },
+   "txt": ""
+  },
+  {
+   "tag": "FOOTER",
+   "id": "",
+   "cls": "tsl-statusbar",
+   "box": {
+    "x": 0,
+    "y": 874,
+    "w": 1440,
+    "h": 26
+   },
+   "txt": "空闲\ndrafting\n规划 DeepSeek-V4.1-Flash\n14.9k/98.3k\n$0.0412\n工具 8\n"
+  },
+  {
+   "tag": "SPAN",
+   "id": "",
+   "cls": "tsl-bar",
+   "box": {
+    "x": 252,
+    "y": 886,
+    "w": 54,
+    "h": 4
+   },
+   "txt": ""
+  }
+ ],
+ "rootChildren": [
+  {
+   "tag": "DIV",
+   "id": "root",
+   "cls": ""
+  }
+ ]
+}

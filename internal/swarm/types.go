@@ -1,6 +1,7 @@
 package swarm
 
 import (
+	"thesisloom/internal/attach"
 	"thesisloom/internal/ctxeng"
 	"thesisloom/internal/graph"
 	"thesisloom/internal/profile"
@@ -216,11 +217,13 @@ type BoardTask struct {
 	Owner      string   `json:"owner,omitempty"`
 	BlockedBy  []string `json:"blocked_by,omitempty"`
 	WriteScope []string `json:"write_scope,omitempty"`
-	Revision   int      `json:"revision"`
-	Attempts   int      `json:"attempts"`
-	Result     string   `json:"result,omitempty"`
-	CreatedAt  string   `json:"created_at"`
-	UpdatedAt  string   `json:"updated_at"`
+	// AttachmentIDs 是本任务要带进上下文的参考附件（v3.3）。
+	AttachmentIDs []string `json:"attachment_ids,omitempty"`
+	Revision      int      `json:"revision"`
+	Attempts      int      `json:"attempts"`
+	Result        string   `json:"result,omitempty"`
+	CreatedAt     string   `json:"created_at"`
+	UpdatedAt     string   `json:"updated_at"`
 }
 
 // SectionHandoff 是 worker → Lead 的结构化交接：只回摘要与关键事实，不回全文。
@@ -287,5 +290,10 @@ type Blackboard struct {
 	Board             []BoardTask                `json:"board,omitempty"`
 	Handoffs          map[string]SectionHandoff  `json:"handoffs,omitempty"`
 	Mailbox           []MailMessage              `json:"mailbox,omitempty"`
-	UpdatedAt         string                     `json:"updated_at"`
+	// v4：参考附件库与「本轮要带进任务的附件」
+	Attachments       []attach.Attachment `json:"attachments,omitempty"`
+	ActiveAttachments []string            `json:"active_attachments,omitempty"`
+	// v4：本轮识别出的文档结构版本（用于画布增量刷新）
+	DocumentRevision int    `json:"document_revision,omitempty"`
+	UpdatedAt        string `json:"updated_at"`
 }

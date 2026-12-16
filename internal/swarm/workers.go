@@ -7,12 +7,14 @@ import (
 	"sync"
 	"time"
 
+	"thesisloom/internal/appcfg"
 	"thesisloom/internal/events"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/profile"
 	"thesisloom/internal/publish"
 	"thesisloom/internal/research"
 	"thesisloom/internal/review"
+	"thesisloom/internal/standards"
 )
 
 func (m *Manager) recordTask(slug string, node TaskNode) {
@@ -109,6 +111,8 @@ type writerRequestInput struct {
 	RawMaterials  string
 	CardsDigest   string
 	Section       SectionDoc
+	// AttachmentsBlock 是选中参考附件的正文段（每个附件已截断），没有则不加。
+	AttachmentsBlock string
 }
 
 // buildWriterRequest 构造 SectionWriter 的 LLM 请求，并强制使用 executor（worker）模型。
@@ -121,13 +125,19 @@ func buildWriterRequest(baseReq llm.CallRequest, workerModel string, in writerRe
 	req.SystemInput = in.ProfBlock + "\nYou are drafting or revising one academic paper section. Cite verified PaperCards using `[cite_key]` or `\\cite{cite_key}` ONLY from the Verified Literature list. NEVER alter or invent numbers from User Raw Experimental Materials. Output ONLY the section prose: no reasoning, no planning, no self-talk, no meta-commentary, no rule lists."
 	req.UserInput = fmt.Sprintf("Paper Title: %s\nLifecycle Mode: %s\nInstruction: %s\n\nFull Outline:\n%s\n\nUser Raw Experimental Materials (IMMUTABLE FACTS):\n%s\n\nVerified Literature PaperCards:\n%s\n\nTarget Section: [%s] %s\nExisting Draft (if any):\n%s\n\nWrite the complete, cohesive prose for this section ONLY (without repeating the top-level section title heading).",
 		in.Title, in.Mode, in.Instruction, in.OutlineDigest, in.RawMaterials, in.CardsDigest, in.Section.ID, in.Section.Title, in.Section.Content)
+	if block := strings.TrimSpace(in.AttachmentsBlock); block != "" {
+		req.UserInput += "\n\nSelected attachments:\n" + block
+	}
 	req.MaxCompletionTokens = 3500
-	req.Timeout = 110 * time.Second
+	req.Timeout = time.Duration(LoadSettings().LLMTimeoutSeconds) * time.Second
+	if req.Timeout <= 0 {
+		req.Timeout = 110 * time.Second
+	}
 	req.Node = "writer_" + in.Section.ID
 	return req
 }
 
-func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, targetIDs []string, instruction string, effProf profile.WritingProfile, baseReq llm.CallRequest, workerModel string) (int, error) {
+func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, targetIDs []string, instruction string, attachmentIDs []string, effProf profile.WritingProfile, baseReq llm.CallRequest, workerModel string) (int, error) {
 	bb, err := LoadBlackboard(slug)
 	if err != nil {
 		return 0, err
@@ -167,6 +177,7 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 	profBlock := profile.FormatPromptBlock(effProf)
 	cardsDigest := formatCardsForPrompt(bb.PaperCards)
 	outlineDigest := formatOutlineForPrompt(bb.Sections)
+	attachmentsBlock := m.renderAttachmentContext(slug, attachmentIDs, 6000)
 
 	type secResult struct {
 		id      string
@@ -174,7 +185,14 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 		err     error
 	}
 	results := make([]secResult, len(targets))
-	sem := make(chan struct{}, 3)
+	concurrency := LoadSettings().MaxSubagentConcurrency
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	if concurrency > 8 {
+		concurrency = 8
+	}
+	sem := make(chan struct{}, concurrency)
 	var wg sync.WaitGroup
 
 	for i, sec := range targets {
@@ -206,14 +224,15 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 				Message: "正在撰写章节: " + s.Title,
 			})
 			req := buildWriterRequest(baseReq, workerModel, writerRequestInput{
-				ProfBlock:     profBlock,
-				Title:         bb.Title,
-				Mode:          bb.Mode,
-				Instruction:   instruction,
-				OutlineDigest: outlineDigest,
-				RawMaterials:  bb.RawMaterials,
-				CardsDigest:   cardsDigest,
-				Section:       s,
+				ProfBlock:        profBlock,
+				Title:            bb.Title,
+				Mode:             bb.Mode,
+				Instruction:      instruction,
+				OutlineDigest:    outlineDigest,
+				RawMaterials:     bb.RawMaterials,
+				CardsDigest:      cardsDigest,
+				Section:          s,
+				AttachmentsBlock: attachmentsBlock,
 			})
 			req.OnRetry = m.llmRetryHook(slug)
 			resp, e := llm.CallLLM(ctx, req)
@@ -231,6 +250,7 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 				_, _ = m.CompleteBoardTask(slug, bt.ID, bt.Revision, fmt.Sprintf("%d 字", len([]rune(strings.TrimSpace(resp.Content)))))
 			}
 			results[idx] = secResult{id: s.ID, content: strings.TrimSpace(StripMetaPreamble(resp.Content))}
+			m.markAttachmentsUsed(slug, attachmentIDs, "section:"+s.ID)
 		}(i, sec)
 	}
 	wg.Wait()
@@ -296,6 +316,8 @@ type patchRequestInput struct {
 	BeforeText   string
 	WholeSection bool
 	SectionID    string
+	// AttachmentsBlock 是选中参考附件的正文段（每个附件已截断），没有则不加。
+	AttachmentsBlock string
 }
 
 // buildPatchRequest 构造 PatchWorker 的 LLM 请求，并强制使用 executor（worker）模型。
@@ -322,7 +344,13 @@ func buildPatchRequest(baseReq llm.CallRequest, workerModel string, in patchRequ
 			in.SectionTitle, in.Instruction, in.RawMaterials, in.CardsDigest, len([]rune(in.BeforeText)), in.BeforeText)
 		req.MaxCompletionTokens = 2800
 	}
-	req.Timeout = 75 * time.Second
+	if block := strings.TrimSpace(in.AttachmentsBlock); block != "" {
+		req.UserInput += "\n\nSelected attachments:\n" + block
+	}
+	req.Timeout = time.Duration(LoadSettings().LLMTimeoutSeconds) * time.Second
+	if req.Timeout <= 0 {
+		req.Timeout = 75 * time.Second
+	}
 	req.Node = "patch_worker_" + in.SectionID
 	return req
 }
@@ -330,6 +358,7 @@ func buildPatchRequest(baseReq llm.CallRequest, workerModel string, in patchRequ
 func (m *Manager) RunSurgicalPatchWorker(
 	ctx context.Context,
 	slug, sectionID, selectedQuote, instruction, reviewCommentID, rebuttalReply string,
+	attachmentIDs []string,
 	effProf profile.WritingProfile,
 	baseReq llm.CallRequest,
 	workerModel string,
@@ -365,15 +394,16 @@ func (m *Manager) RunSurgicalPatchWorker(
 		beforeText = target.Content
 	}
 	req := buildPatchRequest(baseReq, workerModel, patchRequestInput{
-		ProfBlock:    profile.FormatPromptBlock(effProf),
-		Title:        bb.Title,
-		SectionTitle: target.Title,
-		Instruction:  instruction,
-		RawMaterials: bb.RawMaterials,
-		CardsDigest:  formatCardsForPrompt(bb.PaperCards),
-		BeforeText:   beforeText,
-		WholeSection: wholeSection,
-		SectionID:    sectionID,
+		ProfBlock:        profile.FormatPromptBlock(effProf),
+		Title:            bb.Title,
+		SectionTitle:     target.Title,
+		Instruction:      instruction,
+		RawMaterials:     bb.RawMaterials,
+		CardsDigest:      formatCardsForPrompt(bb.PaperCards),
+		BeforeText:       beforeText,
+		WholeSection:     wholeSection,
+		SectionID:        sectionID,
+		AttachmentsBlock: m.renderAttachmentContext(slug, attachmentIDs, 6000),
 	})
 
 	resp, err := llm.CallLLM(ctx, req)
@@ -384,6 +414,7 @@ func (m *Manager) RunSurgicalPatchWorker(
 		return nil, err
 	}
 	m.recordModelUsage(slug, resp.Model, ModelRoleExecutor, resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostUSD)
+	m.markAttachmentsUsed(slug, attachmentIDs, "patch:"+sectionID)
 	patch := SectionPatch{
 		ID:              fmt.Sprintf("patch_%d", time.Now().UnixNano()),
 		SectionID:       target.ID,
@@ -439,7 +470,12 @@ func (m *Manager) RunPeerReviewSwarm(ctx context.Context, slug string, effProf p
 	if strings.TrimSpace(workerModel) == "" {
 		workerModel = baseReq.Model
 	}
-	round, err := review.RunPeerReviewPanel(ctx, len(bb.ReviewRounds)+1, secMap, bb.RawMaterials, bb.PaperCards, profile.FormatPromptBlock(effProf), workerModel, baseReq)
+	// 审稿也吃「已启用的写作规范/套路」：审稿人按用户导入的规范挑问题，而不是只看通用标准。
+	profBlock := profile.FormatPromptBlock(effProf)
+	if block, _ := standards.NewStore().RenderPromptBlock(appcfg.Load().StandardsTokens); strings.TrimSpace(block) != "" {
+		profBlock += "\n\n" + block
+	}
+	round, err := review.RunPeerReviewPanel(ctx, len(bb.ReviewRounds)+1, secMap, bb.RawMaterials, bb.PaperCards, profBlock, workerModel, baseReq)
 	if err != nil {
 		m.recordTask(slug, TaskNode{ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel(3)", Status: "failed", Summary: err.Error(), EndedAt: nowISO()})
 		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))

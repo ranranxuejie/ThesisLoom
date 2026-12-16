@@ -3,8 +3,16 @@
 
 export type PaperMode = "drafting" | "revision" | "polish";
 export type ThemeMode = "mono-light" | "mono-dark";
-export type StudioView = "chat" | "canvas" | "evidence" | "review" | "publish";
-export type ConsoleTab = "plan" | "agents" | "board" | "context" | "memory" | "trace";
+export type StudioView =
+  | "chat"
+  | "canvas"
+  | "evidence"
+  | "review"
+  | "publish"
+  | "standards"
+  | "attachments"
+  | "settings";
+export type ConsoleTab = "plan" | "agents" | "board" | "context" | "memory" | "trace" | "attachments";
 
 export interface ModelRouting {
   lead_model: string;
@@ -371,6 +379,10 @@ export interface Blackboard {
   prompt_commit?: PromptCommit;
   trace_id?: string;
   chat_history: ChatMessage[];
+  /** v4：附件库与「本轮要带进任务的附件」 */
+  attachments?: Attachment[];
+  active_attachments?: string[];
+  document_revision?: number;
   updated_at: string;
 }
 
@@ -408,6 +420,11 @@ export interface StudioWorkspacePayload {
   trace_id?: string;
   model_routing?: ModelRouting;
   model_usage?: ModelUsage[];
+  /** v4：附件库、文档树、全局设置、写作规范元信息 */
+  attachments?: Attachment[];
+  document?: DocumentPayload;
+  settings?: AppSettings;
+  standards_meta?: StandardMeta[];
 }
 
 export interface MemoryPayload {
@@ -511,4 +528,133 @@ export const STUDIO_EVENT_TYPES = [
   "profile_updated",
   "mode_changed",
   "run_cancelled",
+  "document_updated",
+  "document_block",
+  "writer_progress",
+  "outline_proposed",
+  "attachments_updated",
+  "attachment_described",
+  "standards_updated",
 ] as const;
+
+// ---------- v4：附件 / 文档树 / 设置 / 写作规范 ----------
+
+export interface AttachmentLocator {
+  kind: string;
+  label: string;
+  range?: string;
+  quote?: string;
+}
+
+export interface AttachmentPositioning {
+  summary: string;
+  kind: string;
+  key_facts: string[];
+  use_for: string[];
+  locators: AttachmentLocator[];
+  confidence: number;
+  generated_at: string;
+  model?: string;
+  /** v3.3：人工维护的标签（后端待接入时仅前端可编辑） */
+  tags?: string[];
+}
+
+export interface Attachment {
+  id: string;
+  name: string;
+  ext: string;
+  kind: string;
+  status: "ready" | "partial" | "failed";
+  error?: string;
+  size: number;
+  chars: number;
+  tokens: number;
+  pages?: number;
+  sha256: string;
+  added_at: string;
+  extraction: string;
+  summary: string;
+  positioning?: AttachmentPositioning;
+  /** v3.3：2–5 个短标签，用于任务挑附件（模型生成或人工编辑） */
+  tags?: string[];
+  /** v3.3：哪些任务 / 章节用过这份附件 */
+  used_by?: string[];
+  updated_at?: string;
+  /** 列表接口若直接带正文 / 预览片段，附件库详情直接展示 */
+  text?: string;
+  preview?: string;
+}
+
+export interface DocumentBlock {
+  id: string;
+  section_id: string;
+  /** 1=章节标题，2..6=识别出的子标题，0=普通段落 */
+  level: number;
+  title: string;
+  content: string;
+  order: number;
+  parent_id?: string;
+  status: string;
+  word_count: number;
+}
+
+export interface DocumentStats {
+  words: number;
+  blocks: number;
+  sections: number;
+  drafted: number;
+}
+
+export interface DocumentPayload {
+  title: string;
+  blocks: DocumentBlock[];
+  stats: DocumentStats;
+  markdown?: string;
+}
+
+export interface StandardMeta {
+  id: string;
+  name: string;
+  category: string;
+  enabled: boolean;
+  builtin: boolean;
+  chars: number;
+  summary: string;
+  source: string;
+  updated_at: string;
+}
+
+export interface Standard extends StandardMeta {
+  content: string;
+}
+
+/** 全局运行参数（超参数 / 上下文 / 外观），与模型接入分开。 */
+export interface AppSettings {
+  context_window_tokens: number;
+  max_output_tokens: number;
+  compaction_ratio: number;
+  retain_turns: number;
+  attachment_tokens: number;
+  standards_tokens: number;
+  max_agent_steps: number;
+  max_tool_retries: number;
+  max_llm_retries: number;
+  max_wall_time_sec: number;
+  max_run_cost_usd: number;
+  max_run_tokens: number;
+  concurrency: number;
+  temperature: number;
+  request_timeout: number;
+  font_scale: number;
+  theme: ThemeMode;
+  auto_remember: boolean;
+  memory_inject_limit: number;
+  episodic_inject_top_n: number;
+  /**
+   * v3.3 待接入：单次工具执行超时（秒）。
+   * 后端 internal/appcfg.Settings 目前没有该字段，保存时会被 Go 的 json.Unmarshal 忽略，
+   * 因此前端先存在 localStorage，并在界面上标注「后端待接入」。
+   */
+  tool_timeout_seconds?: number;
+  updated_at?: string;
+}

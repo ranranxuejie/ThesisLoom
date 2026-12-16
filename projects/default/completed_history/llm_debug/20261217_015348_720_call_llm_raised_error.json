@@ -1,0 +1,9 @@
+{
+  "detail": {
+    "error": "please set ark_api_key or ARK_API_KEY for doubao provider",
+    "model": "doubao-seed-2-0-pro-260215",
+    "provider": "doubao"
+  },
+  "event": "call_llm_raised_error",
+  "time": "2026-12-17 01:53:48"
+}

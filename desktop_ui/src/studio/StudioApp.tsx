@@ -3,7 +3,6 @@ import { fetchModelRouting } from "./api";
 import { AppShell } from "./AppShell";
 import type { StudioModel } from "./contract";
 import { MaterialsModal } from "./MaterialsModal";
-import { SettingsModal, WritingProfileModal } from "./Modals";
 import { inShell, installShellHotkeys, notifyShellTheme, onShellState } from "./shell";
 import type { ModelRouting, RuntimeModelSettings, ThemeMode } from "./types";
 import { useStudio } from "./useStudio";
@@ -37,8 +36,6 @@ export function StudioApp() {
   );
   const [runtime, setRuntime] = useState<RuntimeModelSettings>(loadSavedRuntime);
   const [toast, setToast] = useState("");
-  const [showProfile, setShowProfile] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   const [showMaterials, setShowMaterials] = useState(false);
   const [shellMaximized, setShellMaximized] = useState(false);
   const desktopShell = inShell();
@@ -106,7 +103,6 @@ export function StudioApp() {
   }, [state.ws?.model_routing, state.ws?.project]);
 
   // 应用某套 API 配置后：把后端实际生效的接入信息同步进 runtime。
-  // 聊天请求会带上 runtime，若本地残留旧的 base_url / key，会盖掉刚激活的配置，所以这里必须对齐。
   const syncRuntimeConnection = useCallback(async (projectSlug: string) => {
     if (!projectSlug) return;
     try {
@@ -118,7 +114,6 @@ export function StudioApp() {
           ...prev,
           model_provider: p.model_provider || prev.model_provider,
           base_url: p.base_url || prev.base_url,
-          // 后端已保存密钥时清空本地密钥，让后端使用配置里的 key
           model_api_key: p.has_key ? "" : prev.model_api_key,
         };
         if (
@@ -136,7 +131,6 @@ export function StudioApp() {
     }
   }, []);
 
-  // 应用双模型路由后：同步 runtime（规划=lead / 执行=worker / fast），再刷新工作区
   const applyRouting = useCallback(
     (routing: ModelRouting) => {
       setRuntime((prev) => {
@@ -155,44 +149,31 @@ export function StudioApp() {
     [actions, state.ws?.project, syncRuntimeConnection],
   );
 
+  // 设置里的主题变化同步到界面
+  useEffect(() => {
+    const t = state.settings.theme;
+    if (t && t !== theme) setTheme(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.settings.theme]);
+
   const model: StudioModel = {
     state,
     actions,
     runtime,
     theme,
-    onToggleTheme: () => setTheme((t) => (t === "mono-light" ? "mono-dark" : "mono-light")),
-    onOpenSettings: () => setShowSettings(true),
-    onOpenProfile: () => setShowProfile(true),
+    onToggleTheme: () => {
+      const next: ThemeMode = theme === "mono-light" ? "mono-dark" : "mono-light";
+      setTheme(next);
+      void actions.saveSettings({ theme: next });
+    },
     onOpenMaterials: () => setShowMaterials(true),
     desktopShell,
+    settings: state.settings,
   };
 
   return (
     <>
       <AppShell model={model} applyRouting={applyRouting} />
-
-      {showProfile && state.ws && (
-        <WritingProfileModal
-          project={state.ws.project}
-          globalProfile={state.ws.global_profile}
-          projectProfile={state.ws.blackboard.profile_override}
-          onClose={() => setShowProfile(false)}
-          onSaved={() => void actions.refresh()}
-          onToast={showToast}
-        />
-      )}
-
-      {showSettings && (
-        <SettingsModal
-          runtime={runtime}
-          onChange={(next) => {
-            setRuntime(next);
-            localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
-          }}
-          onClose={() => setShowSettings(false)}
-          onToast={showToast}
-        />
-      )}
 
       {showMaterials && state.ws && (
         <MaterialsModal
@@ -204,27 +185,7 @@ export function StudioApp() {
         />
       )}
 
-      {toast && (
-        <div
-          style={{
-            position: "fixed",
-            bottom: 40,
-            left: "50%",
-            transform: "translateX(-50%)",
-            background: "#09090b",
-            color: "#fafafa",
-            border: "1px solid #3f3f46",
-            borderRadius: 8,
-            padding: "7px 14px",
-            fontSize: 12,
-            zIndex: 95,
-            boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
-            maxWidth: "70vw",
-          }}
-        >
-          {toast}
-        </div>
-      )}
+      {toast && <div className="tsl-toast">{toast}</div>}
 
       {shellMaximized ? null : null}
     </>

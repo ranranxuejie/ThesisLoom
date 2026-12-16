@@ -1,0 +1,9 @@
+{
+  "detail": {
+    "normalized_model": "doubao-seed-2-0-pro-260215",
+    "provider": "doubao",
+    "requested_model": "DeepSeek-V4.1-Flash"
+  },
+  "event": "model_normalized_by_provider",
+  "time": "2026-12-17 01:54:58"
+}

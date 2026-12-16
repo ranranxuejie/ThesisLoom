@@ -1,3 +1,4 @@
+// 应用外壳：顶部视图标签（唯一导航）+ 项目栏 + 中栏 + 右栏 + 三项状态栏。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { StudioModel } from "./contract";
 import { ChatCenter } from "./ChatCenter";
@@ -5,29 +6,28 @@ import { CommandPalette } from "./CommandPalette";
 import { CanvasView } from "./CanvasView";
 import { EvidenceView, PublishView, ReviewView } from "./CenterSubViews";
 import { LeftSidebar } from "./LeftSidebar";
-import { ModelPicker } from "./ModelPicker";
 import { RunConsole } from "./RunConsole";
+import { AttachmentsView } from "./AttachmentsView";
+import { SettingsView } from "./SettingsView";
+import { StandardsView } from "./StandardsView";
 import { shellAction } from "./shell";
 import type { ModelRouting, StudioView } from "./types";
 
 const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string }> = [
-  { id: "chat", label: "对话", hint: "与 Lead Architect 协作" },
-  { id: "canvas", label: "论文画布", hint: "逐节编辑与 Diff 审阅" },
-  { id: "evidence", label: "证据图谱", hint: "论点-证据核验" },
-  { id: "review", label: "审稿", hint: "3 视角盲审与 Rebuttal" },
-  { id: "publish", label: "导出", hint: "图表与格式导出" },
+  { id: "chat", label: "对话", hint: "与写作 agent 协作（Ctrl+1）" },
+  { id: "canvas", label: "论文画布", hint: "文档树：自由标题、折叠、逐块编辑（Ctrl+2）" },
+  { id: "evidence", label: "证据", hint: "论点-证据核验（Ctrl+3）" },
+  { id: "review", label: "审稿", hint: "3 视角盲审与 Rebuttal（Ctrl+4）" },
+  { id: "publish", label: "导出", hint: "Markdown / LaTeX / DOCX / BibTeX（Ctrl+5）" },
+  { id: "standards", label: "写作规范", hint: "写作套路、审稿框架、长期记忆（Ctrl+6）" },
+  { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+7）" },
 ];
 
 function fmtTokens(n: number): string {
   if (!n) return "0";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
   if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
   return String(n);
-}
-
-function fmtDuration(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  return `${Math.floor(ms / 60000)}m${Math.round((ms % 60000) / 1000)}s`;
 }
 
 export function AppShell({
@@ -35,12 +35,10 @@ export function AppShell({
   applyRouting,
 }: {
   model: StudioModel;
-  /** 双模型路由保存成功后的回调；由 StudioApp 统一更新 runtime 与 localStorage */
   applyRouting?: (routing: ModelRouting) => void;
 }) {
-  const { state, actions, runtime, theme, onToggleTheme, onOpenSettings, onOpenProfile, desktopShell } = model;
+  const { state, actions, runtime, theme, onToggleTheme, desktopShell, settings } = model;
   const [paletteOpen, setPaletteOpen] = useState(false);
-  // 窄屏默认把右栏收成抽屉、再窄把左栏也收成抽屉，避免遮住对话区
   const [sideCollapsed, setSideCollapsed] = useState(
     () => typeof window !== "undefined" && window.innerWidth <= 900,
   );
@@ -48,6 +46,11 @@ export function AppShell({
     () => typeof window !== "undefined" && window.innerWidth <= 1180,
   );
   const [toast, setToast] = useState("");
+
+  // 字号：整体缩放界面（设置页可实时拖动）
+  useEffect(() => {
+    document.documentElement.style.setProperty("--tsl-zoom", String(settings.font_scale || 1.15));
+  }, [settings.font_scale]);
 
   useEffect(() => {
     const onResize = () => {
@@ -64,7 +67,6 @@ export function AppShell({
   const title = bb?.title || "";
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending").length;
   const ctx = state.context;
-  const harness = state.harness;
 
   useEffect(() => {
     if (!state.error) return;
@@ -92,7 +94,7 @@ export function AppShell({
         setConsoleCollapsed((v) => !v);
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
-      } else if (meta && /^[1-5]$/.test(e.key)) {
+      } else if (meta && /^[1-7]$/.test(e.key)) {
         e.preventDefault();
         const tab = VIEW_TABS[Number(e.key) - 1];
         if (tab) actions.setView(tab.id);
@@ -126,6 +128,8 @@ export function AppShell({
     [sideCollapsed, consoleCollapsed],
   );
 
+  const ctxPct = Math.min(100, Math.max(1, Math.round(ctx.utilization_pct || 0)));
+
   return (
     <div className="tsl-app">
       <header
@@ -147,11 +151,10 @@ export function AppShell({
         </div>
 
         <div className="tsl-crumbs">
-          <span className="tsl-crumb-sep">/</span>
           <span className="tsl-crumb-project">{project || "未选择项目"}</span>
           {title && (
             <>
-              <span className="tsl-crumb-sep">▸</span>
+              <span className="tsl-crumb-sep">/</span>
               <span className="tsl-crumb-title">{title}</span>
             </>
           )}
@@ -161,40 +164,26 @@ export function AppShell({
         </div>
 
         <div className="tsl-topbar-right">
-          <button className="tsl-btn ghost" onClick={() => setPaletteOpen(true)} title="命令面板 (Ctrl/⌘+K)">
-            <span>⌘K</span>
-          </button>
-          <ModelPicker
-            project={project}
-            runtime={runtime}
-            usage={state.ws?.model_usage}
-            onSaved={handleRoutingSaved}
-            onClose={() => undefined}
-            onToast={actions.toast}
-          />
           <button
-            className="tsl-btn ghost icon"
-            title="收起/展开左栏 (Ctrl/⌘+B)"
-            onClick={() => setSideCollapsed((v) => !v)}
+            className="tsl-btn ghost"
+            onClick={() => setPaletteOpen(true)}
+            title="命令面板 (Ctrl/⌘+K)"
+            aria-label="打开命令面板"
           >
-            ▤
+            ⌘K
           </button>
           <button
-            className="tsl-btn ghost icon"
-            title="收起/展开右栏 (Ctrl/⌘+J)"
-            onClick={() => setConsoleCollapsed((v) => !v)}
+            className="tsl-btn ghost tsl-topbar-model"
+            title={`${routingText} · 点击进入设置`}
+            onClick={() => actions.setView("settings")}
           >
-            ▥
-          </button>
-          <button className="tsl-btn ghost icon" title="写作规范" onClick={onOpenProfile}>
-            ✎
-          </button>
-          <button className="tsl-btn ghost icon" title="模型设置" onClick={onOpenSettings}>
-            ⚙
+            <i className="tsl-dot run" />
+            {leadModel}
           </button>
           <button
             className="tsl-btn ghost icon"
             title={theme === "mono-light" ? "切换深色" : "切换浅色"}
+            aria-label="切换主题"
             onClick={onToggleTheme}
           >
             {theme === "mono-light" ? "◐" : "◑"}
@@ -221,22 +210,32 @@ export function AppShell({
           projects={state.ws?.projects || []}
           collapsed={sideCollapsed}
           onToggleCollapse={() => setSideCollapsed((v) => !v)}
-          onOpenPalette={() => setPaletteOpen(true)}
         />
 
         <main className="tsl-main">
-          <div className="tsl-viewtabs">
+          <div className="tsl-viewtabs" role="tablist" aria-label="主视图">
             {VIEW_TABS.map((t) => (
               <button
                 key={t.id}
+                role="tab"
+                aria-selected={state.activeView === t.id}
                 className={`tsl-viewtab ${state.activeView === t.id ? "active" : ""}`}
                 title={t.hint}
-                onClick={() => actions.setView(t.id)}
+                onClick={() => {
+                  actions.setView(t.id);
+                  if (t.id === "standards") void actions.loadStandards();
+                }}
               >
                 {t.label}
-                {t.id === "canvas" && pendingPatches > 0 && <span className="tsl-chip warn" style={{ marginLeft: 5 }}>{pendingPatches} Diff</span>}
+                {t.id === "canvas" && pendingPatches > 0 && (
+                  <span className="tsl-chip warn" style={{ marginLeft: 5 }}>
+                    {pendingPatches}
+                  </span>
+                )}
                 {t.id === "review" && (bb?.review_rounds?.length || 0) > 0 && (
-                  <span className="tsl-chip mono" style={{ marginLeft: 5 }}>{bb?.review_rounds?.length} 轮</span>
+                  <span className="tsl-chip mono" style={{ marginLeft: 5 }}>
+                    {bb?.review_rounds?.length}
+                  </span>
                 )}
               </button>
             ))}
@@ -249,7 +248,6 @@ export function AppShell({
             </div>
           </div>
 
-          {/* key 变化触发一次克制的入场过渡（淡入 + 轻微上浮 + 2px 模糊消除） */}
           <div key={state.activeView} className="tsl-viewpane">
             {state.activeView === "chat" && <ChatCenter model={model} onOpenView={actions.setView} />}
             {state.activeView === "canvas" && <CanvasView model={model} />}
@@ -260,7 +258,15 @@ export function AppShell({
             {state.activeView === "publish" && bb && (
               <PublishView bb={bb} runtime={runtime} onRefresh={() => void actions.refresh()} onToast={actions.toast} />
             )}
-            {!bb && <div className="tsl-empty">正在连接工作区…</div>}
+            {state.activeView === "standards" && <StandardsView model={model} />}
+            {state.activeView === "attachments" && <AttachmentsView model={model} />}
+            {state.activeView === "settings" && <SettingsView model={model} />}
+            {!bb &&
+              state.activeView !== "settings" &&
+              state.activeView !== "standards" &&
+              state.activeView !== "attachments" && (
+                <div className="tsl-empty">正在连接工作区…</div>
+              )}
           </div>
         </main>
 
@@ -271,32 +277,26 @@ export function AppShell({
         <span className="tsl-status-item">
           <i className={`tsl-dot ${statusTone}`} />
           {statusText}
+          {state.streaming.activity ? <span className="tsl-status-activity"> · {state.streaming.activity}</span> : null}
         </span>
-        <span className="tsl-status-item">{mode}</span>
-        <span className="tsl-status-item tsl-modelpop-status" title={routingText}>
-          {routingText}
-        </span>
-        <span className="tsl-status-item" title="上下文占用 / 预算">
-          <span className="tsl-bar" style={{ width: 54 }}>
+        <button
+          className="tsl-status-item tsl-status-ctx"
+          title={`上下文占用 ${ctx.estimated_tokens} / ${ctx.budget_tokens} tokens，点击查看明细`}
+          onClick={() => actions.setConsoleTab("context")}
+        >
+          <span className="tsl-bar tsl-bar-wide">
             <i
-              className={ctx.utilization_pct >= 85 ? "err" : ctx.utilization_pct >= 65 ? "warn" : "run"}
-              style={{ width: `${Math.min(100, Math.max(2, ctx.utilization_pct))}%` }}
+              className={ctxPct >= 85 ? "err" : ctxPct >= 65 ? "warn" : "run"}
+              style={{ width: `${ctxPct}%` }}
             />
           </span>
           <span className="tsl-mono">
             {fmtTokens(ctx.estimated_tokens)}/{fmtTokens(ctx.budget_tokens)}
           </span>
-        </span>
-        <span className="tsl-status-item tsl-mono">${harness.cost_usd.toFixed(4)}</span>
-        <span className="tsl-status-item">工具 {harness.total_tool_calls}</span>
-        <span className="tsl-status-item">重试 {harness.total_retries}</span>
-        <span className="tsl-status-item">压缩 {ctx.compaction_count}</span>
-        <span className="tsl-status-item grow">
-          {state.streaming.activity ? `▸ ${state.streaming.activity}` : bb?.trace_id ? `trace ${bb.trace_id}` : ""}
-        </span>
-        <span className="tsl-status-item">
-          <i className={`tsl-dot ${state.ws ? "ok" : "warn"}`} />
-          SSE {state.ws ? "已连接" : "未连接"}
+        </button>
+        <span className="tsl-status-item tsl-mono grow">
+          {state.ws ? "SSE 已连接" : "SSE 未连接"}
+          {bb?.trace_id ? ` · trace ${bb.trace_id.slice(0, 8)}` : ""}
         </span>
       </footer>
 
@@ -311,14 +311,7 @@ export function AppShell({
         }}
         onOpenView={(view) => {
           actions.setView(view);
-          setPaletteOpen(false);
-        }}
-        onOpenSettings={() => {
-          onOpenSettings();
-          setPaletteOpen(false);
-        }}
-        onOpenProfile={() => {
-          onOpenProfile();
+          if (view === "standards") void actions.loadStandards();
           setPaletteOpen(false);
         }}
         onToggleTheme={() => {
@@ -337,25 +330,14 @@ export function AppShell({
           void actions.retryLast();
           setPaletteOpen(false);
         }}
+        onUpload={() => {
+          setPaletteOpen(false);
+          actions.toast("把文件直接拖进对话框，或点输入框左侧「附件」");
+        }}
       />
 
       {toast && (
-        <div
-          style={{
-            position: "fixed",
-            bottom: 40,
-            left: "50%",
-            transform: "translateX(-50%)",
-            background: "#09090b",
-            color: "#fafafa",
-            border: "1px solid #3f3f46",
-            borderRadius: 8,
-            padding: "7px 14px",
-            fontSize: 12,
-            zIndex: 95,
-            boxShadow: "0 8px 24px rgba(0,0,0,0.28)",
-          }}
-        >
+        <div className="tsl-toast" role="status">
           {toast}
         </div>
       )}
@@ -363,4 +345,4 @@ export function AppShell({
   );
 }
 
-export { fmtDuration, fmtTokens };
+export { fmtTokens };

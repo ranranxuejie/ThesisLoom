@@ -1,11 +1,16 @@
 import {
   STUDIO_EVENT_TYPES,
+  type AppSettings,
+  type Attachment,
   type ContextPayload,
+  type DocumentPayload,
   type MemoryPayload,
   type ModelRouting,
   type ModelRoutingPayload,
   type PaperMode,
   type RuntimeModelSettings,
+  type Standard,
+  type StandardMeta,
   type StudioEvent,
   type StudioWorkspacePayload,
   type TracesPayload,
@@ -93,12 +98,14 @@ export function sendChatTurn(
   message: string,
   runtime: RuntimeModelSettings,
   mode: "steer" | "queue" | "interrupt" = "queue",
+  attachmentIds: string[] = [],
 ) {
   return postJSON<{ ok: boolean; started?: boolean; queued?: boolean; mode?: string }>(`/api/v3/chat`, {
     project,
     message,
     runtime,
     mode,
+    attachment_ids: attachmentIds,
   });
 }
 
@@ -318,3 +325,175 @@ export function connectStudioStream(project: string, onEvent: (ev: StudioEvent) 
   for (const name of STUDIO_EVENT_TYPES) es.addEventListener(name, handler);
   return () => es.close();
 }
+
+// ---------- v4：附件 / 文档树 / 设置 / 写作规范 ----------
+
+export function fetchSettings(): Promise<{ ok: boolean; settings: AppSettings }> {
+  return getJSON(`/api/v4/settings`);
+}
+
+export function saveSettings(patch: Partial<AppSettings>): Promise<{ ok: boolean; settings: AppSettings }> {
+  return postJSON(`/api/v4/settings`, { settings: patch });
+}
+
+export function fetchAttachments(project: string): Promise<{ ok: boolean; attachments: Attachment[] }> {
+  return getJSON(`/api/v4/attachments?${q(project)}`);
+}
+
+export function uploadAttachment(
+  project: string,
+  name: string,
+  dataBase64: string,
+): Promise<{ ok: boolean; attachment: Attachment; message?: string }> {
+  return postJSON(`/api/v4/attachments/upload`, { project, name, data_base64: dataBase64 });
+}
+
+export function describeAttachment(
+  project: string,
+  attachmentId: string,
+): Promise<{ ok: boolean; attachment: Attachment; message?: string }> {
+  return postJSON(`/api/v4/attachments/describe`, { project, attachment_id: attachmentId });
+}
+
+export function deleteAttachment(project: string, attachmentId: string): Promise<{ ok: boolean }> {
+  return postJSON(`/api/v4/attachments/delete`, { project, attachment_id: attachmentId });
+}
+
+export function setActiveAttachments(project: string, ids: string[]): Promise<{ ok: boolean; active: string[] }> {
+  return postJSON(`/api/v4/attachments/active`, { project, attachment_ids: ids });
+}
+
+/**
+ * v3.3：手动编辑附件的「定位描述 / 摘要 / 标签」。
+ * 后端 /api/v4/attachments/update 支持 summary / tags / locator_summary / use_for / locators。
+ */
+export function updateAttachmentMeta(
+  project: string,
+  id: string,
+  patch: { summary?: string; locatorSummary?: string; tags?: string[]; useFor?: string[] },
+): Promise<{ ok: boolean; attachment?: Attachment; message?: string }> {
+  const body: Record<string, unknown> = { project, attachment_id: id };
+  if (patch.summary !== undefined) body.summary = patch.summary;
+  if (patch.locatorSummary !== undefined) body.locator_summary = patch.locatorSummary;
+  if (patch.tags !== undefined) body.tags = patch.tags;
+  if (patch.useFor !== undefined) body.use_for = patch.useFor;
+  return postJSON(`/api/v4/attachments/update`, body);
+}
+
+/**
+ * v3.3：读取附件正文（用于详情里的「正文预览」）。
+ * 后端 /api/v4/attachments/text 返回 content（默认 6000 字，可传 max_chars）。
+ */
+export async function fetchAttachmentText(
+  project: string,
+  id: string,
+  maxChars = 800,
+): Promise<{ ok: boolean; text: string; chars?: number; truncated?: boolean; message?: string }> {
+  try {
+    const res = await getJSON<{
+      ok?: boolean;
+      content?: string;
+      chars?: number;
+      truncated?: boolean;
+      message?: string;
+    }>(
+      `/api/v4/attachments/text?${q(project)}&attachment_id=${encodeURIComponent(id)}&max_chars=${maxChars}`,
+    );
+    return {
+      ok: res.ok !== false,
+      text: res.content || "",
+      chars: res.chars,
+      truncated: res.truncated,
+      message: res.message,
+    };
+  } catch (e) {
+    return { ok: false, text: "", message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export function fetchDocument(project: string): Promise<{ ok: boolean } & DocumentPayload> {
+  return getJSON(`/api/v4/document?${q(project)}`);
+}
+
+export function saveDocumentBlock(
+  project: string,
+  blockId: string,
+  content: string,
+): Promise<{ ok: boolean; blocks: DocumentPayload["blocks"]; stats: DocumentPayload["stats"] }> {
+  return postJSON(`/api/v4/document/block`, { project, block_id: blockId, content });
+}
+
+export function insertDocumentHeading(
+  project: string,
+  afterBlockId: string,
+  title: string,
+  level = 2,
+): Promise<{ ok: boolean; block_id: string }> {
+  return postJSON(`/api/v4/document/insert`, { project, after_block_id: afterBlockId, title, level });
+}
+
+export function saveDocumentSection(
+  project: string,
+  sectionId: string,
+  content: string,
+  title = "",
+): Promise<{ ok: boolean }> {
+  return postJSON(`/api/v4/document/section`, { project, section_id: sectionId, content, title });
+}
+
+export function addDocumentSection(project: string, title: string): Promise<{ ok: boolean; section_id: string }> {
+  return postJSON(`/api/v4/document/section/add`, { project, title });
+}
+
+export function deleteDocumentBlock(project: string, blockId: string): Promise<{ ok: boolean }> {
+  return postJSON(`/api/v4/document/delete`, { project, block_id: blockId });
+}
+
+export function detectDocumentStructure(
+  project: string,
+  apply: boolean,
+): Promise<{ ok: boolean; sections: Array<{ title: string; intent: string }>; applied?: boolean; message?: string }> {
+  return postJSON(`/api/v4/document/structure`, { project, apply });
+}
+
+export function writeDocument(
+  project: string,
+  goal: string,
+  targets: string[] = [],
+  attachmentIds: string[] = [],
+  runtime?: RuntimeModelSettings,
+): Promise<{ ok: boolean; started?: boolean }> {
+  return postJSON(`/api/v4/document/write`, { project, goal, targets, attachment_ids: attachmentIds, runtime });
+}
+
+export function fetchStandards(): Promise<{ ok: boolean; standards: Standard[]; count: number }> {
+  return getJSON(`/api/v4/standards`);
+}
+
+export function saveStandard(body: {
+  id?: string;
+  name: string;
+  category: string;
+  content: string;
+  enabled?: boolean;
+}): Promise<{ ok: boolean; standard: Standard; standards: Standard[] }> {
+  return postJSON(`/api/v4/standards/save`, body);
+}
+
+export function toggleStandard(id: string, enabled: boolean): Promise<{ ok: boolean; standards: Standard[] }> {
+  return postJSON(`/api/v4/standards/toggle`, { id, enabled });
+}
+
+export function deleteStandard(id: string): Promise<{ ok: boolean; message?: string; standards: Standard[] }> {
+  return postJSON(`/api/v4/standards/delete`, { id });
+}
+
+export function importStandard(body: {
+  name: string;
+  category: string;
+  content: string;
+}): Promise<{ ok: boolean; standard: Standard; standards: Standard[] }> {
+  return postJSON(`/api/v4/standards/import`, body);
+}
+
+export type { AppSettings, Attachment, DocumentPayload, Standard, StandardMeta };

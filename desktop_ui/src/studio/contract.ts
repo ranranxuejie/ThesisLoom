@@ -1,8 +1,11 @@
 // 组件间共享的 props 契约。AppShell 与各子组件必须严格按此实现。
 import type {
+  AppSettings,
+  Attachment,
   BoardTask,
   ConsoleTab,
   ContextMetrics,
+  DocumentPayload,
   EpisodicEntry,
   HarnessStats,
   InboxMessage,
@@ -13,6 +16,7 @@ import type {
   ProjectSummary,
   RuntimeModelSettings,
   SectionHandoff,
+  Standard,
   StudioEvent,
   StudioView,
   StudioWorkspacePayload,
@@ -54,12 +58,19 @@ export interface StudioDerived {
   activeView: StudioView;
   consoleTab: ConsoleTab;
   error: string;
+  /** v4：全局设置 / 附件 / 文档树 / 写作规范 */
+  settings: AppSettings;
+  attachments: Attachment[];
+  activeAttachments: string[];
+  document: DocumentPayload | null;
+  standards: Standard[];
+  uploading: string[];
 }
 
 export interface StudioActions {
   refresh: (targetProject?: string) => Promise<void>;
   /** mode: steer=下一步生效 / queue=下一轮 / interrupt=立即打断；空闲时忽略该参数 */
-  sendChat: (text: string, mode?: InboxMode) => Promise<void>;
+  sendChat: (text: string, mode?: InboxMode, attachmentIds?: string[]) => Promise<void>;
   retryLast: () => Promise<void>;
   cancel: () => void;
   switchProject: (name: string) => Promise<void>;
@@ -77,6 +88,24 @@ export interface StudioActions {
   setView: (view: StudioView) => void;
   setConsoleTab: (tab: ConsoleTab) => void;
   toast: (msg: string) => void;
+  // v4
+  saveSettings: (patch: Partial<AppSettings>) => Promise<void>;
+  uploadFiles: (files: File[]) => Promise<void>;
+  describeAttachment: (id: string) => Promise<void>;
+  deleteAttachment: (id: string) => Promise<void>;
+  toggleActiveAttachment: (id: string) => Promise<void>;
+  loadStandards: () => Promise<void>;
+  saveStandard: (input: { id?: string; name: string; category: string; content: string; enabled?: boolean }) => Promise<void>;
+  toggleStandard: (id: string, enabled: boolean) => Promise<void>;
+  deleteStandard: (id: string) => Promise<void>;
+  importStandard: (name: string, category: string, content: string) => Promise<void>;
+  saveBlock: (blockId: string, content: string) => Promise<void>;
+  saveSectionContent: (sectionId: string, title: string, content: string) => Promise<void>;
+  insertHeading: (afterBlockId: string, title: string, level?: number) => Promise<void>;
+  addSection: (title: string) => Promise<void>;
+  deleteBlock: (blockId: string) => Promise<void>;
+  detectStructure: (apply: boolean) => Promise<{ ok: boolean; sections: Array<{ title: string; intent: string }>; message?: string }>;
+  writeDocument: (goal: string, targets?: string[]) => Promise<void>;
 }
 
 export interface StudioModel {
@@ -85,10 +114,9 @@ export interface StudioModel {
   runtime: RuntimeModelSettings;
   theme: "mono-light" | "mono-dark";
   onToggleTheme: () => void;
-  onOpenSettings: () => void;
-  onOpenProfile: () => void;
   onOpenMaterials: () => void;
   desktopShell: boolean;
+  settings: AppSettings;
 }
 
 // ---------- 子组件 props ----------
@@ -98,7 +126,6 @@ export interface LeftSidebarProps {
   projects: ProjectSummary[];
   collapsed: boolean;
   onToggleCollapse: () => void;
-  onOpenPalette: () => void;
 }
 
 export interface ChatCenterProps {
@@ -120,10 +147,9 @@ export interface CommandPaletteProps {
   currentProject: string;
   onOpenProject: (name: string) => void;
   onOpenView: (view: StudioView) => void;
-  onOpenSettings: () => void;
-  onOpenProfile: () => void;
   onToggleTheme: () => void;
   onNewProject: () => void;
   onRefresh: () => void;
   onRetryLast: () => void;
+  onUpload: () => void;
 }

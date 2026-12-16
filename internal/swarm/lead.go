@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"thesisloom/internal/agent"
+	"thesisloom/internal/appcfg"
 	"thesisloom/internal/events"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/observability"
@@ -107,6 +108,10 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 	if trimmed == "" {
 		return nil, fmt.Errorf("empty chat message")
 	}
+	// v3.3：统一走 swarm.LoadSettings()（唯一事实来源是 appcfg），
+	// appCfg 只用于读取与预算无关的界面/记忆开关。
+	settings := LoadSettings()
+	appCfg := appcfg.Load()
 	// 双模型指挥：本轮 Lead 规划用 planner 模型，工具落地一律用 executor 模型
 	leadModel, workerModel, baseReq, effProf := m.ResolveModelRoles(slug, ov)
 
@@ -168,7 +173,14 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		Status: "running", Owner: "LeadArchitect",
 	}})
 
-	harness := agent.NewAgentHarness(agent.DefaultBudgetConfig(), m.projectRoot(slug), nil)
+	harness := agent.NewAgentHarness(agent.BudgetConfig{
+		MaxSteps:               settings.MaxAgentSteps,
+		MaxWallTimeSeconds:     float64(settings.LLMTimeoutSeconds) * 2,
+		MaxTokens:              settings.MaxTokensPerTurn,
+		MaxCostUSD:             settings.MaxCostUSD,
+		ToolFailureThreshold:   3,
+		GlobalFailureThreshold: 4,
+	}, m.projectRoot(slug), nil)
 	out := turnOutcome{TraceID: traceID}
 	var toolEvents []map[string]any
 
@@ -195,7 +207,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 	lastToolName := ""
 	sameToolRun := 0
 
-	for step := 0; step < 8; step++ {
+	for step := 0; step < settings.MaxAgentSteps; step++ {
 		if ctx.Err() != nil {
 			finalReply = "任务已被中断。已有草稿、写作规范和历史对话已保存。"
 			break
@@ -236,8 +248,12 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		req.Messages = msgs
 		req.Tools = toolDefs
 		req.ToolChoice = "auto"
-		req.MaxCompletionTokens = 3200
-		req.Timeout = 110 * time.Second
+		req.MaxCompletionTokens = settings.MaxOutputTokens
+		if req.MaxCompletionTokens > 8192 {
+			req.MaxCompletionTokens = 8192
+		}
+		req.Timeout = time.Duration(settings.LLMTimeoutSeconds) * time.Second
+		req.MaxRetries = settings.MaxLLMRetries
 		req.Node = "lead_architect"
 		req.OnRetry = m.llmRetryHook(slug)
 		req.OnDelta = func(cDelta, rDelta string) {
@@ -350,9 +366,12 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 				lastToolName = tc.Name
 				sameToolRun = 1
 			}
-			res := m.execToolWithRetry(ctx, slug, tc.Name, func() string {
-				return m.executeLeadTool(ctx, slug, tc.Name, tc.Arguments, &effProf, baseReq, workerModel)
+			// 工具执行超时：工具内部的长调用（LLM/检索/抓取）都吃这个 ctx
+			toolCtx, toolCancel := withToolTimeout(ctx)
+			res := m.execToolWithRetry(toolCtx, slug, tc.Name, func() string {
+				return m.executeLeadTool(toolCtx, slug, tc.Name, tc.Arguments, &effProf, baseReq, workerModel)
 			})
+			toolCancel()
 			dur := time.Since(callStart).Milliseconds()
 			status := "done"
 			if !res.OK {
@@ -414,7 +433,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 	}
 
 	if strings.TrimSpace(finalReply) == "" {
-		finalReply = "已完成编排与相关工作流更新，请在画布或右栏查看最新进展。"
+		finalReply = m.buildTurnSummary(slug, records)
 	}
 	// 确定性兜底：用户明确说「记住…」但模型没调用 save_writing_preference 时，
 	// 直接把这条要求写入长期记忆，保证「用户说了就真的记住」。
@@ -425,7 +444,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 			break
 		}
 	}
-	if !savedByModel && memoryTriggerRe.MatchString(trimmed) {
+	if !savedByModel && appCfg.AutoRemember && memoryTriggerRe.MatchString(trimmed) {
 		if res := m.saveConfirmedRule(firstRunes(trimmed, 240), "semantic_preference", "general", slug, true); res != nil {
 			if ok, _ := res["ok"].(bool); ok {
 				toolEvents = append(toolEvents, map[string]any{
@@ -550,6 +569,53 @@ func countPendingPatches(patches []SectionPatch) int {
 	return n
 }
 
+// buildTurnSummary 在模型没有给出收尾回复（步数/预算用尽）时，
+// 用文档树与工具记录拼一份确定性总结，避免只回一句"已完成编排"。
+func (m *Manager) buildTurnSummary(slug string, records []ToolCallRecord) string {
+	bb, err := LoadBlackboard(slug)
+	if err != nil || bb == nil {
+		return "本轮已结束，但读取工作区失败；请刷新后查看画布。"
+	}
+	doc := DocumentFromBlackboard(bb)
+	var done, empty []string
+	for _, s := range bb.Sections {
+		if strings.TrimSpace(s.Content) == "" {
+			empty = append(empty, s.Title)
+			continue
+		}
+		if len([]rune(s.Content)) < minSectionChars {
+			empty = append(empty, s.Title+"（过短，可能被截断）")
+			continue
+		}
+		done = append(done, fmt.Sprintf("%s %d 字", s.Title, s.WordCount))
+	}
+	var tools []string
+	seen := map[string]bool{}
+	for _, r := range records {
+		if r.Status == "failed" || seen[r.Tool] {
+			continue
+		}
+		seen[r.Tool] = true
+		tools = append(tools, toolTitle(r.Tool))
+	}
+	var sb strings.Builder
+	sb.WriteString("本轮已达到步数/预算上限，自动收尾：\n\n")
+	if len(tools) > 0 {
+		sb.WriteString("- 已执行：" + strings.Join(tools, "、") + "\n")
+	}
+	if len(done) > 0 {
+		sb.WriteString(fmt.Sprintf("- 已成稿 %d 节：%s\n", len(done), strings.Join(done, "；")))
+	}
+	if len(empty) > 0 {
+		sb.WriteString(fmt.Sprintf("- 仍待补 %d 节：%s\n", len(empty), strings.Join(empty, "；")))
+	}
+	sb.WriteString(fmt.Sprintf("- 全文共 %d 字 / %d 块。", doc.Stats().Words, len(doc.Blocks)))
+	if len(empty) > 0 {
+		sb.WriteString("\n\n下一步：直接说「继续写 " + empty[0] + "」，或在画布点「生成未完成部分」。")
+	}
+	return sb.String()
+}
+
 func truncateRaw(s string, max int) string {
 	r := []rune(strings.TrimSpace(s))
 	if len(r) <= max {
@@ -579,11 +645,13 @@ func (m *Manager) trySlashCommand(ctx context.Context, slug, text string, effPro
 
 	case low == "/draft":
 		m.addPlanStep(slug, PlanStep{ID: shortID("plan_draft"), Title: "并行撰写全部章节", Kind: "draft", Status: "running", Owner: "SectionWriterSwarm"})
-		n, err := m.RunParallelDraftSwarm(ctx, slug, nil, "Draft or update all sections faithfully from user results.", *effProf, baseReq, workerModel)
+		res, err := m.RunDocumentWriting(ctx, slug,
+			"把论文正文写成完整初稿：先确认结构与论证链，再逐块写；每个数字都必须来自用户材料。",
+			"不要改写实验数字；缺数据处标注【待补充】。", nil, nil, *effProf, baseReq, workerModel)
 		if err != nil {
 			return true, "并行撰写失败：" + err.Error()
 		}
-		return true, fmt.Sprintf("已完成 **%d** 个章节的并行起草，并同步更新论点-证据图谱、数值一致性检查与引用核验。", n)
+		return true, fmt.Sprintf("已通过文档树写作 agent 完成 **%d** 次块写入（%d 步），并同步更新论点-证据图谱、数值一致性检查与引用核验。", res.Applied, res.Steps)
 
 	case low == "/review":
 		m.addPlanStep(slug, PlanStep{ID: shortID("plan_review"), Title: "3 视角盲审", Kind: "review", Status: "running", Owner: "ReviewPanel(3)"})

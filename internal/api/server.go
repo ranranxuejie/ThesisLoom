@@ -50,7 +50,8 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 }
 
 func decodeJSONBody(r *http.Request) (map[string]any, error) {
-	body, err := io.ReadAll(io.LimitReader(r.Body, 8*1024*1024))
+	// 附件以 base64 上传，上限放宽到 48MB（附件本身限制 20MB）
+	body, err := io.ReadAll(io.LimitReader(r.Body, 48*1024*1024))
 	if err != nil {
 		return nil, err
 	}
@@ -84,6 +85,9 @@ func handleAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleGET(w http.ResponseWriter, r *http.Request, p string) bool {
+	if handleV4GET(w, r, p) {
+		return true
+	}
 	if handleV3GET(w, r, p) {
 		return true
 	}
@@ -176,6 +180,9 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 	payload, err := decodeJSONBody(r)
 	if err != nil {
 		writeJSON(w, 400, map[string]any{"ok": false, "message": fmt.Sprintf("请求体解析失败: %v", err)})
+		return
+	}
+	if handleV4POST(w, r, p, payload) {
 		return
 	}
 	if handleV3POST(w, r, p, payload) {

@@ -8,12 +8,15 @@ import (
 	"strings"
 	"time"
 
+	"thesisloom/internal/appcfg"
+	"thesisloom/internal/attach"
 	"thesisloom/internal/ctxeng"
 	"thesisloom/internal/events"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/paths"
 	"thesisloom/internal/profile"
 	"thesisloom/internal/rag"
+	"thesisloom/internal/standards"
 )
 
 // context.go —— 压力式上下文工程（对齐 DSH 的 dsh-compaction-basic 语义）。
@@ -25,7 +28,7 @@ import (
 // → 仍超才调 LLM 摘要（重试 1 次，失败回退确定性摘要，绝不阻塞本轮）。
 
 const (
-	defaultWindowTokens  = 131072
+	defaultWindowTokens  = 1000000
 	defaultOutputReserve = 8192
 	headroomCap          = 65536
 	pruneThresholdChars  = 8192
@@ -65,23 +68,28 @@ func (p ContextPolicy) retain() int {
 	return r
 }
 
-// contextPolicyFor 按模式给出策略；窗口大小可被 ContextState 或项目 inputs.json 覆盖。
+// contextPolicyFor 按全局设置给出策略；项目 inputs.json 里显式写的窗口仍可覆盖。
+// 默认窗口 1,000,000 tokens（长文写作的真实需求），可在设置页手动调整。
 func contextPolicyFor(mode PaperMode, slug string, state ContextMetrics) ContextPolicy {
-	w := defaultWindowTokens
-	o := defaultOutputReserve
-	if state.WindowTokens > 0 {
-		w = state.WindowTokens
+	settings := appcfg.Load()
+	w := settings.ContextWindowTokens
+	o := settings.MaxOutputTokens
+	if w <= 0 {
+		w = defaultWindowTokens
 	}
-	if state.OutputReserve > 0 {
-		o = state.OutputReserve
+	if o <= 0 {
+		o = defaultOutputReserve
 	}
+	// 设置页是唯一权威：ContextState 里的历史窗口值只是上一次计算的快照，
+	// 若用它反向覆盖设置，用户改过的 1M 预算永远不会生效（sticky 状态问题）。
 	if raw, err := paths.ReadFileText(filepath.Join(paths.ProjectsDir(), paths.SafeProjectName(slug), "inputs", "inputs.json")); err == nil {
 		var m map[string]any
 		if json.Unmarshal([]byte(raw), &m) == nil {
-			if v := toIntAny(m["context_window"]); v >= 8192 && state.WindowTokens <= 0 {
+			// 项目 inputs.json 里显式写的窗口仍优先（兼容旧项目与单项目特调）
+			if v := toIntAny(m["context_window"]); v >= 8192 {
 				w = v
 			}
-			if v := toIntAny(m["max_output_tokens"]); v >= 1024 && state.OutputReserve <= 0 {
+			if v := toIntAny(m["max_output_tokens"]); v >= 1024 {
 				o = v
 			}
 		}
@@ -90,18 +98,31 @@ func contextPolicyFor(mode PaperMode, slug string, state ContextMetrics) Context
 	if b > headroomCap {
 		b = headroomCap
 	}
-	ratio := 0.80
+	ratio := settings.CompactionRatio
+	if ratio <= 0.2 || ratio > 0.98 {
+		ratio = 0.80
+	}
 	switch mode {
 	case ModeDrafting:
-		ratio = 0.75
+		if ratio > 0.75 {
+			ratio = 0.75
+		}
 	case ModeRevision:
-		ratio = 0.70
+		if ratio > 0.70 {
+			ratio = 0.70
+		}
 	case ModePolish:
-		ratio = 0.72
+		if ratio > 0.72 {
+			ratio = 0.72
+		}
+	}
+	retain := settings.RetainRatio
+	if retain <= 0.05 || retain > 0.6 {
+		retain = 0.16
 	}
 	return ContextPolicy{
 		WindowTokens: w, OutputReserve: o, HeadroomTokens: b,
-		ThresholdRatio: ratio, RetainRatio: 0.16, CompactionRetries: 1,
+		ThresholdRatio: ratio, RetainRatio: retain, CompactionRetries: 1,
 	}
 }
 
@@ -117,6 +138,24 @@ func toIntAny(v any) int {
 		return out
 	}
 	return 0
+}
+
+// RefreshContextDisplay 用当前全局设置重算展示用的上下文预算，
+// 让设置页改完窗口后状态栏/面板立刻反映，而不是等下一轮。
+func RefreshContextDisplay(bb *Blackboard, slug string) {
+	if bb == nil {
+		return
+	}
+	p := contextPolicyFor(bb.Mode, slug, ContextMetrics{})
+	th := p.threshold()
+	bb.ContextState.WindowTokens = p.WindowTokens
+	bb.ContextState.OutputReserve = p.OutputReserve
+	bb.ContextState.HeadroomTokens = p.HeadroomTokens
+	bb.ContextState.BudgetTokens = th
+	bb.ContextState.ThresholdTokens = th
+	bb.ContextState.RetainTokens = p.retain()
+	bb.ContextState.UtilizationPct = roundPct(bb.ContextState.EstimatedTokens, th)
+	bb.ContextState.PressurePct = roundPct(bb.ContextState.EstimatedTokens, th)
 }
 
 // pruneToolResults 零成本裁剪：把较早的超长工具结果换成 head+tail 预览。
@@ -324,8 +363,17 @@ func (m *Manager) llmSummarizer(ctx context.Context, slug string, baseReq llm.Ca
 		req.SystemInput = "You are performing a CONTEXT CHECKPOINT COMPACTION for an academic-writing agent. Preserve: progress, decisions, user constraints, terminology, citation ids, open TODOs and unresolved questions. Output a compact bullet list (<=200 words), no preamble, no tool calls."
 		req.UserInput = firstRunes(middleText, 12000)
 		req.MaxCompletionTokens = 600
-		req.Timeout = 30 * time.Second
-		req.MaxRetries = 0
+		// 压缩摘要是「本轮不阻塞」的辅助调用：超时与重试跟随全局设置，但各自有上限，
+		// 避免把用户的一轮对话拖死在摘要上。
+		s := LoadSettings()
+		req.Timeout = time.Duration(s.LLMTimeoutSeconds) * time.Second
+		if req.Timeout <= 0 || req.Timeout > 120*time.Second {
+			req.Timeout = 60 * time.Second
+		}
+		req.MaxRetries = s.MaxLLMRetries
+		if req.MaxRetries > 1 {
+			req.MaxRetries = 1
+		}
 		req.Node = "context_compactor"
 		resp, err := llm.CallLLM(ctx, req)
 		if err != nil {
@@ -348,12 +396,15 @@ func (m *Manager) buildLeadContext(
 	policy := contextPolicyFor(bb.Mode, slug, bb.ContextState)
 	ledger := m.prepareLedger(slug, bb, eff, userText)
 
+	settings := appcfg.Load()
 	evidence := m.retrieveEvidence(slug, bb, userText, 5)
 	memoryBlock := renderLongTermMemory()
 	projectMemory := m.renderProjectMemory(slug)
-	episodicBlock := renderEpisodicBlock(bb, userText, 3)
+	episodicBlock := renderEpisodicBlock(bb, userText, settings.EpisodicInjectTopN)
+	attBlock, _ := attach.NewStore(slug).ContextBlock(bb.ActiveAttachments, userText, settings.AttachmentTokens)
+	standardsBlock, _ := standards.NewStore().RenderPromptBlock(settings.StandardsTokens)
 
-	secs := m.buildPromptSections(bb, eff, bb.Mode, ledger, memoryBlock, projectMemory, episodicBlock, evidence, leadToolNames())
+	secs := m.buildPromptSections(bb, eff, bb.Mode, ledger, memoryBlock, projectMemory, episodicBlock, attBlock, standardsBlock, evidence, leadToolNames())
 	rebuild := bb.PromptCommit == nil || len(bb.PromptCommit.Sections) == 0 || len(bb.PromptLog) > maxPromptLogMessages
 	assembly := m.assemblePrompt(slug, bb, secs, rebuild)
 

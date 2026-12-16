@@ -386,7 +386,28 @@ func (m *Manager) StartAsyncAction(slug, action string, params map[string]any, o
 			if strings.TrimSpace(inst) == "" {
 				inst = "Draft or update all sections faithfully from provided materials."
 			}
-			_, _ = m.RunParallelDraftSwarm(ctx, slug, nil, inst, effProf, baseReq, workerModel)
+			_, _ = m.RunDocumentWriting(ctx, slug, inst, "保留所有实验数字，缺数据标注【待补充】。", nil, nil, effProf, baseReq, workerModel)
+		case "write_document":
+			goal, _ := params["goal"].(string)
+			if strings.TrimSpace(goal) == "" {
+				goal = "把还没写的部分补成完整初稿"
+			}
+			var targets, ids []string
+			if raw, ok := params["targets"].([]any); ok {
+				for _, x := range raw {
+					if s, ok2 := x.(string); ok2 {
+						targets = append(targets, s)
+					}
+				}
+			}
+			if raw, ok := params["attachment_ids"].([]any); ok {
+				for _, x := range raw {
+					if s, ok2 := x.(string); ok2 {
+						ids = append(ids, s)
+					}
+				}
+			}
+			_, _ = m.RunDocumentWriting(ctx, slug, goal, "", targets, ids, effProf, baseReq, workerModel)
 		case "peer_review":
 			_, _ = m.RunPeerReviewSwarm(ctx, slug, effProf, baseReq, workerModel)
 		case "audit":

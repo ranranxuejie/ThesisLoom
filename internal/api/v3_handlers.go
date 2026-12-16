@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"thesisloom/internal/appcfg"
 	"thesisloom/internal/httpclient"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/observability"
@@ -30,6 +31,9 @@ func resolveStudioProject(raw string) string {
 }
 
 func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
+	if handleV33GET(w, r, p) {
+		return true
+	}
 	q := r.URL.Query()
 	slug := resolveStudioProject(q.Get("project"))
 
@@ -46,6 +50,7 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 		}
 		gp := profile.LoadGlobal()
 		eff := profile.Merge(gp, bb.ProfileOverride)
+		swarm.RefreshContextDisplay(bb, slug)
 		writeJSON(w, 200, map[string]any{
 			"ok":                true,
 			"project":           slug,
@@ -57,6 +62,10 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 			"inputs_config":     readProjectRuntimeInputsMap(slug),
 			"long_term_memory":  swarm.DefaultManager.ListMemoryRules(),
 			"trace_id":          bb.TraceID,
+			"attachments":       swarm.DefaultManager.SyncAttachments(slug),
+			"document":          documentPayload(slug),
+			"settings":          appcfg.Load(),
+			"standards_meta":    standardsMetaRows(),
 		})
 		return true
 
@@ -248,6 +257,9 @@ func extractRuntimeOverrides(payload map[string]any) swarm.RuntimeOverrides {
 }
 
 func handleV3POST(w http.ResponseWriter, r *http.Request, p string, payload map[string]any) bool {
+	if handleV33POST(w, r, p, payload) {
+		return true
+	}
 	slug := resolveStudioProject(asStr(payload["project"]))
 	ov := extractRuntimeOverrides(payload)
 
@@ -551,9 +563,17 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 		if inst == "" {
 			inst = "Polish academic clarity while preserving every number verbatim."
 		}
+		var attIDs []string
+		if raw, ok := payload["attachment_ids"].([]any); ok {
+			for _, x := range raw {
+				if s, ok2 := x.(string); ok2 && strings.TrimSpace(s) != "" {
+					attIDs = append(attIDs, strings.TrimSpace(s))
+				}
+			}
+		}
 		// 局部补丁是执行型任务：用 executor（worker）模型，而不是 planner 模型
 		_, workerModel, baseReq, effProf := swarm.DefaultManager.ResolveModelRoles(slug, ov)
-		patch, err := swarm.DefaultManager.RunSurgicalPatchWorker(r.Context(), slug, secID, quote, inst, revID, reb, effProf, baseReq, workerModel)
+		patch, err := swarm.DefaultManager.RunSurgicalPatchWorker(r.Context(), slug, secID, quote, inst, revID, reb, attIDs, effProf, baseReq, workerModel)
 		if err != nil {
 			writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
 			return true

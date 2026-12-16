@@ -1,0 +1,106 @@
+{
+  "console": [],
+  "pageerrors": [],
+  "checks": {
+    "app_visible": {
+      "w": 1440,
+      "h": 900,
+      "text": 1501
+    },
+    "viewtabs": [
+      "对话",
+      "论文画布1",
+      "证据",
+      "审稿",
+      "导出",
+      "写作规范",
+      "设置"
+    ],
+    "sidebar_quick": [
+      "原始素材 / 实验数据",
+      "附件库（2）",
+      "写作规范（3 启用）"
+    ],
+    "attachments": {
+      "page": 1,
+      "dropzone": 1,
+      "drop_title": "把文件拖到这里，或点击选择",
+      "rows": 2,
+      "empty": 0,
+      "error": "",
+      "header": "附件库",
+      "count_chip": "共 2 个 · 就绪 2 · 24,360 字"
+    },
+    "attachment_detail": {
+      "textarea": 1,
+      "textarea_value": "这份 PDF 是 SemiGNN 的全部实验结果（主表、消融、效率），可直接支撑第 4 章结果与消融分析。",
+      "tags_input": 1,
+      "locators": 3,
+      "preview": 0,
+      "preview_hint": "正文预览（前 800 字）\n该附件没有可抽取的正文（扫描版 PDF / 图片常见）。当前只能看到解析摘要：\n实验记录与主结果表：含 3 个数据集的准确率/F1、5 行消融与效率对比。",
+      "save_btn": 1
+    },
+    "drop_highlight": "tsl-drop-zone is-dragging",
+    "settings": {
+      "cards": 7,
+      "titles": [
+        "模型与接入",
+        "上下文预算",
+        "可靠性与重试",
+        "预算与并发",
+        "外观",
+        "记忆",
+        "诊断"
+      ],
+      "pending_badges": 1,
+      "llm_retries": "2",
+      "tool_retries": "2",
+      "tool_timeout": "90",
+      "request_timeout": "110",
+      "retain_turns": "6",
+      "max_run_tokens": "400000",
+      "concurrency": "3"
+    },
+    "clamp_retries": "5",
+    "standards": {
+      "page": 1,
+      "tabs": [
+        "规范库 (3)",
+        "长期记忆 (5)",
+        "新建 / 导入"
+      ],
+      "groups": 2,
+      "cards": 3
+    },
+    "composer_plus": 0,
+    "composer_upload_chips": [
+      {
+        "text": "upload_probe.md失败",
+        "cls": "tsl-chip tsl-upload-chip is-failed"
+      }
+    ],
+    "live_project": "default",
+    "live_upload_chips": [
+      {
+        "text": "upload_probe.md已加入附件库",
+        "cls": "tsl-chip tsl-upload-chip is-done"
+      }
+    ],
+    "chip_jump": {
+      "attachments_page": 1,
+      "rows": 1,
+      "probe_visible": 1
+    },
+    "live_detail": {
+      "textarea": 1,
+      "textarea_value": "upload_probe.md（md 附件，31 字）。开头内容：# 上传探针\n\n这是一段用于验证上传 chips 的测试文本。",
+      "tags_input": 1,
+      "locators": 1,
+      "preview": 1,
+      "preview_hint": "正文预览（前 800 字）\n# 上传探针\n\n这是一段用于验证上传 chips 的测试文本。",
+      "save_btn": 1
+    },
+    "live_save_error": "",
+    "cleaned_probe_attachments": 1
+  }
+}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"thesisloom/internal/appcfg"
 	"thesisloom/internal/graph"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/research"
@@ -135,11 +136,19 @@ func TestToolRetryOnlyForIdempotentTools(t *testing.T) {
 
 func TestContextCompactionAndMetrics(t *testing.T) {
 	mgr, slug := newTestManager(t)
+	// 上下文窗口现在由全局设置决定（设置页权威），测试里临时把窗口调小
+	prevSettings := appcfg.Load()
+	small := prevSettings
+	small.ContextWindowTokens = 16384
+	small.MaxOutputTokens = 512
+	small.CompactionRatio = 0.75
+	if err := appcfg.Save(small); err != nil {
+		t.Fatalf("save settings: %v", err)
+	}
+	t.Cleanup(func() { _ = appcfg.Save(prevSettings) })
 	_, err := mgr.WithBlackboard(slug, func(bb *Blackboard) error {
 		bb.Title = "Compaction Test Paper"
 		bb.RawMaterials = "准确率 91.4%。不要编造未提供的实验设置。"
-		bb.ContextState.WindowTokens = 2400
-		bb.ContextState.OutputReserve = 512
 		for i := 0; i < 12; i++ {
 			bb.ChatHistory = append(bb.ChatHistory, ChatMessage{
 				ID:      "m" + string(rune('a'+i)),

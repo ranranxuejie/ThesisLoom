@@ -13,7 +13,28 @@ import (
 // 原则：LLM 调用重试在 internal/llm 内完成（指数退避 + fallback），这里只负责
 // 把重试过程上报；工具调用只对「只读 / 幂等」工具重试，写类工具绝不重试。
 
-const maxToolRetries = 2
+// maxToolRetries 读取全局设置里的工具重试次数（v3.3：设置页可调，0–5）。
+func maxToolRetries() int {
+	n := LoadSettings().MaxToolRetries
+	if n < 0 {
+		n = 0
+	}
+	if n > 5 {
+		n = 5
+	}
+	return n
+}
+
+// withToolTimeout 给「一次工具执行」套上超时上下文（settings.tool_timeout_seconds）。
+// 工具内部的长耗时调用（LLM、检索、抓取）都吃这个 ctx，超时即中断，
+// 不会因为某个工具卡死把整轮对话拖住。
+func withToolTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	sec := LoadSettings().ToolTimeoutSeconds
+	if sec <= 0 {
+		return ctx, func() {}
+	}
+	return context.WithTimeout(ctx, time.Duration(sec)*time.Second)
+}
 
 // 只读或幂等工具：失败可安全重试。
 var retryableLeadTools = map[string]bool{
@@ -49,7 +70,7 @@ func (m *Manager) execToolWithRetry(ctx context.Context, slug, tool string, run 
 	if res.OK || !retryableLeadTools[tool] {
 		return res
 	}
-	for attempt := 1; attempt <= maxToolRetries; attempt++ {
+	for attempt := 1; attempt <= maxToolRetries(); attempt++ {
 		delay := time.Duration(400*(1<<(attempt-1))) * time.Millisecond
 		select {
 		case <-ctx.Done():

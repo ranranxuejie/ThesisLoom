@@ -1,6 +1,13 @@
 // 预览 fixture：`?preview=1` 时用于无后端、无模型 key 的视觉验收。
 // 不参与生产逻辑，仅驱动 UI 渲染。
-import type { StudioWorkspacePayload, TracesPayload, WritingProfile } from "./types";
+import type {
+  Attachment,
+  DocumentPayload,
+  Standard,
+  StudioWorkspacePayload,
+  TracesPayload,
+  WritingProfile,
+} from "./types";
 
 const profile: WritingProfile = {
   language: "zh",
@@ -233,3 +240,121 @@ export const previewTraces: TracesPayload = {
     { trace_id: "tr_9f3a2c", span_id: "s9", parent_span_id: "s1", name: "compaction:context", kind: "guardrail", duration_ms: 1640, status: "ok" },
   ],
 };
+
+// ---------- v4 预览数据：附件 / 文档树 / 写作规范 ----------
+
+export const previewAttachments: Attachment[] = [
+  {
+    id: "att_demo_pdf",
+    name: "SemiGNN_experiment_results.pdf",
+    ext: ".pdf",
+    kind: "pdf",
+    status: "ready",
+    size: 1_842_112,
+    chars: 18_240,
+    tokens: 9_120,
+    pages: 12,
+    sha256: "demo1",
+    added_at: "2026-12-16T13:40:00+08:00",
+    extraction: "native",
+    summary: "实验记录与主结果表：含 3 个数据集的准确率/F1、5 行消融与效率对比。",
+    positioning: {
+      summary: "这份 PDF 是 SemiGNN 的全部实验结果（主表、消融、效率），可直接支撑第 4 章结果与消融分析。",
+      kind: "result",
+      key_facts: ["SemiGNN 在 TEP 上准确率 92.18±0.41%，比最强基线高 3.78 个点", "10% 标签下 F1 仍达 0.901"],
+      use_for: ["实验结果", "消融分析", "讨论"],
+      locators: [
+        { kind: "table", label: "Table 3", quote: "Main results across three datasets" },
+        { kind: "section", label: "§4.2", quote: "Ablation study on label ratio" },
+        { kind: "figure", label: "Fig. 4", quote: "Accuracy vs label ratio" },
+      ],
+      confidence: 0.82,
+      generated_at: "2026-12-16T13:41:00+08:00",
+      model: "DeepSeek-V4.1-Flash",
+    },
+  },
+  {
+    id: "att_demo_md",
+    name: "related_work_notes.md",
+    ext: ".md",
+    kind: "md",
+    status: "ready",
+    size: 24_576,
+    chars: 6_120,
+    tokens: 3_060,
+    sha256: "demo2",
+    added_at: "2026-12-16T13:44:00+08:00",
+    extraction: "native",
+    summary: "相关工作笔记：半监督 GNN、图对比学习、工业故障诊断三条线。",
+    positioning: {
+      summary: "相关工作笔记，按三条技术线整理了 18 篇文献的差异点，适合写第 2 章并挑选对比基线。",
+      kind: "prior_work",
+      key_facts: ["现有半监督 GNN 多假设标签均匀分布", "图对比学习在 IIoT 上尚未处理类别极不均衡"],
+      use_for: ["引言", "相关工作", "讨论"],
+      locators: [{ kind: "section", label: "§2.1", quote: "Semi-supervised GNNs" }],
+      confidence: 0.66,
+      generated_at: "2026-12-16T13:45:00+08:00",
+      model: "DeepSeek-V4.1-Flash",
+    },
+  },
+];
+
+export const previewDocument: DocumentPayload = {
+  title: "GNN-based Fault Detection for Industrial IoT",
+  stats: { words: 6420, blocks: 14, sections: 7, drafted: 4 },
+  blocks: [
+    { id: "b:abstract:h", section_id: "abstract", level: 1, title: "Abstract", content: "", order: 0, status: "drafted", word_count: 0 },
+    { id: "b:abstract:0", section_id: "abstract", level: 0, title: "", content: "本文提出 SemiGNN，在标签稀缺场景下把工业物联网故障诊断准确率从 88.4% 提升到 92.18%。", order: 1, status: "drafted", word_count: 42 },
+    { id: "b:intro:h", section_id: "intro", level: 1, title: "1. Introduction", content: "", order: 2, status: "drafted", word_count: 0 },
+    { id: "b:intro:0", section_id: "intro", level: 2, title: "1.1 背景与挑战", content: "", order: 3, status: "drafted", word_count: 0 },
+    { id: "b:intro:1", section_id: "intro", level: 0, title: "", content: "工业物联网设备故障停机成本极高，而故障样本标注昂贵，导致标签稀缺成为常态。", order: 4, status: "drafted", word_count: 38 },
+    { id: "b:method:h", section_id: "method", level: 1, title: "3. Method", content: "", order: 5, status: "drafting", word_count: 0 },
+    { id: "b:method:0", section_id: "method", level: 2, title: "3.1 图构建", content: "", order: 6, status: "drafting", word_count: 0 },
+    { id: "b:method:1", section_id: "method", level: 0, title: "", content: "我们提出 ST-GAT，把传感器读数映射为时空图节点，用注意力聚合邻域状态。", order: 7, status: "drafting", word_count: 34 },
+    { id: "b:method:2", section_id: "method", level: 2, title: "3.2 半监督目标", content: "", order: 8, status: "empty", word_count: 0 },
+    { id: "b:method:3", section_id: "method", level: 0, title: "", content: "", order: 9, status: "empty", word_count: 0 },
+    { id: "b:exp:h", section_id: "exp", level: 1, title: "4. Experiments", content: "", order: 10, status: "empty", word_count: 0 },
+    { id: "b:exp:0", section_id: "exp", level: 0, title: "", content: "", order: 11, status: "empty", word_count: 0 },
+    { id: "b:disc:h", section_id: "disc", level: 1, title: "5. Discussion", content: "", order: 12, status: "empty", word_count: 0 },
+    { id: "b:conc:h", section_id: "conc", level: 1, title: "6. Conclusion", content: "", order: 13, status: "empty", word_count: 0 },
+  ],
+};
+
+export const previewStandards: Standard[] = [
+  {
+    id: "std_professor_wang_revision",
+    name: "王教授论文修改审稿框架",
+    category: "revision",
+    enabled: true,
+    builtin: true,
+    chars: 31_871,
+    summary: "读者优先、结构优先、术语一致、证据驱动的审稿框架，含强制审稿轮次与输出格式。",
+    source: "builtin",
+    updated_at: "2026-12-16T00:00:00Z",
+    content: "# Professor Wang Paper Revision Advisor\n\n## 1. Purpose\n\nReader-first, structure-first, terminology-consistency, evidence-driven review...\n",
+  },
+  {
+    id: "std_paper_skeleton",
+    name: "论文写作套路：论证骨架",
+    category: "writing",
+    enabled: true,
+    builtin: true,
+    chars: 1_620,
+    summary: "按论证链组织：问题 → 缺口 → 洞察 → 方法 → 证据 → 边界；摘要五句式、引言四段式。",
+    source: "builtin",
+    updated_at: "2026-12-16T00:00:00Z",
+    content: "# 论文写作套路：论证骨架\n\n## 骨架顺序\n1. 问题\n2. 缺口\n3. 洞察\n4. 方法\n5. 证据\n6. 边界\n",
+  },
+  {
+    id: "std_revision_pass",
+    name: "论文修改套路：三遍改稿法",
+    category: "revision",
+    enabled: true,
+    builtin: true,
+    chars: 1_240,
+    summary: "第一遍结构、第二遍证据与一致性、第三遍语言与节奏；每次修改留一行修改记录。",
+    source: "builtin",
+    updated_at: "2026-12-16T00:00:00Z",
+    content: "# 论文修改套路：三遍改稿法\n\n## 第一遍：结构\n## 第二遍：证据与一致性\n## 第三遍：语言与节奏\n",
+  },
+];

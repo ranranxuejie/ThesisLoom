@@ -116,7 +116,17 @@
     "offloaded_artifacts": 0,
     "indexed_chunks": 0,
     "memory_rules": 0,
-    "retrieved_chunks": 0
+    "retrieved_chunks": 0,
+    "window_tokens": 0,
+    "output_reserve": 0,
+    "headroom_tokens": 0,
+    "threshold_tokens": 0,
+    "retain_tokens": 0,
+    "pressure_pct": 0,
+    "pruned_tool_results": 0,
+    "prompt_rebuilds": 0,
+    "prompt_delta_sections": 0,
+    "handoff_count": 0
   },
   "episodic_memory": null,
   "citation_reports": null,
@@ -130,5 +140,5 @@
     "cost_usd": 0
   },
   "chat_history": null,
-  "updated_at": "2026-12-16T15:27:19+08:00"
+  "updated_at": "2026-12-17T01:55:00+08:00"
 }

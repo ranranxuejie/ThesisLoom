@@ -1,25 +1,48 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  addDocumentSection,
   cancelStudioRun,
   clearChatHistory,
   connectStudioStream,
+  deleteAttachment as apiDeleteAttachment,
+  deleteDocumentBlock,
+  deleteStandard as apiDeleteStandard,
+  describeAttachment as apiDescribeAttachment,
   decidePatch as apiDecidePatch,
   deleteMemoryRule,
+  detectDocumentStructure,
+  fetchAttachments,
+  fetchDocument,
   fetchMemory,
+  fetchSettings,
+  fetchStandards,
   fetchTraces,
   fetchWorkspace,
+  importStandard as apiImportStandard,
+  insertDocumentHeading,
   openStudioProject,
   retryLastTurn,
+  saveDocumentBlock,
+  saveDocumentSection,
   saveMemoryRule,
+  saveSettings as apiSaveSettings,
+  saveStandard as apiSaveStandard,
   sendChatTurn,
+  setActiveAttachments as apiSetActiveAttachments,
   setPaperMode,
+  toggleStandard as apiToggleStandard,
   trashStudioProject,
   triggerStudioAction,
+  uploadAttachment,
+  writeDocument as apiWriteDocument,
 } from "./api";
 import type {
+  AppSettings,
+  Attachment,
   BoardTask,
   ConsoleTab,
   ContextMetrics,
+  DocumentPayload,
   EpisodicEntry,
   HarnessStats,
   InboxMessage,
@@ -30,6 +53,7 @@ import type {
   ProjectSummary,
   RuntimeModelSettings,
   SectionHandoff,
+  Standard,
   StudioEvent,
   StudioView,
   StudioWorkspacePayload,
@@ -63,6 +87,29 @@ const EMPTY_HARNESS: HarnessStats = {
 };
 
 const EMPTY_STREAM: StreamingState = { text: "", thinking: "", activity: "" };
+
+const DEFAULT_SETTINGS: AppSettings = {
+  context_window_tokens: 1_000_000,
+  max_output_tokens: 8192,
+  compaction_ratio: 0.75,
+  retain_turns: 6,
+  attachment_tokens: 6000,
+  standards_tokens: 6000,
+  max_agent_steps: 16,
+  max_tool_retries: 2,
+  max_llm_retries: 2,
+  max_wall_time_sec: 900,
+  max_run_cost_usd: 5,
+  max_run_tokens: 400000,
+  concurrency: 3,
+  temperature: 0.3,
+  request_timeout: 110,
+  font_scale: 1.15,
+  theme: "mono-light",
+  auto_remember: true,
+  memory_inject_limit: 12,
+  episodic_inject_top_n: 3,
+};
 
 function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
   const idx = list.findIndex((x) => x.id === item.id);
@@ -98,6 +145,13 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
   const [activeView, setView] = useState<StudioView>("chat");
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("plan");
   const [error, setError] = useState("");
+  // v4：全局设置 / 附件库 / 文档树 / 写作规范
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [activeAttachments, setActiveAttachments] = useState<string[]>([]);
+  const [document, setDocument] = useState<DocumentPayload | null>(null);
+  const [standards, setStandards] = useState<Standard[]>([]);
+  const [uploading, setUploading] = useState<string[]>([]);
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   const projectRef = useRef(project);
@@ -122,7 +176,41 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
     setBoard(bb.board || []);
     setInbox(bb.inbox || []);
     setHandoffs(bb.handoffs || {});
+    if (data.settings) setSettings({ ...DEFAULT_SETTINGS, ...data.settings });
+    if (data.attachments) setAttachments(data.attachments);
+    setActiveAttachments(bb.active_attachments || []);
+    if (data.document) setDocument(data.document);
   }, []);
+
+  const refreshDocument = useCallback(async () => {
+    if (isPreview) return;
+    try {
+      const doc = await fetchDocument(projectRef.current);
+      setDocument({ title: doc.title, blocks: doc.blocks || [], stats: doc.stats });
+    } catch {
+      /* 文档树刷新失败不打断主流程 */
+    }
+  }, [isPreview]);
+
+  const refreshAttachments = useCallback(async () => {
+    if (isPreview) return;
+    try {
+      const res = await fetchAttachments(projectRef.current);
+      setAttachments(res.attachments || []);
+    } catch {
+      /* ignore */
+    }
+  }, [isPreview]);
+
+  const loadStandards = useCallback(async () => {
+    if (isPreview) return;
+    try {
+      const res = await fetchStandards();
+      setStandards(res.standards || []);
+    } catch {
+      /* ignore */
+    }
+  }, [isPreview]);
 
   const refresh = useCallback(
     async (targetProject?: string) => {
@@ -151,12 +239,26 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
         setMemory(m.previewWorkspace.long_term_memory || []);
         setEpisodic(m.previewWorkspace.blackboard.episodic_memory || []);
         setTraces(m.previewTraces);
+        const fx = m as unknown as {
+          previewAttachments?: Attachment[];
+          previewDocument?: DocumentPayload;
+          previewStandards?: Standard[];
+        };
+        if (fx.previewAttachments) setAttachments(fx.previewAttachments);
+        if (fx.previewDocument) setDocument(fx.previewDocument);
+        if (fx.previewStandards) setStandards(fx.previewStandards);
       });
       return () => {
         alive = false;
       };
     }
     void refresh();
+    void loadStandards();
+    void fetchSettings()
+      .then((res) => {
+        if (alive && res.settings) setSettings({ ...DEFAULT_SETTINGS, ...res.settings });
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
@@ -285,27 +387,51 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
         case "mode_changed":
           void refresh(projectRef.current);
           break;
+        case "document_updated":
+        case "document_block":
+        case "outline_proposed":
+          void refreshDocument();
+          break;
+        case "attachments_updated":
+        case "attachment_described":
+          void refreshAttachments();
+          break;
+        case "standards_updated":
+          void loadStandards();
+          break;
+        case "writer_progress":
+          setStreaming((s) => ({ ...s, activity: String(ev.message || "正在写作…") }));
+          break;
         default:
           break;
       }
     });
     return stop;
-  }, [ws?.project, isPreview, refresh]);
+  }, [ws?.project, isPreview, refresh, refreshDocument, refreshAttachments, loadStandards]);
 
   const actions: StudioActions = useMemo(
     () => ({
       refresh,
-      async sendChat(text: string, mode: InboxMode = "queue") {
+      async sendChat(text: string, mode: InboxMode = "queue", attachmentIds: string[] = []) {
         const msg = text.trim();
         if (!msg) return;
         if (isPreview) {
           onToast("预览模式：已模拟发送");
           return;
         }
+        // 附件选择先落到项目，保证本轮上下文与 UI 一致
+        try {
+          if (attachmentIds.length > 0) {
+            const res = await apiSetActiveAttachments(projectRef.current, attachmentIds);
+            setActiveAttachments(res.active || attachmentIds);
+          }
+        } catch {
+          /* 附件写入失败不阻塞发送 */
+        }
         // 运行中：入队而不是抢跑（steer 下一步生效 / queue 下一轮 / interrupt 打断）
         if (runningRef.current) {
           try {
-            const res = await sendChatTurn(projectRef.current, msg, runtimeRef.current, mode);
+            const res = await sendChatTurn(projectRef.current, msg, runtimeRef.current, mode, attachmentIds);
             onToast(
               res.queued
                 ? mode === "steer"
@@ -324,7 +450,7 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
         setStreaming({ text: "", thinking: "", activity: "正在提交…", pendingUser: msg, startedAt: Date.now() });
         setLiveToolCalls([]);
         try {
-          await sendChatTurn(projectRef.current, msg, runtimeRef.current, mode);
+          await sendChatTurn(projectRef.current, msg, runtimeRef.current, mode, attachmentIds);
         } catch (e) {
           setRunning(false);
           setStreaming(EMPTY_STREAM);
@@ -447,11 +573,232 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           onToast(String(e));
         }
       },
+      async saveSettings(patch) {
+        setSettings((prev) => ({ ...prev, ...patch }));
+        if (isPreview) return;
+        try {
+          const res = await apiSaveSettings(patch);
+          if (res.settings) setSettings({ ...DEFAULT_SETTINGS, ...res.settings });
+          // 设置改动会立即影响上下文预算 / 超参数，刷新工作区让状态栏与面板同步
+          await refresh(projectRef.current);
+          onToast("设置已保存并立即生效");
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async uploadFiles(files) {
+        if (!files.length) return;
+        if (isPreview) {
+          onToast("预览模式：附件不会真正上传");
+          return;
+        }
+        const newIDs: string[] = [];
+        for (const f of files) {
+          setUploading((prev) => [...prev, f.name]);
+          try {
+            const b64 = await fileToBase64(f);
+            const res = await uploadAttachment(projectRef.current, f.name, b64);
+            if (!res.ok) {
+              onToast(`${f.name}：${res.message || "上传失败"}`);
+            } else {
+              newIDs.push(res.attachment.id);
+              onToast(
+                `已添加 ${f.name}${res.attachment.positioning ? " · 已生成定位描述" : " · 已解析，等待定位描述"}`,
+              );
+            }
+          } catch (e) {
+            onToast(`${f.name}：${String(e)}`);
+          } finally {
+            setUploading((prev) => prev.filter((n) => n !== f.name));
+          }
+        }
+        // 新上传的附件默认进入本轮上下文，用户可一键取消
+        if (newIDs.length > 0) {
+          const next = Array.from(new Set([...activeAttachments, ...newIDs]));
+          setActiveAttachments(next);
+          try {
+            const res = await apiSetActiveAttachments(projectRef.current, next);
+            setActiveAttachments(res.active || next);
+          } catch {
+            /* 忽略 */
+          }
+        }
+        await refreshAttachments();
+        await refresh(projectRef.current);
+      },
+      async describeAttachment(id) {
+        if (isPreview) return;
+        try {
+          const res = await apiDescribeAttachment(projectRef.current, id);
+          onToast(res.ok ? "定位描述已更新" : res.message || "生成失败");
+          await refreshAttachments();
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async deleteAttachment(id) {
+        if (isPreview) {
+          setAttachments((prev) => prev.filter((a) => a.id !== id));
+          return;
+        }
+        try {
+          await apiDeleteAttachment(projectRef.current, id);
+          setAttachments((prev) => prev.filter((a) => a.id !== id));
+          setActiveAttachments((prev) => prev.filter((x) => x !== id));
+          onToast("附件已移除");
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async toggleActiveAttachment(id) {
+        const next = activeAttachments.includes(id)
+          ? activeAttachments.filter((x) => x !== id)
+          : [...activeAttachments, id];
+        setActiveAttachments(next);
+        if (isPreview) return;
+        try {
+          const res = await apiSetActiveAttachments(projectRef.current, next);
+          setActiveAttachments(res.active || next);
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async loadStandards() {
+        await loadStandards();
+      },
+      async saveStandard(input) {
+        if (isPreview) {
+          onToast("预览模式：规范未写入");
+          return;
+        }
+        try {
+          const res = await apiSaveStandard(input);
+          setStandards(res.standards || []);
+          onToast("写作规范已保存");
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async toggleStandard(id, enabled) {
+        if (isPreview) {
+          setStandards((prev) => prev.map((s) => (s.id === id ? { ...s, enabled } : s)));
+          return;
+        }
+        try {
+          const res = await apiToggleStandard(id, enabled);
+          setStandards(res.standards || []);
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async deleteStandard(id) {
+        if (isPreview) return;
+        try {
+          const res = await apiDeleteStandard(id);
+          setStandards(res.standards || []);
+          onToast(res.ok ? "规范已删除" : res.message || "删除失败");
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async importStandard(name, category, content) {
+        if (isPreview) return;
+        try {
+          const res = await apiImportStandard({ name, category, content });
+          setStandards(res.standards || []);
+          onToast(`已导入「${name}」并永久生效`);
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async saveBlock(blockId, content) {
+        if (isPreview) {
+          setDocument((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  blocks: prev.blocks.map((b) => (b.id === blockId ? { ...b, content } : b)),
+                }
+              : prev,
+          );
+          return;
+        }
+        try {
+          const res = await saveDocumentBlock(projectRef.current, blockId, content);
+          setDocument((prev) => (prev ? { ...prev, blocks: res.blocks, stats: res.stats } : prev));
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async saveSectionContent(sectionId, title, content) {
+        if (isPreview) return;
+        try {
+          await saveDocumentSection(projectRef.current, sectionId, content, title);
+          await refreshDocument();
+          onToast("章节已保存（标题已重新识别）");
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async insertHeading(afterBlockId, title, level = 2) {
+        if (isPreview) return;
+        try {
+          await insertDocumentHeading(projectRef.current, afterBlockId, title, level);
+          await refreshDocument();
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async addSection(title) {
+        if (isPreview) return;
+        try {
+          await addDocumentSection(projectRef.current, title);
+          await refreshDocument();
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async deleteBlock(blockId) {
+        if (isPreview) return;
+        try {
+          await deleteDocumentBlock(projectRef.current, blockId);
+          await refreshDocument();
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
+      async detectStructure(apply) {
+        if (isPreview) return { ok: false, sections: [], message: "预览模式不可用" };
+        try {
+          const res = await detectDocumentStructure(projectRef.current, apply);
+          if (res.ok && apply) {
+            await refreshDocument();
+            onToast(`已按识别结果重建 ${res.sections.length} 个章节`);
+          } else if (res.ok) {
+            onToast(`识别出 ${res.sections.length} 个章节（未应用）`);
+          } else {
+            onToast(res.message || "结构识别失败");
+          }
+          return res;
+        } catch (e) {
+          onToast(String(e));
+          return { ok: false, sections: [], message: String(e) };
+        }
+      },
+      async writeDocument(goal, targets = []) {
+        if (isPreview) return;
+        try {
+          await apiWriteDocument(projectRef.current, goal, targets, activeAttachments, runtimeRef.current);
+          onToast("已交给写作 agent：画布会边写边更新");
+        } catch (e) {
+          onToast(String(e));
+        }
+      },
       setView,
       setConsoleTab,
       toast: onToast,
     }),
-    [refresh, isPreview, onToast],
+    [refresh, isPreview, onToast, activeAttachments, refreshAttachments, refreshDocument, loadStandards],
   );
 
   const state: StudioDerived = {
@@ -474,6 +821,12 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
     activeView,
     consoleTab,
     error,
+    settings,
+    attachments,
+    activeAttachments,
+    document,
+    standards,
+    uploading,
   };
 
   return { state, actions, isPreview, loadMemory: useCallback(async () => {
@@ -493,4 +846,18 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
       onToast(String(e));
     }
   }, [refresh, onToast]) };
+}
+
+/** 读取文件为 base64（去掉 data URL 前缀）。 */
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const raw = String(reader.result || "");
+      const idx = raw.indexOf(",");
+      resolve(idx >= 0 ? raw.slice(idx + 1) : raw);
+    };
+    reader.onerror = () => reject(new Error("读取文件失败"));
+    reader.readAsDataURL(file);
+  });
 }

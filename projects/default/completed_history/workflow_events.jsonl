@@ -2,3 +2,7 @@
 {"interaction_mode":"web","level":"key","message":"workflow 默认暂停，等待继续指令","node":"bootstrap","phase":"startup","runtime_status":"paused","time":"2026-12-16 23:28:50"}
 {"interaction_mode":"web","level":"key","message":"workflow 启动","runtime_status":"starting","time":"2026-12-17 00:19:57"}
 {"interaction_mode":"web","level":"key","message":"workflow 默认暂停，等待继续指令","node":"bootstrap","phase":"startup","runtime_status":"paused","time":"2026-12-17 00:19:57"}
+{"interaction_mode":"web","level":"key","message":"workflow 启动","runtime_status":"starting","time":"2026-12-17 01:52:57"}
+{"interaction_mode":"web","level":"key","message":"workflow 默认暂停，等待继续指令","node":"bootstrap","phase":"startup","runtime_status":"paused","time":"2026-12-17 01:52:57"}
+{"interaction_mode":"web","level":"key","message":"workflow 启动","runtime_status":"starting","time":"2026-12-17 01:56:49"}
+{"interaction_mode":"web","level":"key","message":"workflow 默认暂停，等待继续指令","node":"bootstrap","phase":"startup","runtime_status":"paused","time":"2026-12-17 01:56:49"}
