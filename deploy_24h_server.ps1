@@ -36,15 +36,22 @@ try {
     }
 
     $needRebuild = $Force.IsPresent -or (-not (Test-Path $ExePath))
-    & git @gitArgs fetch origin $Branch 2>&1 | Out-Null
-    if ($LASTEXITCODE -eq 0) {
+    $prevEAP = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    & git @gitArgs fetch origin $Branch *> $null
+    $fetchExit = $LASTEXITCODE
+    $ErrorActionPreference = $prevEAP
+    if ($fetchExit -eq 0) {
         $localHead = (& git rev-parse HEAD).Trim()
         $remoteHead = (& git rev-parse "origin/$Branch").Trim()
         if ($localHead -ne $remoteHead) {
             Write-Log "Update detected: $localHead -> $remoteHead. Pulling..."
             $changedFiles = & git diff --name-only $localHead $remoteHead
-            & git @gitArgs pull --ff-only origin $Branch 2>&1 | Out-Null
-            if ($LASTEXITCODE -ne 0) {
+            $ErrorActionPreference = "Continue"
+            & git @gitArgs pull --ff-only origin $Branch *> $null
+            $pullExit = $LASTEXITCODE
+            $ErrorActionPreference = $prevEAP
+            if ($pullExit -ne 0) {
                 throw "git pull --ff-only failed (local changes conflict?)"
             }
             $needRebuild = $true
@@ -55,7 +62,7 @@ try {
             }
         }
     } else {
-        Write-Log "Warning: git fetch failed, continuing with process watchdog."
+        Write-Log "Warning: git fetch failed (exit $fetchExit), continuing with process watchdog."
     }
 
     if ($needRebuild) {
@@ -90,8 +97,16 @@ try {
             if ($cmd) { $cf = $cmd.Source }
         }
         if ($cf -and (Test-Path $cf)) {
-            $t = Start-Process -FilePath $cf -ArgumentList "tunnel", "--protocol", "http2", "run", $TunnelName -PassThru -WindowStyle Hidden
-            Write-Log "Started cloudflared tunnel '$TunnelName' (PID=$($t.Id))"
+            $tunnelTarget = $TunnelName
+            $cfgPath = Join-Path $env:USERPROFILE ".cloudflared\config.yml"
+            if (Test-Path $cfgPath) {
+                $m = Select-String -Path $cfgPath -Pattern '^\s*tunnel:\s*(\S+)' | Select-Object -First 1
+                if ($m -and $m.Matches.Groups[1].Value) {
+                    $tunnelTarget = $m.Matches.Groups[1].Value.Trim()
+                }
+            }
+            $t = Start-Process -FilePath $cf -ArgumentList "tunnel", "--protocol", "http2", "run", $tunnelTarget -PassThru -WindowStyle Hidden
+            Write-Log "Started cloudflared tunnel '$tunnelTarget' (PID=$($t.Id))"
         } else {
             Write-Log "Warning: cloudflared.exe not found."
         }
