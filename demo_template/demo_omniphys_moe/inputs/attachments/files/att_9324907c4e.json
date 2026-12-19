@@ -1,0 +1,46 @@
+{
+  "benchmark_summary": "Main comparison across 5 multi-physics benchmarks (lower is better for all metrics; 3 random seeds).",
+  "datasets": {
+    "NS-2D-HighRe (Re=1e4, 50-step rollout)": {
+      "FNO":               {"nRMSE": 0.1482, "Rollout50_Err": 0.412, "Energy_KL": 0.284, "PDE_Residual": 0.192, "Div_Violation": 0.0841},
+      "U-NO":              {"nRMSE": 0.1215, "Rollout50_Err": 0.348, "Energy_KL": 0.219, "PDE_Residual": 0.161, "Div_Violation": 0.0712},
+      "F-FNO":             {"nRMSE": 0.1094, "Rollout50_Err": 0.305, "Energy_KL": 0.194, "PDE_Residual": 0.145, "Div_Violation": 0.0640},
+      "GNOT":              {"nRMSE": 0.1180, "Rollout50_Err": 0.331, "Energy_KL": 0.208, "PDE_Residual": 0.153, "Div_Violation": 0.0685},
+      "DPOT-L":            {"nRMSE": 0.0842, "Rollout50_Err": 0.228, "Energy_KL": 0.132, "PDE_Residual": 0.112, "Div_Violation": 0.0493},
+      "MPP-L":             {"nRMSE": 0.0895, "Rollout50_Err": 0.241, "Energy_KL": 0.144, "PDE_Residual": 0.119, "Div_Violation": 0.0521},
+      "GraphCast":         {"nRMSE": 0.0961, "Rollout50_Err": 0.264, "Energy_KL": 0.161, "PDE_Residual": 0.128, "Div_Violation": 0.0574},
+      "FourCastNet-v2":    {"nRMSE": 0.0912, "Rollout50_Err": 0.252, "Energy_KL": 0.149, "PDE_Residual": 0.121, "Div_Violation": 0.0548},
+      "OmniPhys-MoE-Base": {"nRMSE": 0.0541, "Rollout50_Err": 0.136, "Energy_KL": 0.061, "PDE_Residual": 0.048, "Div_Violation": 0.0004},
+      "OmniPhys-MoE-XL":   {"nRMSE": 0.0418, "Rollout50_Err": 0.102, "Energy_KL": 0.039, "PDE_Residual": 0.031, "Div_Violation": 0.0002}
+    },
+    "ShallowWater-Global (72h forecast)": {
+      "FNO":               {"nRMSE": 0.0924, "Rollout50_Err": 0.289},
+      "DPOT-L":            {"nRMSE": 0.0581, "Rollout50_Err": 0.174},
+      "GraphCast":         {"nRMSE": 0.0512, "Rollout50_Err": 0.152},
+      "Pangu-Weather":     {"nRMSE": 0.0538, "Rollout50_Err": 0.161},
+      "ClimaX":            {"nRMSE": 0.0645, "Rollout50_Err": 0.193},
+      "OmniPhys-MoE-Base": {"nRMSE": 0.0394, "Rollout50_Err": 0.108},
+      "OmniPhys-MoE-XL":   {"nRMSE": 0.0312, "Rollout50_Err": 0.084}
+    },
+    "Turb3D-Compressible (Mach=0.75)": {
+      "F-FNO":             {"nRMSE": 0.1620, "Energy_KL": 0.312},
+      "DPOT-L":            {"nRMSE": 0.1185, "Energy_KL": 0.198},
+      "MPP-L":             {"nRMSE": 0.1240, "Energy_KL": 0.214},
+      "OmniPhys-MoE-Base": {"nRMSE": 0.0792, "Energy_KL": 0.094},
+      "OmniPhys-MoE-XL":   {"nRMSE": 0.0635, "Energy_KL": 0.068}
+    },
+    "UrbanTwin-HeatWind (Coupled 4-field)": {
+      "U-NO":              {"nRMSE": 0.1310, "Temp_MAE_K": 1.18, "Wind_MAE_ms": 0.89},
+      "DPOT-L":            {"nRMSE": 0.0914, "Temp_MAE_K": 0.84, "Wind_MAE_ms": 0.62},
+      "FourCastNet-v2":    {"nRMSE": 0.0982, "Temp_MAE_K": 0.91, "Wind_MAE_ms": 0.68},
+      "OmniPhys-MoE-Base": {"nRMSE": 0.0588, "Temp_MAE_K": 0.49, "Wind_MAE_ms": 0.37},
+      "OmniPhys-MoE-XL":   {"nRMSE": 0.0462, "Temp_MAE_K": 0.36, "Wind_MAE_ms": 0.28}
+    },
+    "GrayScott-RD (Reaction-Diffusion)": {
+      "FNO":               {"nRMSE": 0.0715, "Rollout50_Err": 0.211},
+      "DPOT-L":            {"nRMSE": 0.0432, "Rollout50_Err": 0.126},
+      "OmniPhys-MoE-Base": {"nRMSE": 0.0268, "Rollout50_Err": 0.072},
+      "OmniPhys-MoE-XL":   {"nRMSE": 0.0195, "Rollout50_Err": 0.051}
+    }
+  }
+}

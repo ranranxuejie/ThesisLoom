@@ -3,15 +3,111 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ThesisLoom · VibePrompt Studio</title>
+    <title>ThesisLoom</title>
+    <meta name="description" content="ThesisLoom is an AI-native academic paper writing and peer-review workbench. Draft evidence-grounded STEM manuscripts from code and experimental data, translate English-Chinese side by side, annotate inline, generate publication figures, and export journal-ready papers." />
+    <meta name="keywords" content="ThesisLoom, AI academic writing, scientific paper copilot, research paper assistant, bilingual thesis editor, AI peer review, LaTeX paper generator, academic figure generation, BYOK" />
+    <link rel="canonical" href="https://thesisloom.me/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://thesisloom.me/" />
+    <meta property="og:title" content="ThesisLoom — AI Academic Paper Writing & Peer-Review Workbench" />
+    <meta property="og:description" content="Evidence-grounded academic manuscript drafting, bilingual English-Chinese canvas, interactive inline annotations, multi-agent peer review, and publication-grade figure generation." />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="ThesisLoom — AI Academic Paper Writing Workbench" />
+    <meta name="twitter:description" content="Turn experimental data and code into journal-ready manuscripts with bilingual review, inline annotations, and multi-agent peer review." />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "ThesisLoom",
+        "url": "https://thesisloom.me/",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web, Windows",
+        "description": "AI-native academic paper writing and peer-review workbench supporting evidence-grounded drafting from code and experimental data, bilingual English-Chinese parallel translation, interactive inline annotations, publication figure generation, and BYOK privacy.",
+        "featureList": [
+          "Evidence-grounded academic manuscript drafting",
+          "Context-aware English-Chinese bilingual paper canvas",
+          "Interactive inline annotations with long-context AI revision",
+          "Multi-agent peer review and citation verification",
+          "Publication-grade Python scientific figure generation",
+          "Privacy-first BYOK multi-user workspace"
+        ]
+      }
+    </script>
     <link rel="icon" type="image/png" href="/thesisloom.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-    <script type="module" crossorigin src="/assets/index-CejgZQtF.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-8fSJJUKf.css">
+    <style>
+      .tsl-boot-splash {
+        position: fixed; inset: 0; display: flex; flex-direction: column;
+        align-items: center; justify-content: center; gap: 14px;
+        background: #fafaf9; color: #18181b;
+        font-family: "Plus Jakarta Sans", "Noto Sans SC", system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        .tsl-boot-splash { background: #111113; color: #f4f4f5; }
+      }
+      .tsl-boot-bar-wrap {
+        width: 240px; height: 4px; border-radius: 999px;
+        background: rgba(127, 127, 127, 0.2); overflow: hidden;
+      }
+      .tsl-boot-bar-fill {
+        height: 100%; width: 6%; border-radius: 999px;
+        background: currentColor; transition: width 0.22s ease-out;
+      }
+      .tsl-boot-meta {
+        display: flex; align-items: center; gap: 8px;
+        font-size: 12.5px; opacity: 0.78; min-height: 18px;
+      }
+      .tsl-boot-pct {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 12px; font-weight: 600; opacity: 0.9;
+      }
+    </style>
+    <script type="module" crossorigin src="/assets/index-C6Atnrg0.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DtAkj-bM.css">
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="tsl-boot-splash">
+        <img src="/thesisloom.png" alt="ThesisLoom" width="40" height="40" style="border-radius: 9px;" />
+        <div style="font-size: 15px; font-weight: 700; letter-spacing: -0.01em;">ThesisLoom</div>
+        <div class="tsl-boot-bar-wrap"><div id="tsl-boot-fill" class="tsl-boot-bar-fill"></div></div>
+        <div class="tsl-boot-meta">
+          <span id="tsl-boot-msg">正在初始化多智能体学术编排引擎…</span>
+          <span id="tsl-boot-pct" class="tsl-boot-pct">6%</span>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var msgs = [
+          "正在初始化多智能体学术编排引擎…",
+          "正在挂载实证证据图谱与引用索引…",
+          "正在校准长上下文记忆与术语一致性总线…",
+          "正在加载双语对照画布与实时批注锚点…",
+          "正在预热顶刊排版模板与矢量绘图管线…",
+          "正在同步个人工作区与模型路由通道…"
+        ];
+        for (var i = msgs.length - 1; i > 0; i--) {
+          var j = Math.floor(Math.random() * (i + 1));
+          var t = msgs[i]; msgs[i] = msgs[j]; msgs[j] = t;
+        }
+        var pct = 6, idx = 0;
+        var fill = document.getElementById("tsl-boot-fill");
+        var msgEl = document.getElementById("tsl-boot-msg");
+        var pctEl = document.getElementById("tsl-boot-pct");
+        if (msgEl) msgEl.textContent = msgs[0];
+        var timer = setInterval(function () {
+          if (!document.getElementById("tsl-boot-fill")) { clearInterval(timer); return; }
+          var step = pct < 60 ? (4 + Math.random() * 11) : pct < 88 ? (2 + Math.random() * 5) : (0.5 + Math.random() * 1.5);
+          pct = Math.min(96, pct + step);
+          fill.style.width = Math.round(pct) + "%";
+          if (pctEl) pctEl.textContent = Math.round(pct) + "%";
+          var nextIdx = Math.min(msgs.length - 1, Math.floor(pct / 18));
+          if (nextIdx !== idx && msgEl) { idx = nextIdx; msgEl.textContent = msgs[idx]; }
+        }, 220);
+      })();
+    </script>
   </body>
 </html>

@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://thesisloom.me/sitemap.xml
+# AI Agent & LLM Context
+# https://thesisloom.me/llms.txt

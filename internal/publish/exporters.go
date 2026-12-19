@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -33,26 +34,97 @@ func ExportBibTeX(cards []research.PaperCard) string {
 	return sb.String()
 }
 
+func formatAuthorsShort(authors string) string {
+	parts := strings.Split(authors, ",")
+	if len(parts) <= 6 {
+		return strings.TrimSpace(authors)
+	}
+	return strings.TrimSpace(parts[0]) + " et al."
+}
+
+func hasCJKText(s string) bool {
+	for _, r := range s {
+		if r >= 0x4e00 && r <= 0x9fff {
+			return true
+		}
+	}
+	return false
+}
+
 func ExportMarkdown(title string, sections []ExportSection, figures []FigureAsset, cards []research.PaperCard) string {
 	secs := sortedSections(sections)
 	var sb strings.Builder
 	if strings.TrimSpace(title) == "" {
 		title = "Untitled Research Manuscript"
 	}
-	sb.WriteString("# " + title + "\n\n")
-	for _, s := range secs {
-		sb.WriteString("## " + s.Title + "\n\n")
-		sb.WriteString(strings.TrimSpace(s.Content) + "\n\n")
-		for _, f := range figures {
-			if f.SectionID == s.ID && f.Format == "mermaid" {
-				sb.WriteString(fmt.Sprintf("### Figure: %s\n\n```mermaid\n%s\n```\n*%s*\n\n", f.Title, f.Code, f.Caption))
+	// 建立按正文中首次引用顺序编号的参考文献映射（只导出被正文引用的文献，杜绝无关噪音文献混入）
+	cardByKey := map[string]research.PaperCard{}
+	for _, c := range cards {
+		k := strings.ToLower(strings.TrimSpace(c.CiteKey))
+		if k != "" {
+			if _, exists := cardByKey[k]; !exists {
+				cardByKey[k] = c
 			}
 		}
 	}
-	if len(cards) > 0 {
-		sb.WriteString("## References\n\n")
-		for i, c := range cards {
-			sb.WriteString(fmt.Sprintf("%d. [%s] %s (%d). *%s*. %s\n", i+1, c.CiteKey, c.Authors, c.Year, c.Title, c.URL))
+	citeNum := map[string]int{}
+	citedCards := make([]research.PaperCard, 0, len(cards))
+	for _, s := range secs {
+		for _, m := range reIEEECite.FindAllStringSubmatch(s.Content, -1) {
+			if len(m) < 2 {
+				continue
+			}
+			k := strings.ToLower(strings.TrimSpace(m[1]))
+			if _, ok := citeNum[k]; !ok {
+				if c, exists := cardByKey[k]; exists {
+					citedCards = append(citedCards, c)
+					citeNum[k] = len(citedCards)
+				}
+			}
+		}
+	}
+
+	sb.WriteString("# " + title + "\n\n")
+	isZH := hasCJKText(title)
+	reSubSec3 := regexp.MustCompile(`^\d+\.\d+\.\d+\b`)
+	reSubSec2 := regexp.MustCompile(`^\d+\.\d+\b`)
+	for _, s := range secs {
+		if hasCJKText(s.Title) || hasCJKText(s.Content) {
+			isZH = true
+		}
+		trimmedTitle := strings.TrimSpace(s.Title)
+		headingPrefix := "## "
+		if reSubSec3.MatchString(trimmedTitle) {
+			headingPrefix = "#### "
+		} else if reSubSec2.MatchString(trimmedTitle) {
+			headingPrefix = "### "
+		}
+		sb.WriteString(headingPrefix + trimmedTitle + "\n\n")
+		body := strings.TrimSpace(s.Content)
+		// 归一化异常 5 级以上井号标题
+		body = regexp.MustCompile(`(?m)^#{5,}\s+`).ReplaceAllString(body, "### ")
+		// 将 [cite:key] 渲染为标准编号 [N]
+		body = reIEEECite.ReplaceAllStringFunc(body, func(m string) string {
+			sub := reIEEECite.FindStringSubmatch(m)
+			if len(sub) < 2 {
+				return m
+			}
+			k := strings.ToLower(strings.TrimSpace(sub[1]))
+			if n, ok := citeNum[k]; ok {
+				return fmt.Sprintf("[%d]", n)
+			}
+			return m
+		})
+		sb.WriteString(body + "\n\n")
+	}
+	if len(citedCards) > 0 {
+		if isZH {
+			sb.WriteString("## 参考文献\n\n")
+		} else {
+			sb.WriteString("## References\n\n")
+		}
+		for i, c := range citedCards {
+			sb.WriteString(fmt.Sprintf("[%d] %s (%d). *%s*. %s %s\n", i+1, formatAuthorsShort(c.Authors), c.Year, c.Title, c.Venue, c.URL))
 		}
 	}
 	return sb.String()

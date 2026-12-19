@@ -1,4 +1,5 @@
-// 右栏 Run Console：计划 / 智能体 / 任务 / 上下文 / 记忆 / 附件 / 轨迹
+// 右栏 Run Console：默认只展示科研作者关心的 3 个标签（计划 / 附件 / 记忆），工程诊断标签按需展开
+import { useState } from "react";
 import type { RunConsoleProps } from "./contract";
 import { AttachmentLibrary } from "./AttachmentTray";
 import { BoardPanel } from "./BoardPanel";
@@ -9,18 +10,26 @@ import { SubagentPanel } from "./SubagentPanel";
 import { TracePanel } from "./TracePanel";
 import type { ConsoleTab } from "./types";
 
-const TABS: ReadonlyArray<{ id: ConsoleTab; label: string }> = [
-  { id: "plan", label: "计划" },
+const CORE_TABS: ReadonlyArray<{ id: ConsoleTab; label: string }> = [
+  { id: "plan", label: "进度" },
+  { id: "attachments", label: "附件" },
+  { id: "memory", label: "记忆" },
+];
+
+const DEV_TABS: ReadonlyArray<{ id: ConsoleTab; label: string }> = [
   { id: "agents", label: "智能体" },
   { id: "board", label: "任务" },
   { id: "context", label: "上下文" },
-  { id: "memory", label: "记忆" },
-  { id: "attachments", label: "附件" },
   { id: "trace", label: "轨迹" },
 ];
 
+const DEV_IDS = new Set<ConsoleTab>(["agents", "board", "context", "trace"]);
+
 export function RunConsole({ model, collapsed, onToggleCollapse }: RunConsoleProps) {
   const { state, actions } = model;
+  const [devOpen, setDevOpen] = useState(false);
+  const showDev = devOpen || DEV_IDS.has(state.consoleTab);
+  const tabs = showDev ? [...CORE_TABS, ...DEV_TABS] : CORE_TABS;
 
   const totalSteps = state.plan.length;
   const doneSteps = state.plan.filter((s) => s.status === "done").length;
@@ -56,7 +65,7 @@ export function RunConsole({ model, collapsed, onToggleCollapse }: RunConsolePro
   return (
     <aside className="tsl-console">
       <div className="tsl-console-tabs">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const badge = badgeOf(tab.id);
           return (
             <button
@@ -69,6 +78,16 @@ export function RunConsole({ model, collapsed, onToggleCollapse }: RunConsolePro
             </button>
           );
         })}
+        <button
+          className={`tsl-btn ghost tsl-console-devbtn ${showDev ? "active" : ""}`}
+          title={showDev ? "隐藏工程师诊断标签（智能体/任务/上下文/轨迹）" : "展开工程师诊断标签"}
+          onClick={() => {
+            if (showDev && DEV_IDS.has(state.consoleTab)) actions.setConsoleTab("plan");
+            setDevOpen(!showDev);
+          }}
+        >
+          {showDev ? "精简" : "诊断"}
+        </button>
         <button
           className="tsl-btn ghost icon tsl-console-collapse"
           title="收起右栏 (Ctrl/⌘+J)"

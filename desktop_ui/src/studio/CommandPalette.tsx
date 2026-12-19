@@ -22,12 +22,12 @@ interface PaletteGroup {
 const VIEW_ITEMS: Array<{ view: StudioView; label: string; hint: string }> = [
   { view: "chat", label: "对话", hint: "Ctrl+1" },
   { view: "canvas", label: "论文画布", hint: "Ctrl+2" },
-  { view: "evidence", label: "证据", hint: "Ctrl+3" },
-  { view: "review", label: "审稿", hint: "Ctrl+4" },
-  { view: "publish", label: "导出", hint: "Ctrl+5" },
-  { view: "standards", label: "写作规范", hint: "Ctrl+6" },
-  { view: "attachments", label: "附件库", hint: "上传 / 定位描述" },
-  { view: "settings", label: "设置", hint: "Ctrl+7" },
+  { view: "attachments", label: "附件库", hint: "Ctrl+3" },
+  { view: "evidence", label: "证据", hint: "Ctrl+4" },
+  { view: "review", label: "审稿", hint: "Ctrl+5" },
+  { view: "publish", label: "导出", hint: "Ctrl+6" },
+  { view: "standards", label: "写作规范", hint: "Ctrl+7" },
+  { view: "settings", label: "设置", hint: "Ctrl+8" },
 ];
 
 export function CommandPalette(props: CommandPaletteProps) {
@@ -211,14 +211,17 @@ export function CommandPalette(props: CommandPaletteProps) {
                     <span
                       style={{
                         minWidth: 0,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 6,
                         overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
                       }}
                     >
-                      {item.label}
+                      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {item.label}
+                      </span>
                       {item.sub && (
-                        <span className="tsl-muted" style={{ marginLeft: 6 }}>
+                        <span className={item.sub === "当前" ? "tsl-chip ok" : "tsl-muted"} style={{ flexShrink: 0 }}>
                           {item.sub}
                         </span>
                       )}

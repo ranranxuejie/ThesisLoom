@@ -14,14 +14,15 @@ import (
 const StrictFidelityRule = `STRICT EXPERIMENTAL FIDELITY MANDATE:
 1. NEVER invent, alter, smooth, extrapolate, or fabricate user experimental data, sample sizes, metrics, p-values, ablation numbers, or citations.
 2. Only write conclusions supported by the user's provided results and verified literature. State limitations honestly if an experiment shows modest gains or mixed signals.
-3. Do NOT block or reject a paper demanding "run additional experiments" or "make the method more disruptive". Only list optional experimental improvements under a clearly non-blocking "Optional Future Suggestions" section when they materially affect journal/conference acceptance.`
+3. Keep all manuscript headings and prose strictly publication-grade: headings must be concise noun phrases (never full sentences or parenthetical policy disclaimers), and never leak meta-commentary or robotic lead-ins.`
 
 type ModelRouting struct {
-	LeadModel   string `json:"lead_model"`
-	WorkerModel string `json:"worker_model,omitempty"`
-	FastModel   string `json:"fast_model"`
-	EmbedModel  string `json:"embed_model"`
-	RerankModel string `json:"rerank_model"`
+	LeadModel     string `json:"lead_model"`
+	WorkerModel   string `json:"worker_model,omitempty"`
+	ReviewerModel string `json:"reviewer_model,omitempty"`
+	FastModel     string `json:"fast_model"`
+	EmbedModel    string `json:"embed_model"`
+	RerankModel   string `json:"rerank_model"`
 }
 
 type WritingProfile struct {
@@ -122,6 +123,9 @@ func Merge(base, override WritingProfile) WritingProfile {
 	}
 	if strings.TrimSpace(override.ModelRouting.WorkerModel) != "" {
 		out.ModelRouting.WorkerModel = strings.TrimSpace(override.ModelRouting.WorkerModel)
+	}
+	if strings.TrimSpace(override.ModelRouting.ReviewerModel) != "" {
+		out.ModelRouting.ReviewerModel = strings.TrimSpace(override.ModelRouting.ReviewerModel)
 	}
 	if strings.TrimSpace(override.ModelRouting.FastModel) != "" {
 		out.ModelRouting.FastModel = strings.TrimSpace(override.ModelRouting.FastModel)

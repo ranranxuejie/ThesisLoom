@@ -8,6 +8,7 @@ import {
   fetchModelRouting,
   fetchRemoteModels,
   saveModelProfile,
+  testModelConn,
   type ModelProfile,
 } from "./api";
 import type { ModelRouting, ModelRoutingPayload, ModelUsage, RuntimeModelSettings } from "./types";
@@ -16,6 +17,7 @@ export interface ModelPickerProps {
   project: string;
   runtime: RuntimeModelSettings;
   usage?: ModelUsage[];
+  inline?: boolean;
   onSaved: (routing: ModelRouting) => void;
   onClose: () => void;
   onToast: (msg: string) => void;
@@ -74,8 +76,8 @@ function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast }: ModelPickerProps) {
-  const [open, setOpen] = useState(false);
+export function ModelPicker({ project, runtime, usage, inline, onSaved, onClose, onToast }: ModelPickerProps) {
+  const [open, setOpen] = useState(Boolean(inline));
   const [profiles, setProfiles] = useState<ModelProfile[]>([]);
   const [activeId, setActiveId] = useState("");
   const [routeInfo, setRouteInfo] = useState<ModelRoutingPayload | null>(null);
@@ -88,6 +90,7 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
   const [hasKey, setHasKey] = useState(false);
   const [lead, setLead] = useState(runtime.model || "");
   const [worker, setWorker] = useState(runtime.worker_model || "");
+  const [reviewer, setReviewer] = useState(runtime.reviewer_model || "");
   const [fast, setFast] = useState(runtime.fast_model || "");
   const [models, setModels] = useState<string[]>([]);
   const [usageRows, setUsageRows] = useState<ModelUsage[]>(usage || []);
@@ -97,9 +100,9 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
   const anchorRef = useRef<HTMLDivElement | null>(null);
 
   const closePanel = useCallback(() => {
-    setOpen(false);
+    if (!inline) setOpen(false);
     onClose();
-  }, [onClose]);
+  }, [inline, onClose]);
 
   const fillFromProfile = (p: ModelProfile) => {
     const prov = normalizeProvider(p.provider);
@@ -109,6 +112,7 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
     setBaseUrl(sanitizeBaseUrl(p.base_url, prov));
     setLead(p.lead_model || "");
     setWorker(p.worker_model || "");
+    setReviewer(p.reviewer_model || "");
     setFast(p.fast_model || "");
     setMasked(p.api_key_masked || "");
     setHasKey(Boolean(p.api_key_masked));
@@ -126,6 +130,7 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
     setBaseUrl(sanitizeBaseUrl(bu, prov));
     setLead(route?.routing?.lead_model || runtime.model || "");
     setWorker(route?.routing?.worker_model || runtime.worker_model || "");
+    setReviewer(route?.routing?.reviewer_model || runtime.reviewer_model || "");
     setFast(route?.routing?.fast_model || runtime.fast_model || "");
     setMasked(route?.provider?.api_key_masked || "");
     setHasKey(Boolean(route?.provider?.has_key));
@@ -150,6 +155,7 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
     setBaseUrl(sanitizeBaseUrl(runtime.base_url, normalizeProvider(runtime.model_provider)));
     setLead(runtime.model || "");
     setWorker(runtime.worker_model || "");
+    setReviewer(runtime.reviewer_model || "");
     setFast(runtime.fast_model || "");
     setMasked("");
     setHasKey(false);
@@ -191,9 +197,14 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
     setBusy("");
   }, [project, runtime, usage]);
 
-  // 点击外部 / Esc 关闭
+  // inline 模式下挂载即自动加载配置列表
   useEffect(() => {
-    if (!open) return;
+    if (inline) void openPanel();
+  }, [inline, openPanel]);
+
+  // 点击外部 / Esc 关闭（仅浮层模式）
+  useEffect(() => {
+    if (!open || inline) return;
     const onDown = (e: MouseEvent) => {
       const el = anchorRef.current;
       if (el && e.target instanceof Node && !el.contains(e.target)) closePanel();
@@ -249,7 +260,11 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
     setStatus("");
     setBusy("models");
     try {
-      const res = await fetchRemoteModels(project);
+      const res = await fetchRemoteModels(project, {
+        baseUrl: effectiveBaseUrl,
+        apiKey: apiKey.trim(),
+        refresh: true,
+      });
       if (!res.ok) {
         setErr(res.message || "拉取模型列表失败");
         return;
@@ -257,7 +272,7 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
       const list = (res.models || []).map((m) => String(m).trim()).filter(Boolean);
       setModels(list);
       if (list.length === 0) setErr("后端返回空模型列表，可直接手填模型 ID");
-      else setStatus(`已拉取 ${list.length} 个模型`);
+      else setStatus(res.cached ? `已加载本地缓存 ${list.length} 个模型` : `已拉取 ${list.length} 个模型`);
     } finally {
       setBusy("");
     }
@@ -266,6 +281,7 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
   const fallbackRouting = (p?: ModelProfile | null): ModelRouting => ({
     lead_model: p?.lead_model || lead.trim() || runtime.model,
     worker_model: p?.worker_model || worker.trim(),
+    reviewer_model: p?.reviewer_model || reviewer.trim() || undefined,
     fast_model: p?.fast_model || fast.trim() || p?.lead_model || lead.trim() || runtime.model,
     embed_model: routeInfo?.routing?.embed_model || "",
     rerank_model: routeInfo?.routing?.rerank_model || "",
@@ -302,6 +318,7 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
       api_key: apiKey.trim() || undefined,
       lead_model: lead.trim(),
       worker_model: worker.trim(),
+      reviewer_model: reviewer.trim() || undefined,
       fast_model: fast.trim() || undefined,
     });
     let list = res.profiles || [];
@@ -426,19 +443,43 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
     ? `规划模型：${leadLabel}\n执行模型：${workerLabel}\n点击管理 API 配置`
     : `规划模型：${leadLabel}\n点击管理 API 配置`;
 
+  const actualLead = (runtime.model || routeInfo?.routing?.lead_model || "").trim();
+  const actualWorker = (runtime.worker_model || routeInfo?.routing?.worker_model || "").trim();
   const routeMatchedId =
-    (routeInfo?.routing?.lead_model &&
+    (actualLead &&
       profiles.find(
         (p) =>
-          p.lead_model === routeInfo.routing.lead_model &&
-          p.worker_model === (routeInfo.routing.worker_model || "") &&
-          (!trimUrl(routeInfo.provider?.base_url || "") ||
-            trimUrl(p.base_url) === trimUrl(routeInfo.provider?.base_url || "")),
+          p.lead_model === actualLead &&
+          (!actualWorker || p.worker_model === actualWorker || (!p.worker_model && actualWorker === actualLead)),
       )?.id) ||
     "";
-  const effectiveId = profiles.some((p) => p.id === activeId) ? activeId : routeMatchedId;
+  // 只有当配置档与当前项目顶栏展示的实际生效模型一致时才标「当前生效」
+  const effectiveId = actualLead ? routeMatchedId : profiles.some((p) => p.id === activeId) ? activeId : "";
   const canApply = Boolean(profileId && project && !busyAny && !urlBlocked);
   const canSave = !busyAny && !urlBlocked;
+
+  const runConnTest = async () => {
+    setErr("");
+    setStatus("");
+    try {
+      const res = await testModelConn({
+        ...runtime,
+        model_provider: provider === "deepseek" ? "deepseek" : "base_url",
+        base_url: trimUrl(baseUrl),
+        model_api_key: apiKey.trim() || runtime.model_api_key,
+        model: lead.trim() || runtime.model,
+        worker_model: worker.trim() || runtime.worker_model,
+      });
+      if (res.ok) {
+        setStatus(res.message || "连接测试通过 ✓");
+        onToast("模型连接测试通过");
+      } else {
+        setErr(res.message || "连接测试失败");
+      }
+    } catch (e) {
+      setErr(`连接失败：${errText(e)}`);
+    }
+  };
 
   const renderModelField = (
     kind: "lead" | "worker",
@@ -482,32 +523,59 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
 
   return (
     <div className="tsl-modelpop-anchor" ref={anchorRef}>
-      <button
-        type="button"
-        className={`tsl-chip mono tsl-modelpop-trigger${open ? " open" : ""}`}
-        title={triggerTitle}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => {
-          if (open) closePanel();
-          else void openPanel();
-        }}
-      >
-        <span className="tsl-modelpop-trigger-text">{triggerText}</span>
-        <span className="tsl-modelpop-caret">▾</span>
-      </button>
+      {!inline && (
+        <button
+          type="button"
+          className={`tsl-chip mono tsl-modelpop-trigger${open ? " open" : ""}`}
+          title={triggerTitle}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => {
+            if (open) closePanel();
+            else void openPanel();
+          }}
+        >
+          <span className="tsl-modelpop-trigger-text">{triggerText}</span>
+          <span className="tsl-modelpop-caret">▾</span>
+        </button>
+      )}
 
-      {open && (
+      {(open || inline) && (
         <div
-          className="tsl-modelpop"
-          role="dialog"
+          className={inline ? "tsl-modelpop tsl-modelpop-inline" : "tsl-modelpop"}
+          role={inline ? "region" : "dialog"}
           aria-label="模型与 API 配置"
+          style={
+            inline
+              ? {
+                  position: "static",
+                  width: "100%",
+                  maxWidth: "none",
+                  boxShadow: "none",
+                  border: "none",
+                  padding: 0,
+                  marginTop: 4,
+                  background: "transparent",
+                }
+              : undefined
+          }
           onPointerDown={(e) => e.stopPropagation()}
           onDoubleClick={(e) => e.stopPropagation()}
         >
-          <div className="tsl-modelpop-head">
-            <strong className="tsl-modelpop-title">模型配置</strong>
-            <span className="tsl-muted">多套 API 配置，规划/执行模型分开</span>
+          {!inline && (
+            <div className="tsl-modelpop-head">
+              <strong className="tsl-modelpop-title">模型配置</strong>
+              <span className="tsl-muted">多套 API 配置，规划/执行模型分开</span>
+            </div>
+          )}
+
+          <div className="tsl-modelpop-truth">
+            <span className="tsl-chip ok">当前项目生效</span>
+            <span className="tsl-mono" style={{ fontSize: 12 }}>
+              规划 {leadLabel}
+              {workerLabel && workerLabel !== leadLabel ? ` · 执行 ${workerLabel}` : ""}
+              {runtime.reviewer_model ? ` · 审稿 ${runtime.reviewer_model}` : ""}
+            </span>
           </div>
 
           <div className="tsl-modelpop-body">
@@ -585,14 +653,9 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
                 className={`tsl-input${provider === "deepseek" ? " tsl-modelpop-readonly" : ""}`}
                 value={provider === "deepseek" ? DEEPSEEK_BASE_URL : baseUrl}
                 readOnly={provider === "deepseek"}
-                placeholder="https://agi.tongji.edu.cn/v1"
+                placeholder="https://api.openai.com/v1"
                 onChange={(e) => setBaseUrl(e.target.value)}
               />
-              <span className="tsl-modelpop-note">
-                {provider === "deepseek"
-                  ? "DeepSeek 官方端点固定，无需修改"
-                  : "默认同济端点，可改为任意 OpenAI 兼容端点"}
-              </span>
               {urlBlocked && <div className="tsl-modelpop-err">{BLOCKED_ENDPOINT_MESSAGE}</div>}
             </div>
 
@@ -606,20 +669,32 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
                 type="password"
                 autoComplete="off"
                 value={apiKey}
-                placeholder={masked || (hasKey ? "已保存 Key，留空表示不修改" : "sk-...")}
+                placeholder={masked || (hasKey ? "已保存，留空不修改" : "sk-...")}
                 onChange={(e) => setApiKey(e.target.value)}
               />
               <span className="tsl-modelpop-note">
                 {masked
-                  ? `已保存：${masked} · 留空表示不修改`
-                  : hasKey
-                    ? "已保存 Key · 留空表示不修改"
-                    : "留空表示不修改"}
+                  ? `已保存：${masked} · API Key 仅保存在您本地浏览器`
+                  : "API Key 仅保存在您本地浏览器"}
               </span>
             </div>
 
             {renderModelField("lead", lead, setLead, "例如 DeepSeek-V4.1-Flash")}
             {renderModelField("worker", worker, setWorker, "例如 Qwen3.8-Flash-Next")}
+
+            <div className="tsl-modelpop-row">
+              <label className="tsl-modelpop-label" htmlFor="tsl-modelpop-reviewer">
+                独立审稿模型（可选，异构盲审避免同源盲区；留空沿用规划模型）
+              </label>
+              <input
+                id="tsl-modelpop-reviewer"
+                className="tsl-input"
+                list={DATALIST_ID}
+                value={reviewer}
+                placeholder="例如 claude-3-7-sonnet / gpt-4o / qwen-max（留空则沿用规划模型）"
+                onChange={(e) => setReviewer(e.target.value)}
+              />
+            </div>
 
             <div className="tsl-modelpop-row">
               <label className="tsl-modelpop-label" htmlFor="tsl-modelpop-fast">
@@ -654,6 +729,9 @@ export function ModelPicker({ project, runtime, usage, onSaved, onClose, onToast
             <div className="tsl-modelpop-foot-left">
               <button className="tsl-btn" onClick={() => void pullModels()} disabled={busyAny || !project}>
                 {busy === "models" ? "拉取中…" : "拉取模型列表"}
+              </button>
+              <button className="tsl-btn ghost" onClick={() => void runConnTest()} disabled={busyAny}>
+                测试连接
               </button>
               <span className="tsl-modelpop-note">
                 {models.length > 0 ? `${models.length} 个可选` : "未拉取时可手填"}

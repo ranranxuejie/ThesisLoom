@@ -29,7 +29,7 @@ func leadArchitectTools() []map[string]any {
 			},
 		}
 	}
-	return []map[string]any{
+	baseTools := []map[string]any{
 		fn("save_writing_preference", "Persist a user writing preference, style constraint, forbidden phrase, target venue, or terminology rule so future turns and new chats remember it automatically.", map[string]any{
 			"rule":         map[string]any{"type": "string", "description": "Writing rule or stylistic preference to remember permanently."},
 			"scope":        map[string]any{"type": "string", "enum": []string{"global", "project"}},
@@ -64,20 +64,32 @@ func leadArchitectTools() []map[string]any {
 			"instruction":    map[string]any{"type": "string"},
 			"attachment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Reference attachments to carry into this drafting task (ids from list_attachments)."},
 		}, []string{"instruction"}),
-		fn("propose_section_patch", "Propose a surgical Diff patch (pending user Accept/Reject) for a specific section or selected quote. Ideal for revision or polish turns.", map[string]any{
+		fn("propose_section_patch", "Propose ONE atomic surgical Diff patch (pending user Accept/Reject) for a single contiguous excerpt (`selected_quote` must appear verbatim in the current section). IMPORTANT: To modify two separate places in the same section, make two separate propose_section_patch calls rather than cramming multiple fixes into one selected_quote.", map[string]any{
 			"section_id":     map[string]any{"type": "string"},
 			"selected_quote": map[string]any{"type": "string"},
 			"instruction":    map[string]any{"type": "string"},
 			"rebuttal_reply": map[string]any{"type": "string"},
 			"attachment_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Reference attachments that ground this patch (ids from list_attachments)."},
 		}, []string{"section_id", "instruction"}),
-		fn("run_peer_review", "Launch 3 independent peer-reviewers (writing editor, claim-data fidelity checker, literature reviewer) plus Meta-Summary & Rebuttal draft.", map[string]any{}, nil),
-		fn("generate_figure", "Generate a monochrome academic SVG or Mermaid diagram for the paper.", map[string]any{
-			"title":       map[string]any{"type": "string"},
-			"description": map[string]any{"type": "string"},
-			"format":      map[string]any{"type": "string", "enum": []string{"svg", "mermaid"}},
-			"section_id":  map[string]any{"type": "string"},
-		}, []string{"title", "description"}),
+		fn("run_peer_review", "Launch 2-4 dynamic specialized peer-reviewers (method/math, claim-data fidelity, experimental fairness/stats, narrative/citations) plus Meta-Summary & Rebuttal draft.", map[string]any{}, nil),
+		fn("insert_figure_placeholder", "Insert a structured figure placeholder block into a manuscript section when the user has not prepared the figure yet. Clearly specifies what figure belongs here (modules, axes, data comparisons) AND provides a ready-to-use AI image generation prompt (no SVG/Mermaid).", map[string]any{
+			"section_id":      map[string]any{"type": "string", "description": "Target section id where the figure placeholder should be placed (e.g. method, experiments)."},
+			"figure_id":       map[string]any{"type": "string", "description": "Figure label such as Fig. 1 or Fig. 2."},
+			"caption":         map[string]any{"type": "string", "description": "Academic figure caption."},
+			"what_to_put":     map[string]any{"type": "string", "description": "Clear instructions telling the user exactly what visual content, modules, axes, or experimental comparisons should be placed here."},
+			"ai_image_prompt": map[string]any{"type": "string", "description": "Detailed, copy-ready prompt for an AI image generator (Nano Banana / Midjourney / Scientific Figure AI) to generate this figure."},
+		}, []string{"section_id", "figure_id", "caption", "what_to_put", "ai_image_prompt"}),
+		fn("set_paper_title", "Finalize or refine the paper title AFTER drafting the manuscript, updating both the blackboard and the paper canvas document tree.", map[string]any{
+			"title":     map[string]any{"type": "string", "description": "Final publication-grade paper title."},
+			"rationale": map[string]any{"type": "string", "description": "Brief rationale for why this title best captures the completed paper's core contribution."},
+		}, []string{"title"}),
+		fn("spawn_custom_subagent", "Dynamically design and launch a specialized subagent with a custom role and system prompt (NOT restricted to built-in roles). Use this whenever a task benefits from dedicated deep reasoning, e.g., Code-to-Math Analyst, Formula Verifier, Ablation Storyteller, Cross-Paper Contrast Reviewer, or Academic Style Editor.", map[string]any{
+			"role":              map[string]any{"type": "string", "description": "Custom specialist role name (e.g. 'CodeToMathAnalyst', 'AblationNarrator', 'StyleEditor')."},
+			"system_prompt":     map[string]any{"type": "string", "description": "Tailored system prompt defining this subagent's expertise and output contract."},
+			"task":              map[string]any{"type": "string", "description": "Concrete task and deliverable for this subagent."},
+			"attachment_ids":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional subset of attachment ids; leave empty to automatically pass all ready attachments."},
+			"max_output_tokens": map[string]any{"type": "integer", "description": "Optional max output tokens for this subagent."},
+		}, []string{"role", "task"}),
 		fn("audit_consistency", "Audit numeric values across all drafted sections against user raw experimental results.", map[string]any{}, nil),
 		fn("query_knowledge_base", "Hybrid BM25 + dense retrieval over the project's local inputs and verified PaperCards. Returns doc_id + snippet; cite using [cite:doc_id]. Call this BEFORE asserting literature claims.", map[string]any{
 			"query": map[string]any{"type": "string"},
@@ -139,7 +151,33 @@ func leadArchitectTools() []map[string]any {
 		fn("read_standard", "Read the full text of one writing standard by id.", map[string]any{
 			"standard_id": map[string]any{"type": "string"},
 		}, []string{"standard_id"}),
+		fn("update_plan", "Create or update the explicit multi-step research & writing plan shown to the user. Always call this first for complex tasks (e.g., codebase analysis -> literature search -> outline -> parallel drafting -> consistency audit) and update step statuses as you progress.", map[string]any{
+			"steps": map[string]any{
+				"type": "array",
+				"items": map[string]any{
+					"type": "object",
+					"properties": map[string]any{
+						"id":     map[string]any{"type": "string"},
+						"title":  map[string]any{"type": "string"},
+						"status": map[string]any{"type": "string", "enum": []string{"pending", "running", "done", "failed"}},
+						"detail": map[string]any{"type": "string"},
+					},
+					"required": []string{"title", "status"},
+				},
+			},
+		}, []string{"steps"}),
+		fn("list_local_files", "List files in a local codebase or experiment directory provided by the user (e.g., model.py, train_eval.py, results/*.json). Use this to inspect the user's implementation before summarizing methods or designing the paper outline.", map[string]any{
+			"path":      map[string]any{"type": "string", "description": "Absolute or workspace-relative path to the local directory or file."},
+			"max_depth": map[string]any{"type": "integer", "description": "Maximum directory traversal depth (default 4, max 8)."},
+		}, []string{"path"}),
+		fn("read_local_file", "Read a local source code, config, or experiment result file with line numbers. Use this to extract exact model architecture, equations, hyperparameters, and metrics directly from the user's codebase.", map[string]any{
+			"path":       map[string]any{"type": "string", "description": "Absolute path to the file to read."},
+			"start_line": map[string]any{"type": "integer", "description": "1-based start line (default 1)."},
+			"end_line":   map[string]any{"type": "integer", "description": "1-based end line (inclusive, max 800 lines per call)."},
+		}, []string{"path"}),
 	}
+	// v4.5: Python verification, publication figure engine, metadata & dynamic venue templates
+	return append(baseTools, leadArchitectV45Tools(fn)...)
 }
 
 // leadToolNames 返回当前可见工具名，用于按可见性渲染 tool guidance 段。
@@ -147,12 +185,15 @@ func leadToolNames() []string {
 	return []string{
 		"save_writing_preference", "set_paper_mode", "update_outline",
 		"run_deep_research", "draft_sections", "propose_section_patch",
-		"run_peer_review", "generate_figure", "audit_consistency",
+		"run_peer_review", "insert_figure_placeholder", "set_paper_title", "spawn_custom_subagent", "audit_consistency",
 		"query_knowledge_base", "read_draft_section",
 		"search_claims", "search_past_decisions", "search_memory",
 		"write_paper", "read_document", "edit_document", "detect_structure",
 		"list_attachments", "read_attachment", "describe_attachment", "set_active_attachments",
 		"list_standards", "read_standard",
+		"update_plan", "list_local_files", "read_local_file",
+		"run_python_script", "generate_python_figure", "update_paper_metadata", "build_venue_template",
+		"translate_manuscript", "process_annotations",
 	}
 }
 
@@ -286,12 +327,21 @@ func (m *Manager) executeLeadTool(
 		}
 		m.SyncAttachments(slug)
 		res, err := m.RunDocumentWriting(ctx, slug, goal, constraints, targets, attIDs, *effProf, baseReq, workerModel)
+		gate := m.EvaluateManuscriptGate(slug)
 		if err != nil {
-			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
+			payload, _ := json.Marshal(map[string]any{
+				"ok": false, "error": err.Error(), "applied_blocks": safeApplied(res),
+				"empty_sections": gate.EmptySections, "truncated_sections": gate.TruncatedSections,
+				"directional_issues": gate.DirectionalIssues, "missing_figures": gate.MissingFigures,
+			})
+			return string(payload)
 		}
+		okFlag := len(res.Errors) == 0 && len(gate.TruncatedSections) == 0
 		payload, _ := json.Marshal(map[string]any{
-			"ok": true, "applied_blocks": res.Applied, "steps": res.Steps,
+			"ok": okFlag, "applied_blocks": res.Applied, "steps": res.Steps,
 			"summary": res.Summary, "tokens": res.Tokens, "errors": res.Errors,
+			"empty_sections": gate.EmptySections, "truncated_sections": gate.TruncatedSections,
+			"directional_issues": gate.DirectionalIssues, "missing_figures": gate.MissingFigures,
 		})
 		return string(payload)
 
@@ -518,10 +568,23 @@ func (m *Manager) executeLeadToolSwarm(
 		inst := strArg("instruction", "Draft clearly and faithfully from provided results.")
 		// v4：不再按章节套固定提示词，统一走文档树写作 agent
 		res, err := m.RunDocumentWriting(ctx, slug, inst, "严格保留用户实验数据，不得改写数字。", ids, attIDs, *effProf, baseReq, workerModel)
+		gate := m.EvaluateManuscriptGate(slug)
 		if err != nil {
-			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
+			payload, _ := json.Marshal(map[string]any{
+				"ok": false, "error": err.Error(), "updated_blocks": safeApplied(res),
+				"empty_sections": gate.EmptySections, "truncated_sections": gate.TruncatedSections,
+				"directional_issues": gate.DirectionalIssues,
+			})
+			return string(payload)
 		}
-		return fmt.Sprintf(`{"ok":true,"updated_blocks":%d,"summary":%q}`, res.Applied, clipText(res.Summary, 200))
+		okFlag := len(res.Errors) == 0 && len(gate.TruncatedSections) == 0
+		payload, _ := json.Marshal(map[string]any{
+			"ok": okFlag, "updated_blocks": res.Applied, "summary": clipText(res.Summary, 200),
+			"errors": res.Errors, "empty_sections": gate.EmptySections,
+			"truncated_sections": gate.TruncatedSections, "directional_issues": gate.DirectionalIssues,
+			"missing_figures": gate.MissingFigures,
+		})
+		return string(payload)
 
 	case "propose_section_patch":
 		secID := strArg("section_id", "intro")
@@ -549,16 +612,81 @@ func (m *Manager) executeLeadToolSwarm(
 		}
 		return fmt.Sprintf(`{"ok":true,"round":%d,"meta_summary":%q}`, round.Round, round.MetaSummary)
 
-	case "generate_figure":
-		title := strArg("title", "Architecture Overview")
-		desc := strArg("description", title)
-		format := strArg("format", "svg")
+	case "insert_figure_placeholder":
 		secID := strArg("section_id", "method")
-		fig, err := m.RunFigureWorker(ctx, slug, title, desc, format, secID, baseReq, workerModel)
+		figID := strArg("figure_id", "Fig. 1")
+		caption := strArg("caption", "Figure Caption")
+		whatToPut := strArg("what_to_put", "")
+		aiPrompt := strArg("ai_image_prompt", "")
+		placeholder := fmt.Sprintf(
+			"> **[图片占位符 · %s] %s**\n>\n> - **建议放置内容**：%s\n> - **AI 绘图提示词（可直接复制生成）**：`%s`",
+			figID, caption, whatToPut, aiPrompt,
+		)
+		marker := fmt.Sprintf("[图片占位符 · %s]", figID)
+		// 单写路径 + 幂等去重：只更新 Blackboard 目标章节（绝不双写导致重复占位符）
+		updated := false
+		_, _ = m.WithBlackboard(slug, func(bb *Blackboard) error {
+			for i := range bb.Sections {
+				if bb.Sections[i].ID == secID || strings.EqualFold(bb.Sections[i].Title, secID) {
+					if strings.Contains(bb.Sections[i].Content, marker) {
+						updated = true
+						return nil
+					}
+					bb.Sections[i].Content = strings.TrimSpace(bb.Sections[i].Content) + "\n\n" + placeholder + "\n"
+					bb.Sections[i].WordCount = len([]rune(bb.Sections[i].Content))
+					updated = true
+					break
+				}
+			}
+			return nil
+		})
+		if updated {
+			if bb, e := LoadBlackboard(slug); e == nil && bb != nil {
+				m.publishDocument(slug, bb)
+			}
+		}
+		return fmt.Sprintf(`{"ok":true,"figure_id":%q,"section_id":%q,"inserted":%v}`, figID, secID, updated)
+
+	case "set_paper_title":
+		newTitle := strArg("title", "")
+		rationale := strArg("rationale", "")
+		if newTitle == "" {
+			return `{"ok":false,"error":"title is required"}`
+		}
+		if doc, err := m.LoadDocument(slug); err == nil && doc != nil {
+			doc.Title = newTitle
+			_ = m.SaveDocument(slug, doc, true)
+		}
+		_, _ = m.WithBlackboard(slug, func(bb *Blackboard) error {
+			bb.Title = newTitle
+			return nil
+		})
+		m.Events.Publish(events.Event{
+			Project: slug, Type: "document_updated", Agent: "LeadArchitect",
+			Message: "已定稿论文题目：" + newTitle,
+			Data:    map[string]any{"title": newTitle, "rationale": rationale},
+		})
+		return fmt.Sprintf(`{"ok":true,"title":%q,"rationale":%q}`, newTitle, rationale)
+
+	case "spawn_custom_subagent":
+		role := strArg("role", "SpecialistAgent")
+		sysPrompt := strArg("system_prompt", "")
+		task := strArg("task", "")
+		maxOut := intArg(args["max_output_tokens"], 0)
+		var attIDs []string
+		if rawAtt, ok := args["attachment_ids"].([]any); ok {
+			for _, x := range rawAtt {
+				if s, ok2 := x.(string); ok2 && strings.TrimSpace(s) != "" {
+					attIDs = append(attIDs, strings.TrimSpace(s))
+				}
+			}
+		}
+		resText, err := m.RunCustomSubagent(ctx, slug, role, sysPrompt, task, attIDs, maxOut, baseReq, workerModel)
 		if err != nil {
 			return fmt.Sprintf(`{"ok":false,"error":%q}`, err.Error())
 		}
-		return fmt.Sprintf(`{"ok":true,"figure_id":%q,"format":%q,"title":%q}`, fig.ID, fig.Format, fig.Title)
+		payload, _ := json.Marshal(map[string]any{"ok": true, "role": role, "output": resText})
+		return string(payload)
 
 	case "audit_consistency":
 		issues, err := m.RunAuditWorker(slug)
@@ -640,7 +768,54 @@ func (m *Manager) executeLeadToolSwarm(
 		payload, _ := json.Marshal(rows)
 		return fmt.Sprintf(`{"ok":true,"count":%d,"memory":%s}`, len(rows), string(payload))
 
+	case "update_plan":
+		rawSteps, _ := args["steps"].([]any)
+		steps := make([]PlanStep, 0, len(rawSteps))
+		for i, item := range rawSteps {
+			mp, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			id := strings.TrimSpace(fmt.Sprint(mp["id"]))
+			if id == "" || id == "<nil>" {
+				id = fmt.Sprintf("plan_%d", i+1)
+			}
+			title := strings.TrimSpace(fmt.Sprint(mp["title"]))
+			status := strings.TrimSpace(fmt.Sprint(mp["status"]))
+			if status == "" || status == "<nil>" {
+				status = "pending"
+			}
+			detail := strings.TrimSpace(fmt.Sprint(mp["detail"]))
+			if detail == "<nil>" {
+				detail = ""
+			}
+			if title != "" && title != "<nil>" {
+				steps = append(steps, PlanStep{ID: id, Title: title, Status: status, Detail: detail})
+			}
+		}
+		if len(steps) > 0 {
+			_, _ = m.WithBlackboard(slug, func(bb *Blackboard) error {
+				bb.Plan = steps
+				return nil
+			})
+			m.Events.Publish(events.Event{Project: slug, Type: "plan_updated", Agent: "LeadArchitect", Message: fmt.Sprintf("更新执行计划（%d 步）", len(steps)), Data: map[string]any{"plan": steps}})
+		}
+		return fmt.Sprintf(`{"ok":true,"step_count":%d}`, len(steps))
+
+	case "list_local_files":
+		res := execListLocalFiles(strArg("path", ""), intArg(args["max_depth"], 4))
+		payload, _ := json.Marshal(res)
+		return string(payload)
+
+	case "read_local_file":
+		res := execReadLocalFile(strArg("path", ""), intArg(args["start_line"], 1), intArg(args["end_line"], 0))
+		payload, _ := json.Marshal(res)
+		return string(payload)
+
 	default:
+		if handled, out := m.execV45LeadTool(ctx, slug, name, args, strArg, baseReq, workerModel); handled {
+			return out
+		}
 		return fmt.Sprintf(`{"ok":false,"error":"unknown tool %s"}`, name)
 	}
 }

@@ -19,7 +19,7 @@ import (
 
 func handleV33GET(w http.ResponseWriter, r *http.Request, p string) bool {
 	q := r.URL.Query()
-	slug := resolveStudioProject(q.Get("project"))
+	slug := resolveProjectForRequest(r, q.Get("project"))
 
 	switch p {
 	case "/api/v3/settings":
@@ -51,7 +51,7 @@ func handleV33GET(w http.ResponseWriter, r *http.Request, p string) bool {
 }
 
 func handleV33POST(w http.ResponseWriter, r *http.Request, p string, payload map[string]any) bool {
-	slug := resolveStudioProject(asStr(payload["project"]))
+	slug := resolveProjectForRequest(r, asStr(payload["project"]))
 
 	switch p {
 	case "/api/v3/settings":

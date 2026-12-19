@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -14,6 +15,9 @@ import (
 	"thesisloom/internal/paths"
 	"thesisloom/internal/profile"
 )
+
+// bbStoreMu 串行化黑板磁盘读写，防止 Windows 并发 Rename/ReadFile 触发共享冲突误判文件缺失导致正文被清空。
+var bbStoreMu sync.RWMutex
 
 func BlackboardPath(slug string) string {
 	safe := paths.SafeProjectName(slug)
@@ -36,9 +40,24 @@ func defaultSections() []SectionDoc {
 func LoadBlackboard(slug string) (*Blackboard, error) {
 	safe := paths.SafeProjectName(slug)
 	p := BlackboardPath(safe)
-	if b, err := os.ReadFile(p); err == nil {
+
+	bbStoreMu.RLock()
+	var (
+		b   []byte
+		err error
+	)
+	for attempt := 0; attempt < 5; attempt++ {
+		b, err = os.ReadFile(p)
+		if err == nil || os.IsNotExist(err) {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	bbStoreMu.RUnlock()
+
+	if err == nil {
 		var bb Blackboard
-		if json.Unmarshal(b, &bb) == nil && bb.ProjectSlug != "" {
+		if uerr := json.Unmarshal(b, &bb); uerr == nil && bb.ProjectSlug != "" {
 			bb.Mode = NormalizePaperMode(string(bb.Mode))
 			if len(bb.Sections) == 0 {
 				bb.Sections = defaultSections()
@@ -46,7 +65,22 @@ func LoadBlackboard(slug string) (*Blackboard, error) {
 			ensureBlackboardDefaults(&bb)
 			return &bb, nil
 		}
+		// 主文件损坏时尝试从 .bak 恢复，绝不用空模板覆盖用户正文！
+		if bak, berr := os.ReadFile(p + ".bak"); berr == nil {
+			var bb Blackboard
+			if json.Unmarshal(bak, &bb) == nil && bb.ProjectSlug != "" {
+				bb.Mode = NormalizePaperMode(string(bb.Mode))
+				ensureBlackboardDefaults(&bb)
+				return &bb, nil
+			}
+		}
+		return nil, fmt.Errorf("blackboard file corrupted: %s", p)
 	}
+	if !os.IsNotExist(err) {
+		// 瞬时 IO / 锁错误绝不能回落到空模板并覆盖磁盘！
+		return nil, fmt.Errorf("read blackboard failed: %w", err)
+	}
+
 	bb := bootstrapBlackboard(safe)
 	_ = SaveBlackboard(bb)
 	return bb, nil
@@ -69,11 +103,27 @@ func SaveBlackboard(bb *Blackboard) error {
 	if err != nil {
 		return err
 	}
-	tmp := p + ".tmp"
+	bbStoreMu.Lock()
+	defer bbStoreMu.Unlock()
+	// 写新文件前保留一份 .bak 备份
+	if cur, rerr := os.ReadFile(p); rerr == nil && len(cur) > 100 {
+		_ = os.WriteFile(p+".bak", cur, 0o644)
+	}
+	tmp := fmt.Sprintf("%s.%d.tmp", p, time.Now().UnixNano())
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
 		return err
 	}
-	return os.Rename(tmp, p)
+	var lastErr error
+	for attempt := 0; attempt < 5; attempt++ {
+		if err := os.Rename(tmp, p); err == nil {
+			return nil
+		} else {
+			lastErr = err
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	_ = os.Remove(tmp)
+	return lastErr
 }
 
 func bootstrapBlackboard(slug string) *Blackboard {
@@ -92,13 +142,10 @@ func bootstrapBlackboard(slug string) *Blackboard {
 	for _, fn := range []string{"existing_material.md", "existing_sections.md", "revision_requests.md"} {
 		if b, err := os.ReadFile(filepath.Join(inputsDir, fn)); err == nil {
 			s := strings.TrimSpace(string(b))
-			if s != "" {
+			if s != "" && !isBoilerplateInputTemplate(s) {
 				rawMat += fmt.Sprintf("\n\n### %s\n%s", fn, s)
 			}
 		}
-	}
-	if title == "" {
-		title = slug
 	}
 	bb := &Blackboard{
 		ProjectSlug:      slug,
@@ -114,6 +161,10 @@ func bootstrapBlackboard(slug string) *Blackboard {
 	}
 	ensureBlackboardDefaults(bb)
 	return bb
+}
+
+func isBoilerplateInputTemplate(s string) bool {
+	return strings.Contains(s, "请在这里粘贴已有") || strings.Contains(s, "在此填写全文改稿要求")
 }
 
 func ensureBlackboardDefaults(bb *Blackboard) {

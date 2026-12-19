@@ -46,6 +46,7 @@ type SectionPatch struct {
 	After           string `json:"after"`
 	RebuttalReply   string `json:"rebuttal_reply,omitempty"`
 	ReviewCommentID string `json:"review_comment_id,omitempty"`
+	AnnotationID    string `json:"annotation_id,omitempty"`
 	Status          string `json:"status"` // pending | accepted | rejected
 	CreatedAt       string `json:"created_at"`
 }
@@ -132,7 +133,7 @@ type ContextMetrics struct {
 	HandoffCount        int     `json:"handoff_count"`
 }
 
-// HarnessStats 是防失控护栏的累计计数。
+// HarnessStats 是防失控护栏的累计计数与最近一次纯大模型推理吞吐统计。
 type HarnessStats struct {
 	TotalRetries      int     `json:"total_retries"`
 	LoopInterceptions int     `json:"loop_interceptions"`
@@ -141,6 +142,8 @@ type HarnessStats struct {
 	StepsTaken        int     `json:"steps_taken"`
 	TokensUsed        int     `json:"tokens_used"`
 	CostUSD           float64 `json:"cost_usd"`
+	LastLLMThroughput float64 `json:"last_llm_tok_per_sec,omitempty"`
+	LastLLMOutputToks int     `json:"last_llm_output_tokens,omitempty"`
 }
 
 // EpisodicEntry 是情景记忆：过去决策 + 用户反馈，用于后续轮次召回。
@@ -259,6 +262,47 @@ type ModelUsage struct {
 	CostUSD      float64 `json:"cost_usd"`
 }
 
+// TranslatedSection 是某一章节的上下文感知对照译文（带原文哈希以检测过时）。
+type TranslatedSection struct {
+	SectionID  string `json:"section_id"`
+	Title      string `json:"title"`
+	Content    string `json:"content"`
+	SourceHash string `json:"source_hash"`
+	UpdatedAt  string `json:"updated_at"`
+}
+
+// TranslationMirror 是整篇论文的对照译本（含全局锁定的专业术语表）。
+type TranslationMirror struct {
+	TargetLang   string                       `json:"target_lang"` // "zh"
+	Title        string                       `json:"title,omitempty"`
+	Glossary     map[string]string            `json:"glossary,omitempty"`
+	Sections     map[string]TranslatedSection `json:"sections"`
+	Model        string                       `json:"model,omitempty"`
+	ContextNotes string                       `json:"context_notes,omitempty"`
+	UpdatedAt    string                       `json:"updated_at"`
+}
+
+// ManuscriptAnnotation 是人类审阅者在画布上通过划词或光标位置留下的交互式批注。
+type ManuscriptAnnotation struct {
+	ID              string   `json:"id"`
+	SectionID       string   `json:"section_id"`
+	SectionTitle    string   `json:"section_title"`
+	BlockID         string   `json:"block_id,omitempty"`
+	AnchorKind      string   `json:"anchor_kind"` // "selection" | "cursor"
+	ViewLang        string   `json:"view_lang"`   // "original" | "zh"
+	SelectedText    string   `json:"selected_text,omitempty"`
+	ContextBefore   string   `json:"context_before,omitempty"`
+	ContextAfter    string   `json:"context_after,omitempty"`
+	Comment         string   `json:"comment"`
+	Status          string   `json:"status"` // "open" | "processing" | "addressed" | "resolved" | "dismissed"
+	AIReply         string   `json:"ai_reply,omitempty"`
+	PatchIDs        []string `json:"patch_ids,omitempty"`
+	ContextDepth    string   `json:"context_depth,omitempty"`    // "local" | "neighbors" | "cross_section" | "full_manuscript"
+	InspectedScopes []string `json:"inspected_scopes,omitempty"` // LLM 主动回看的远距上下文范围
+	CreatedAt       string   `json:"created_at"`
+	UpdatedAt       string   `json:"updated_at"`
+}
+
 type Blackboard struct {
 	ProjectSlug       string                     `json:"project_slug"`
 	Title             string                     `json:"title"`
@@ -293,7 +337,13 @@ type Blackboard struct {
 	// v4：参考附件库与「本轮要带进任务的附件」
 	Attachments       []attach.Attachment `json:"attachments,omitempty"`
 	ActiveAttachments []string            `json:"active_attachments,omitempty"`
+	MutedAttachments  []string            `json:"muted_attachments,omitempty"`
 	// v4：本轮识别出的文档结构版本（用于画布增量刷新）
-	DocumentRevision int    `json:"document_revision,omitempty"`
-	UpdatedAt        string `json:"updated_at"`
+	DocumentRevision int                   `json:"document_revision,omitempty"`
+	// v4.5：论文出版元数据与声明（作者、单位、通讯、基金、CRediT、利益冲突、伦理、模板选择）
+	Metadata     publish.PaperMetadata        `json:"metadata,omitempty"`
+	// v4.6：上下文感知全文对照译本 & 人类交互式划词/光标批注
+	Translations map[string]TranslationMirror `json:"translations,omitempty"`
+	Annotations  []ManuscriptAnnotation       `json:"annotations,omitempty"`
+	UpdatedAt    string                       `json:"updated_at"`
 }

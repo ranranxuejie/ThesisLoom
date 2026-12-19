@@ -15,6 +15,7 @@ import (
 	"thesisloom/internal/research"
 	"thesisloom/internal/review"
 	"thesisloom/internal/standards"
+	"thesisloom/internal/verify"
 )
 
 func (m *Manager) recordTask(slug string, node TaskNode) {
@@ -307,15 +308,17 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 
 // patchRequestInput 是构造局部补丁请求所需的最小上下文（同样便于单测模型路由）。
 type patchRequestInput struct {
-	ProfBlock    string
-	Title        string
-	SectionTitle string
-	Instruction  string
-	RawMaterials string
-	CardsDigest  string
-	BeforeText   string
-	WholeSection bool
-	SectionID    string
+	ProfBlock      string
+	Title          string
+	SectionTitle   string
+	Instruction    string
+	RawMaterials   string
+	CardsDigest    string
+	BeforeText     string
+	PrefixContext  string
+	SuffixContext  string
+	WholeSection   bool
+	SectionID      string
 	// AttachmentsBlock 是选中参考附件的正文段（每个附件已截断），没有则不加。
 	AttachmentsBlock string
 }
@@ -328,21 +331,25 @@ func buildPatchRequest(baseReq llm.CallRequest, workerModel string, in patchRequ
 		req.Model = baseReq.Model
 	}
 	if in.WholeSection {
-		// 整节改写：必须返回完整正文（不是摘要），因此用写作级预算与"完整重写"提示。
 		req.SystemInput = in.ProfBlock +
 			"\nRewrite the COMPLETE section strictly following the user's instruction. Preserve every experimental number verbatim. " +
 			"Keep the same section structure and comparable length. Return ONLY the rewritten section text — every paragraph, no summary, no markdown fences, no commentary."
 		req.UserInput = fmt.Sprintf("Paper Title: %s\nSection: %s\nInstruction: %s\n\nRaw Experimental Results (IMMUTABLE):\n%s\n\nVerified Literature:\n%s\n\nCurrent Section Text (rewrite ALL of it):\n%s",
 			in.Title, in.SectionTitle, in.Instruction, in.RawMaterials, in.CardsDigest, in.BeforeText)
-		req.MaxCompletionTokens = 4000
+		req.MaxCompletionTokens = clampInt(appcfg.Load().MaxOutputTokens, 6144, 12288)
 	} else {
 		req.SystemInput = in.ProfBlock +
 			"\nPerform a surgical edit on ONE excerpt strictly following the user's instruction and preserving all experimental numbers verbatim. " +
-			"Return ONLY the replacement text for that excerpt, roughly the same length as the excerpt. " +
-			"Do NOT return the whole section, other paragraphs, headings, or commentary. No markdown fences."
-		req.UserInput = fmt.Sprintf("Section: %s\nInstruction: %s\nRaw Experimental Results:\n%s\n\nVerified Citations:\n%s\n\nExcerpt to revise (%d 字，只返回这一段的替换文本，长度相当):\n%s",
-			in.SectionTitle, in.Instruction, in.RawMaterials, in.CardsDigest, len([]rune(in.BeforeText)), in.BeforeText)
-		req.MaxCompletionTokens = 2800
+			"Return ONLY the replacement text for the target excerpt (roughly comparable length). " +
+			"CRITICAL: Do NOT repeat any words from the Read-Only Preceding Context or Read-Only Following Context! No headings, no markdown fences, no commentary."
+		ctxBlock := ""
+		if strings.TrimSpace(in.PrefixContext) != "" || strings.TrimSpace(in.SuffixContext) != "" {
+			ctxBlock = fmt.Sprintf("\n\nRead-Only Preceding Context (DO NOT REPEAT):\n...%s\n\nRead-Only Following Context (DO NOT REPEAT):\n%s...",
+				in.PrefixContext, in.SuffixContext)
+		}
+		req.UserInput = fmt.Sprintf("Section: %s\nInstruction: %s\nRaw Experimental Results:\n%s\n\nVerified Citations:\n%s%s\n\nTarget Excerpt to Replace (%d 字，只返回该片段的替换文本):\n%s",
+			in.SectionTitle, in.Instruction, in.RawMaterials, in.CardsDigest, ctxBlock, len([]rune(in.BeforeText)), in.BeforeText)
+		req.MaxCompletionTokens = clampInt(appcfg.Load().MaxOutputTokens, 4096, 8192)
 	}
 	if block := strings.TrimSpace(in.AttachmentsBlock); block != "" {
 		req.UserInput += "\n\nSelected attachments:\n" + block
@@ -390,17 +397,38 @@ func (m *Manager) RunSurgicalPatchWorker(
 
 	beforeText := strings.TrimSpace(selectedQuote)
 	wholeSection := beforeText == ""
+	prefixCtx, suffixCtx := "", ""
 	if beforeText == "" {
 		beforeText = target.Content
+	} else {
+		idx := strings.Index(target.Content, beforeText)
+		if idx < 0 {
+			m.recordTask(slug, TaskNode{ID: taskID, Title: "局部修改补丁: " + target.Title, Kind: "patch", Worker: "PatchWorker", Status: "failed", Summary: "selected_quote 未命中最新正文", EndedAt: nowISO()})
+			m.finishSubagent(slug, saID, "failed", "selected_quote 未命中最新正文")
+			return nil, fmt.Errorf("selected_quote 在当前章节 %s 最新正文中不存在，请先调用 read_draft_section 获取最新原文后再提补丁", target.ID)
+		}
+		preRunes := []rune(target.Content[:idx])
+		if len(preRunes) > 220 {
+			preRunes = preRunes[len(preRunes)-220:]
+		}
+		sufRunes := []rune(target.Content[idx+len(beforeText):])
+		if len(sufRunes) > 220 {
+			sufRunes = sufRunes[:220]
+		}
+		prefixCtx = string(preRunes)
+		suffixCtx = string(sufRunes)
 	}
+	combinedRaw := CombinedGroundTruthMaterials(slug, bb, 24000)
 	req := buildPatchRequest(baseReq, workerModel, patchRequestInput{
 		ProfBlock:        profile.FormatPromptBlock(effProf),
 		Title:            bb.Title,
 		SectionTitle:     target.Title,
 		Instruction:      instruction,
-		RawMaterials:     bb.RawMaterials,
+		RawMaterials:     combinedRaw,
 		CardsDigest:      formatCardsForPrompt(bb.PaperCards),
 		BeforeText:       beforeText,
+		PrefixContext:    prefixCtx,
+		SuffixContext:    suffixCtx,
 		WholeSection:     wholeSection,
 		SectionID:        sectionID,
 		AttachmentsBlock: m.renderAttachmentContext(slug, attachmentIDs, 6000),
@@ -455,27 +483,46 @@ func (m *Manager) RunPeerReviewSwarm(ctx context.Context, slug string, effProf p
 	m.startSubagent(slug, saID, "ReviewPanel(3)", "Reviewer", "3 位审稿人并行盲审")
 	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "peer_review_panel" })
 
-	secMap := make(map[string]string, len(bb.Sections))
+	ordered := make([]review.OrderedSection, 0, len(bb.Sections))
+	nonEmpty := 0
 	for _, s := range bb.Sections {
+		ordered = append(ordered, review.OrderedSection{
+			ID: s.ID, Title: s.Title, Order: s.Order, Content: s.Content,
+		})
 		if strings.TrimSpace(s.Content) != "" {
-			secMap[s.ID] = s.Content
+			nonEmpty++
 		}
 	}
-	if len(secMap) == 0 {
-		m.recordTask(slug, TaskNode{ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel(3)", Status: "failed", Summary: "尚无正文内容可审阅", EndedAt: nowISO()})
+	if nonEmpty == 0 {
+		m.recordTask(slug, TaskNode{ID: taskID, Title: "多视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel", Status: "failed", Summary: "尚无正文内容可审阅", EndedAt: nowISO()})
 		m.finishSubagent(slug, saID, "failed", "尚无正文内容可审阅")
-		m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "3 视角盲审与 Rebuttal", Kind: "review", Status: "failed", Owner: "ReviewPanel(3)", Result: "尚无正文内容可审阅"})
+		m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "多视角盲审与 Rebuttal", Kind: "review", Status: "failed", Owner: "ReviewPanel", Result: "尚无正文内容可审阅"})
 		return nil, fmt.Errorf("no drafted sections available for review")
 	}
-	if strings.TrimSpace(workerModel) == "" {
-		workerModel = baseReq.Model
+	// 策略 5：异构对抗审稿优先使用用户配置的 reviewer_model（打破同模型自审盲区）
+	reviewModel := m.ResolveReviewerModel(slug, RuntimeOverrides{})
+	if strings.TrimSpace(reviewModel) == "" {
+		reviewModel = workerModel
 	}
-	// 审稿也吃「已启用的写作规范/套路」：审稿人按用户导入的规范挑问题，而不是只看通用标准。
+	if strings.TrimSpace(reviewModel) == "" {
+		reviewModel = baseReq.Model
+	}
+	// 审稿吃完整合并材料（RawMaterials + v4 附件）+ 确定性事实表 + 门禁报告 + 已启用的写作规范
 	profBlock := profile.FormatPromptBlock(effProf)
 	if block, _ := standards.NewStore().RenderPromptBlock(appcfg.Load().StandardsTokens); strings.TrimSpace(block) != "" {
 		profBlock += "\n\n" + block
 	}
-	round, err := review.RunPeerReviewPanel(ctx, len(bb.ReviewRounds)+1, secMap, bb.RawMaterials, bb.PaperCards, profBlock, workerModel, baseReq)
+	combinedRaw := CombinedGroundTruthMaterials(slug, bb, 64000)
+	fs := BuildProjectFactSheet(slug, bb)
+	gateInputs := make([]verify.SectionInput, 0, len(bb.Sections))
+	for _, s := range bb.Sections {
+		gateInputs = append(gateInputs, verify.SectionInput{ID: s.ID, Title: s.Title, Content: s.Content})
+	}
+	gateBlock := verify.VerifyManuscriptGate(gateInputs, fs).RenderPromptBlock()
+	round, err := review.RunPeerReviewPanelOrdered(
+		ctx, len(bb.ReviewRounds)+1, bb.Title, ordered, combinedRaw,
+		fs.RenderPromptBlock(), gateBlock, bb.PaperCards, profBlock, reviewModel, baseReq,
+	)
 	if err != nil {
 		m.recordTask(slug, TaskNode{ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel(3)", Status: "failed", Summary: err.Error(), EndedAt: nowISO()})
 		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))

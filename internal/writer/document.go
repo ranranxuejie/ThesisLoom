@@ -113,9 +113,13 @@ func parseContent(sectionID, content string) []Block {
 		if !inFence {
 			if m := headingRe.FindStringSubmatch(ln); m != nil {
 				flushPara()
-				lvl := len(m[1])
+				// 章节内子标题 ### -> Level=2，#### -> Level=3，与 ToSections() 的 Level+1 严格互逆（杜绝每次保存叠加 #）
+				lvl := len(m[1]) - 1
 				if lvl < 2 {
 					lvl = 2
+				}
+				if lvl > 3 {
+					lvl = 3
 				}
 				blocks = append(blocks, Block{
 					ID: fmt.Sprintf("b:%s:%d", sectionID, len(blocks)), SectionID: sectionID,
@@ -177,7 +181,11 @@ func (d *Document) ToSections() []Section {
 		}
 		text := strings.TrimSpace(b.Content)
 		if b.Level >= 2 {
-			sec.Content += strings.Repeat("#", b.Level-1) + " " + b.Title + "\n"
+			hashes := b.Level + 1
+			if hashes > 4 {
+				hashes = 4
+			}
+			sec.Content += strings.Repeat("#", hashes) + " " + b.Title + "\n"
 		}
 		if text != "" {
 			sec.Content += text + "\n\n"

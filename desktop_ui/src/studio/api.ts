@@ -4,9 +4,13 @@ import {
   type Attachment,
   type ContextPayload,
   type DocumentPayload,
+  type FigureAsset,
+  type LibraryPaper,
+  type ManuscriptAnnotation,
   type MemoryPayload,
   type ModelRouting,
   type ModelRoutingPayload,
+  type PaperMetadata,
   type PaperMode,
   type RuntimeModelSettings,
   type Standard,
@@ -14,6 +18,8 @@ import {
   type StudioEvent,
   type StudioWorkspacePayload,
   type TracesPayload,
+  type TranslationMirror,
+  type VenueTemplate,
   type WritingProfile,
 } from "./types";
 
@@ -26,6 +32,7 @@ export interface ModelProfile {
   api_key_masked: string;
   lead_model: string;
   worker_model: string;
+  reviewer_model?: string;
   fast_model?: string;
   updated_at: string;
 }
@@ -175,7 +182,7 @@ export function triggerStudioAction(
 
 export function addManualPaper(
   project: string,
-  paper: { title: string; authors: string; year: number; abstract: string; url: string },
+  paper: { title: string; authors: string; year: number; abstract: string; url: string; cite_key?: string },
 ) {
   return postJSON(`/api/v3/paper/add`, { project, ...paper });
 }
@@ -248,6 +255,7 @@ export function saveModelRouting(
     model_api_key?: string;
     lead_model: string;
     worker_model: string;
+    reviewer_model?: string;
     fast_model?: string;
   },
 ): Promise<{ ok: boolean }> {
@@ -261,12 +269,18 @@ export function saveModelRouting(
  */
 export async function fetchRemoteModels(
   project: string,
-): Promise<{ ok: boolean; models: string[]; message?: string }> {
+  opts?: { baseUrl?: string; apiKey?: string; refresh?: boolean },
+): Promise<{ ok: boolean; models: string[]; cached?: boolean; message?: string }> {
   try {
-    const res = await getJSON<{ ok?: boolean; models?: string[]; message?: string }>(
-      `/api/v3/models?${q(project)}`,
+    const params = new URLSearchParams();
+    if (project) params.set("project", project);
+    if (opts?.baseUrl) params.set("base_url", opts.baseUrl);
+    if (opts?.apiKey) params.set("api_key", opts.apiKey);
+    if (opts?.refresh) params.set("refresh", "1");
+    const res = await getJSON<{ ok?: boolean; models?: string[]; cached?: boolean; message?: string }>(
+      `/api/v3/models?${params.toString()}`,
     );
-    return { ok: res.ok !== false, models: res.models || [], message: res.message };
+    return { ok: res.ok !== false, models: res.models || [], cached: res.cached, message: res.message };
   } catch (e) {
     return { ok: false, models: [], message: e instanceof Error ? e.message : String(e) };
   }
@@ -288,6 +302,7 @@ export function saveModelProfile(body: {
   api_key?: string;
   lead_model: string;
   worker_model: string;
+  reviewer_model?: string;
   fast_model?: string;
 }): Promise<{ ok: boolean; profiles: ModelProfile[]; message?: string }> {
   return postJSON(`/api/v3/model-profiles`, body);
@@ -344,8 +359,50 @@ export function uploadAttachment(
   project: string,
   name: string,
   dataBase64: string,
+  onProgress?: (pct: number) => void,
 ): Promise<{ ok: boolean; attachment: Attachment; message?: string }> {
-  return postJSON(`/api/v4/attachments/upload`, { project, name, data_base64: dataBase64 });
+  if (!onProgress || typeof XMLHttpRequest === "undefined") {
+    return postJSON(`/api/v4/attachments/upload`, { project, name, data_base64: dataBase64 });
+  }
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE_URL}/api/v4/attachments/upload`, true);
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && ev.total > 0) {
+        onProgress(Math.min(99, Math.max(1, Math.round((ev.loaded / ev.total) * 100))));
+      }
+    };
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText) as { ok?: boolean; attachment: Attachment; message?: string };
+        if (xhr.status >= 200 && xhr.status < 300 && parsed.ok !== false) {
+          onProgress(100);
+          resolve(parsed as { ok: boolean; attachment: Attachment; message?: string });
+        } else {
+          reject(new Error(String(parsed?.message || `HTTP ${xhr.status}`)));
+        }
+      } catch {
+        reject(new Error(`HTTP ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error("网络异常，上传中断"));
+    xhr.send(JSON.stringify({ project, name, data_base64: dataBase64 }));
+  });
+}
+
+export function importAttachmentDir(
+  project: string,
+  path: string,
+): Promise<{ ok: boolean; root?: string; imported?: number; skipped?: number; message?: string }> {
+  return postJSON(`/api/v4/attachments/import-dir`, { project, path });
+}
+
+export function renameProject(
+  oldName: string,
+  newName: string,
+): Promise<{ ok: boolean; old_name?: string; new_name?: string; message?: string }> {
+  return postJSON(`/api/project/rename`, { old_name: oldName, new_name: newName });
 }
 
 export function describeAttachment(
@@ -496,4 +553,155 @@ export function importStandard(body: {
   return postJSON(`/api/v4/standards/import`, body);
 }
 
-export type { AppSettings, Attachment, DocumentPayload, Standard, StandardMeta };
+// ---------- v4.5：元数据 / 动态期刊模板 / Python 科研制图 / 跨项目文献库 ----------
+
+export function fetchPaperMetadata(project: string): Promise<{ ok: boolean; metadata: PaperMetadata }> {
+  return getJSON(`/api/v4/metadata?${q(project)}`);
+}
+
+export function savePaperMetadata(project: string, metadata: PaperMetadata): Promise<{ ok: boolean; metadata: PaperMetadata }> {
+  return postJSON(`/api/v4/metadata`, { project, metadata });
+}
+
+export function fetchVenueTemplates(
+  project: string,
+): Promise<{ ok: boolean; templates: VenueTemplate[]; selected_template_id: string }> {
+  return getJSON(`/api/v4/templates?${q(project)}`);
+}
+
+export function buildVenueTemplate(
+  project: string,
+  venue_name: string,
+  requirements: string,
+  runtime?: RuntimeModelSettings,
+  select_as_default = true,
+): Promise<{ ok: boolean; template?: VenueTemplate; message?: string }> {
+  return postJSON(`/api/v4/templates/build`, { project, venue_name, requirements, runtime, select_as_default });
+}
+
+export function venueTemplateRenderUrl(project: string, templateId: string, format: "html" | "tex" = "html"): string {
+  return `${API_BASE_URL}/api/v4/templates/render?project=${encodeURIComponent(project)}&template_id=${encodeURIComponent(
+    templateId,
+  )}&format=${format}`;
+}
+
+export function generatePythonFigure(
+  project: string,
+  body: {
+    figure_id?: string;
+    title: string;
+    caption?: string;
+    section_id?: string;
+    chart_type?: string;
+    instruction?: string;
+    code?: string;
+    auto_embed?: boolean;
+    runtime?: RuntimeModelSettings;
+  },
+): Promise<{ ok: boolean; figure?: FigureAsset; duration_ms?: number; message?: string; stderr?: string }> {
+  return postJSON(`/api/v4/figures/generate`, { project, ...body });
+}
+
+export function fetchGlobalLibrary(query = ""): Promise<{ ok: boolean; papers: LibraryPaper[]; count: number }> {
+  return getJSON(`/api/v4/library/papers${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+}
+
+export function syncProjectToGlobalLibrary(project: string): Promise<{ ok: boolean; added: number; total: number }> {
+  return postJSON(`/api/v4/library/sync`, { project });
+}
+
+export function importFromGlobalLibrary(project: string, cite_keys?: string[]): Promise<{ ok: boolean; imported: number }> {
+  return postJSON(`/api/v4/library/import`, { project, cite_keys });
+}
+
+export function deleteGlobalLibraryPaper(cite_key: string): Promise<{ ok: boolean }> {
+  return postJSON(`/api/v4/library/delete`, { cite_key });
+}
+
+export function extractPersonalStyle(
+  project: string,
+  sample_text: string,
+  author_label: string,
+  runtime?: RuntimeModelSettings,
+  save_as_standard = true,
+): Promise<{ ok: boolean; style_markdown?: string; standard?: Standard; message?: string }> {
+  return postJSON(`/api/v4/library/extract-style`, { project, sample_text, author_label, runtime, save_as_standard });
+}
+
+// ---------- v4.6：全篇上下文感知英中对照翻译 & 交互式划词/光标批注 ----------
+
+export function fetchTranslations(
+  project: string,
+): Promise<{ ok: boolean; translations?: Record<string, TranslationMirror>; stale_sections?: string[] }> {
+  return getJSON(`/api/v4/translations?${q(project)}`);
+}
+
+export function translateManuscript(
+  project: string,
+  opts: { target_lang?: string; section_ids?: string[]; force?: boolean } = {},
+  runtime?: RuntimeModelSettings,
+): Promise<{ ok: boolean; started?: boolean; message?: string }> {
+  return postJSON(`/api/v4/translate`, { project, target_lang: opts.target_lang || "zh", ...opts, runtime });
+}
+
+export function addManuscriptAnnotation(
+  project: string,
+  input: {
+    section_id: string;
+    section_title?: string;
+    block_id?: string;
+    anchor_kind: "selection" | "cursor";
+    view_lang: "original" | "zh";
+    selected_text?: string;
+    context_before?: string;
+    context_after?: string;
+    comment: string;
+  },
+): Promise<{ ok: boolean; annotation?: ManuscriptAnnotation; message?: string }> {
+  return postJSON(`/api/v4/annotations/add`, { project, ...input });
+}
+
+export function updateManuscriptAnnotation(
+  project: string,
+  annotation_id: string,
+  patch: { comment?: string; status?: string },
+): Promise<{ ok: boolean; annotation?: ManuscriptAnnotation }> {
+  return postJSON(`/api/v4/annotations/update`, { project, annotation_id, ...patch });
+}
+
+export function deleteManuscriptAnnotation(project: string, annotation_id: string): Promise<{ ok: boolean }> {
+  return postJSON(`/api/v4/annotations/delete`, { project, annotation_id });
+}
+
+export function processManuscriptAnnotations(
+  project: string,
+  annotation_ids: string[] = [],
+  runtime?: RuntimeModelSettings,
+): Promise<{ ok: boolean; started?: boolean; message?: string }> {
+  return postJSON(`/api/v4/annotations/process`, { project, annotation_ids, runtime });
+}
+
+// ---------- v4.7：公网多用户隔离与自带 API Key (BYOK) ----------
+
+export function fetchAuthStatus(): Promise<{
+  ok: boolean;
+  public_mode: boolean;
+  authenticated: boolean;
+  username: string;
+}> {
+  return getJSON(`/api/auth/me`);
+}
+
+export function authLogin(username: string, password: string): Promise<{ ok: boolean; username: string }> {
+  return postJSON(`/api/auth/login`, { username, password });
+}
+
+export function authRegister(username: string, password: string): Promise<{ ok: boolean; username: string }> {
+  return postJSON(`/api/auth/register`, { username, password });
+}
+
+export function authLogout(): Promise<{ ok: boolean }> {
+  return postJSON(`/api/auth/logout`, {});
+}
+
+export type { AppSettings, Attachment, DocumentPayload, LibraryPaper, ManuscriptAnnotation, PaperMetadata, Standard, StandardMeta, TranslationMirror, VenueTemplate };

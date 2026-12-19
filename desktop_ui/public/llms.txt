@@ -1,0 +1,31 @@
+# ThesisLoom
+
+> AI-native academic research and paper writing workbench for STEM researchers, PhD students, and scientific authors. Built for full-cycle manuscript authoring from raw code and experimental data to submission-ready papers.
+
+Website: https://thesisloom.me
+
+## What ThesisLoom Does
+
+ThesisLoom is an agentic scientific writing studio that connects raw experimental evidence (codebases, datasets, logs, tables, figures) directly to structured manuscript drafting, multi-agent peer review, and journal-ready export.
+
+## Core Capabilities
+
+- **Evidence-Grounded Manuscript Drafting**: Ingests local code repositories, CSV/Excel experimental tables, PDFs, and notes to plan outlines and draft section-by-section manuscripts with traceable citations and quantitative consistency checks.
+- **Bilingual English–Chinese Paper Canvas**: One-click context-aware full-manuscript English-to-Chinese parallel translation with instant side-by-side switching, preserving domain terminology across sections.
+- **Interactive Inline Review & Annotations**: Select any passage in the manuscript canvas to attach floating inline annotations; AI agents read surrounding and long-range manuscript context to execute targeted revisions without hallucination or drift.
+- **Multi-Agent Peer Review & Audit**: Simulates structured peer review, methodology auditing, consistency verification, and citation grounding before journal submission.
+- **Publication-Grade Academic Figures**: Generates and restyles reproducible Python/Matplotlib scientific plots directly inside the writing workflow for cohesive visual quality.
+- **Journal-Adaptive Export**: Builds journal-specific templates dynamically (authors, affiliations, funding, declarations, formatting rules) and exports clean LaTeX/PDF/Word manuscripts.
+- **Privacy-First BYOK (Bring Your Own Key)**: In public web mode, API keys are stored exclusively in the visitor's own browser (`localStorage`) with per-user isolated project workspaces.
+
+## Typical Use Cases
+
+- Turning completed experiments, ablation tables, and Python code into a structured first draft (IEEE, ACM, Nature, Springer, Elsevier, or university thesis formats).
+- Reading and revising English manuscripts with synchronized Chinese parallel views for non-native English researchers.
+- Running pre-submission peer review, citation checks, and figure restyling in one unified workspace.
+
+## Access & Links
+
+- Web App: https://thesisloom.me
+- Robots: https://thesisloom.me/robots.txt
+- Sitemap: https://thesisloom.me/sitemap.xml

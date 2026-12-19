@@ -142,7 +142,7 @@ func NewPaperWriterState(inputs map[string]any, inputFromMD bool) *PaperWriterSt
 	}
 
 	return &PaperWriterState{
-		Model:                       getString(merged["model"], "gemini-3.1-pro"),
+		Model:                       getString(merged["model"], "DeepSeek-V4.1-Flash"),
 		Topic:                       strings.TrimSpace(getString(merged["topic"], "")),
 		ExistingSections:            getString(merged["existing_sections"], "无"),
 		ExistingMaterial:            getString(merged["existing_material"], "无"),

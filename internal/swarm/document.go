@@ -13,6 +13,7 @@ import (
 	"thesisloom/internal/llm"
 	"thesisloom/internal/profile"
 	"thesisloom/internal/standards"
+	"thesisloom/internal/verify"
 	"thesisloom/internal/writer"
 )
 
@@ -64,9 +65,10 @@ func (m *Manager) SaveDocument(slug string, doc *writer.Document, touchStatus bo
 		next := make([]SectionDoc, 0, len(secs))
 		for _, s := range secs {
 			prev, ok := byID[s.ID]
+			cleanContent := SanitizeAcademicProse(s.Content)
 			sec := SectionDoc{
-				ID: s.ID, Title: s.Title, Order: s.Order, Content: s.Content,
-				Status: s.Status, WordCount: s.WordCount, UpdatedAt: nowISO(),
+				ID: s.ID, Title: s.Title, Order: s.Order, Content: cleanContent,
+				Status: s.Status, WordCount: len([]rune(cleanContent)), UpdatedAt: nowISO(),
 			}
 			if ok {
 				if strings.TrimSpace(sec.Content) != "" {
@@ -97,6 +99,7 @@ func (m *Manager) SaveDocument(slug string, doc *writer.Document, touchStatus bo
 		return err
 	}
 	if bb, e := LoadBlackboard(slug); e == nil && bb != nil {
+		m.offloadCompletedSections(slug, bb)
 		m.publishDocument(slug, bb)
 	}
 	return nil
@@ -165,7 +168,8 @@ func (m *Manager) ProposeStructure(ctx context.Context, slug string, baseReq llm
 	if strings.TrimSpace(bb.ProfileOverride.Language) != "" {
 		lang = bb.ProfileOverride.Language
 	}
-	specs, err := writer.ProposeStructure(ctx, baseReq, workerModel, bb.Title, bb.RawMaterials, lang)
+	combined := CombinedGroundTruthMaterials(slug, bb, 24000)
+	specs, err := writer.ProposeStructure(ctx, baseReq, workerModel, bb.Title, combined, lang)
 	if err != nil {
 		return nil, err
 	}
@@ -189,7 +193,8 @@ func (m *Manager) BuildWriterPack(slug string, goal string, attachmentIDs []stri
 	if strings.TrimSpace(bb.ProfileOverride.Language) != "" {
 		pack.Language = bb.ProfileOverride.Language
 	}
-	pack.Materials = truncateRaw(bb.RawMaterials, 24000)
+	pack.Materials = truncateRaw(CombinedGroundTruthMaterials(slug, bb, 24000), 24000)
+	pack.FactSheet = BuildProjectFactSheet(slug, bb).RenderPromptBlock()
 	ids := attachmentIDs
 	if len(ids) == 0 {
 		ids = bb.ActiveAttachments
@@ -223,9 +228,13 @@ func (m *Manager) BuildWriterPack(slug string, goal string, attachmentIDs []stri
 	pack.PriorSummaries = strings.Join(prior, "\n")
 	keys := make([]string, 0, len(bb.PaperCards))
 	for _, c := range bb.PaperCards {
-		if strings.TrimSpace(c.CiteKey) != "" {
-			keys = append(keys, c.CiteKey)
+		ck := strings.TrimSpace(c.CiteKey)
+		if ck == "" {
+			continue
 		}
+		// 携带标题与年份，杜绝 WriterAgent 凭 cite_key 盲猜导致引用张冠李戴
+		entry := fmt.Sprintf("[cite:%s] (%d) %s", ck, c.Year, clipText(c.Title, 90))
+		keys = append(keys, entry)
 		if len(keys) >= 80 {
 			break
 		}
@@ -262,6 +271,21 @@ func (m *Manager) RunDocumentWriting(
 	resolved := resolveWriteTargets(doc, targets)
 	if len(resolved) == 0 {
 		return &writer.Result{Summary: "所有块都已有正文；如需重写请指定 block_id。"}, nil
+	}
+	// 策略 1：当本次涉及 >=3 个独立章节且并发度 >=2 时，自动走两波并行章节写作（Wave 1 主体并发 + Wave 2 摘要/引言/结论收敛），
+	// 共享 Static-First KV Cache 前缀，把整篇初稿耗时压缩 3–4×。
+	if settings.Concurrency >= 2 {
+		secSet := map[string]bool{}
+		var targetSecIDs []string
+		for _, bid := range resolved {
+			if b := doc.FindBlock(bid); b != nil && b.SectionID != "" && !secSet[b.SectionID] {
+				secSet[b.SectionID] = true
+				targetSecIDs = append(targetSecIDs, b.SectionID)
+			}
+		}
+		if len(targetSecIDs) >= 3 {
+			return m.RunParallelDocumentWriting(ctx, slug, goal, constraints, targetSecIDs, attachmentIDs, effProf, baseReq, workerModel)
+		}
 	}
 
 	taskID := fmt.Sprintf("task_doc_%d", time.Now().UnixNano())
@@ -550,4 +574,25 @@ func slugID(s string) string {
 		return "s"
 	}
 	return sb.String()
+}
+
+// EvaluateManuscriptGate 对项目当前最新文稿执行确定性完备性与逻辑门禁检查。
+func (m *Manager) EvaluateManuscriptGate(slug string) verify.GateReport {
+	bb, err := LoadBlackboard(slug)
+	if err != nil || bb == nil {
+		return verify.GateReport{}
+	}
+	fs := BuildProjectFactSheet(slug, bb)
+	secs := make([]verify.SectionInput, 0, len(bb.Sections))
+	for _, s := range bb.Sections {
+		secs = append(secs, verify.SectionInput{ID: s.ID, Title: s.Title, Content: s.Content})
+	}
+	return verify.VerifyManuscriptGate(secs, fs)
+}
+
+func safeApplied(res *writer.Result) int {
+	if res == nil {
+		return 0
+	}
+	return res.Applied
 }

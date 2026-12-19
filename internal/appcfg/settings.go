@@ -52,34 +52,34 @@ type Settings struct {
 	UpdatedAt string `json:"updated_at,omitempty"`
 }
 
-// Default 返回安全默认值。上下文窗口默认 1M，符合长文写作的真实需求。
+// Default 返回安全默认值。上下文窗口默认 1M，单次输出上限 64K，满足现代大模型长上下文与多轮深度规划需求。
 func Default() Settings {
 	return Settings{
 		ContextWindowTokens: 1_000_000,
-		MaxOutputTokens:     8192,
-		CompactionRatio:     0.75,
-		RetainTurns:         6,
-		AttachmentTokens:    6000,
-		StandardsTokens:     6000,
+		MaxOutputTokens:     65_536,
+		CompactionRatio:     0.78,
+		RetainTurns:         12,
+		AttachmentTokens:    64_000,
+		StandardsTokens:     32_000,
 
-		MaxAgentSteps:  16,
-		MaxToolRetries: 2,
-		MaxLLMRetries:  2,
-		MaxWallTimeSec: 900,
-		MaxRunCostUSD:  5,
-		MaxRunTokens:   400_000,
-		Concurrency:    3,
+		MaxAgentSteps:  64,
+		MaxToolRetries: 3,
+		MaxLLMRetries:  3,
+		MaxWallTimeSec: 3600,
+		MaxRunCostUSD:  50,
+		MaxRunTokens:   4_000_000,
+		Concurrency:    4,
 		Temperature:    0.3,
-		RequestTimeout: 110,
-		ToolTimeout:    90,
-		RetainRatio:    0.16,
+		RequestTimeout: 300,
+		ToolTimeout:    180,
+		RetainRatio:    0.20,
 
-		FontScale: 1,
+		FontScale: 1.05,
 		Theme:     "mono-light",
 
 		AutoRemember:       true,
-		MemoryInjectLimit:  12,
-		EpisodicInjectTopN: 3,
+		MemoryInjectLimit:  24,
+		EpisodicInjectTopN: 6,
 	}
 }
 
@@ -92,8 +92,8 @@ func (s *Settings) Normalize() {
 	if s.MaxOutputTokens < 256 {
 		s.MaxOutputTokens = d.MaxOutputTokens
 	}
-	if s.MaxOutputTokens > 32768 {
-		s.MaxOutputTokens = 32768
+	if s.MaxOutputTokens > 1_000_000 {
+		s.MaxOutputTokens = 1_000_000
 	}
 	if s.CompactionRatio <= 0.2 || s.CompactionRatio > 0.98 {
 		s.CompactionRatio = d.CompactionRatio
@@ -110,8 +110,8 @@ func (s *Settings) Normalize() {
 	if s.MaxAgentSteps < 1 {
 		s.MaxAgentSteps = d.MaxAgentSteps
 	}
-	if s.MaxAgentSteps > 30 {
-		s.MaxAgentSteps = 30
+	if s.MaxAgentSteps > 200 {
+		s.MaxAgentSteps = 200
 	}
 	if s.MaxToolRetries < 0 {
 		s.MaxToolRetries = 0
@@ -137,8 +137,8 @@ func (s *Settings) Normalize() {
 	if s.Concurrency < 1 {
 		s.Concurrency = d.Concurrency
 	}
-	if s.Concurrency > 8 {
-		s.Concurrency = 8
+	if s.Concurrency > 16 {
+		s.Concurrency = 16
 	}
 	if s.Temperature < -1 {
 		s.Temperature = d.Temperature
@@ -149,14 +149,14 @@ func (s *Settings) Normalize() {
 	if s.RequestTimeout < 10 {
 		s.RequestTimeout = d.RequestTimeout
 	}
-	if s.RequestTimeout > 600 {
-		s.RequestTimeout = 600
+	if s.RequestTimeout > 1800 {
+		s.RequestTimeout = 1800
 	}
 	if s.ToolTimeout < 10 {
 		s.ToolTimeout = d.ToolTimeout
 	}
-	if s.ToolTimeout > 600 {
-		s.ToolTimeout = 600
+	if s.ToolTimeout > 1800 {
+		s.ToolTimeout = 1800
 	}
 	if s.RetainRatio <= 0.05 || s.RetainRatio > 0.6 {
 		s.RetainRatio = d.RetainRatio

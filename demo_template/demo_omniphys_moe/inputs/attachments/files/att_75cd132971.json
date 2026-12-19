@@ -1,0 +1,32 @@
+{
+  "ablation_NS2D_Base": [
+    {"variant": "Full OmniPhys-MoE-Base",         "nRMSE": 0.0541, "Rollout50_Err": 0.136, "Div_Violation": 0.0004, "Latency_ms": 14.2},
+    {"variant": "w/o Spectral-Wavelet Viscosity", "nRMSE": 0.0689, "Rollout50_Err": 0.209, "Div_Violation": 0.0005, "Latency_ms": 13.8},
+    {"variant": "w/o PhysicsGuidedMoE (Dense)",   "nRMSE": 0.0764, "Rollout50_Err": 0.224, "Div_Violation": 0.0005, "Latency_ms": 21.6},
+    {"variant": "w/o PDE-Residual Routing Input", "nRMSE": 0.0642, "Rollout50_Err": 0.178, "Div_Violation": 0.0004, "Latency_ms": 13.9},
+    {"variant": "w/o Symplectic RK4 (Euler)",     "nRMSE": 0.0618, "Rollout50_Err": 0.215, "Div_Violation": 0.0006, "Latency_ms": 11.4},
+    {"variant": "w/o Helmholtz Projection",       "nRMSE": 0.0597, "Rollout50_Err": 0.169, "Div_Violation": 0.0412, "Latency_ms": 13.6},
+    {"variant": "MoE Top-1 Routing (k=1)",        "nRMSE": 0.0611, "Rollout50_Err": 0.164, "Div_Violation": 0.0004, "Latency_ms": 11.8},
+    {"variant": "MoE Top-4 Routing (k=4)",        "nRMSE": 0.0536, "Rollout50_Err": 0.134, "Div_Violation": 0.0004, "Latency_ms": 19.5}
+  ],
+  "scaling_law": [
+    {"scale": "Small (24M / 9.8M active)",   "NS2D_nRMSE": 0.0724, "Urban_nRMSE": 0.0791, "FLOPs_G": 18.4,  "Latency_ms": 6.1},
+    {"scale": "Base (112M / 38.6M active)",  "NS2D_nRMSE": 0.0541, "Urban_nRMSE": 0.0588, "FLOPs_G": 52.8,  "Latency_ms": 14.2},
+    {"scale": "Large (421M / 94.2M active)", "NS2D_nRMSE": 0.0468, "Urban_nRMSE": 0.0504, "FLOPs_G": 124.5, "Latency_ms": 26.8},
+    {"scale": "XL (1.18B / 248.5M active)",  "NS2D_nRMSE": 0.0418, "Urban_nRMSE": 0.0462, "FLOPs_G": 298.0, "Latency_ms": 48.5}
+  ],
+  "zero_shot_transfer": {
+    "Cross_Reynolds_Re1e4_to_Re5e4": {
+      "DPOT-L": 0.1942,
+      "F-FNO": 0.2580,
+      "OmniPhys-MoE-Base": 0.1128,
+      "OmniPhys-MoE-XL": 0.0894
+    },
+    "Cross_Resolution_256_to_512": {
+      "DPOT-L": 0.1184,
+      "F-FNO": 0.1490,
+      "OmniPhys-MoE-Base": 0.0672,
+      "OmniPhys-MoE-XL": 0.0521
+    }
+  }
+}

@@ -8,18 +8,88 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
+type cachedModelEntry struct {
+	Models    []string `json:"models"`
+	UpdatedAt string   `json:"updated_at"`
+}
+
+var (
+	modelsCacheMu   sync.Mutex
+	modelsCacheFile = "models_cache.json"
+)
+
+func loadModelsCache() map[string]cachedModelEntry {
+	data, err := os.ReadFile(modelsCacheFile)
+	if err != nil {
+		return map[string]cachedModelEntry{}
+	}
+	var out map[string]cachedModelEntry
+	if err := json.Unmarshal(data, &out); err != nil || out == nil {
+		return map[string]cachedModelEntry{}
+	}
+	return out
+}
+
+func saveModelsCache(baseURL string, models []string) {
+	if baseURL == "" || len(models) == 0 {
+		return
+	}
+	modelsCacheMu.Lock()
+	defer modelsCacheMu.Unlock()
+	cache := loadModelsCache()
+	cache[baseURL] = cachedModelEntry{
+		Models:    models,
+		UpdatedAt: time.Now().Format(time.RFC3339),
+	}
+	if dir := filepath.Dir(modelsCacheFile); dir != "" && dir != "." {
+		_ = os.MkdirAll(dir, 0o755)
+	}
+	if data, err := json.MarshalIndent(cache, "", "  "); err == nil {
+		_ = os.WriteFile(modelsCacheFile, data, 0o644)
+	}
+}
+
+func getCachedModels(baseURL string) ([]string, bool) {
+	if baseURL == "" {
+		return nil, false
+	}
+	modelsCacheMu.Lock()
+	defer modelsCacheMu.Unlock()
+	cache := loadModelsCache()
+	entry, ok := cache[baseURL]
+	if !ok || len(entry.Models) == 0 {
+		return nil, false
+	}
+	return entry.Models, true
+}
+
 func FetchOpenAIModels(ctx context.Context, baseURL, apiKey string) map[string]any {
+	return FetchOpenAIModelsWithCache(ctx, baseURL, apiKey, false)
+}
+
+func FetchOpenAIModelsWithCache(ctx context.Context, baseURL, apiKey string, forceRefresh bool) map[string]any {
 	v1Base := NormalizeV1BaseURL(baseURL)
 	if v1Base == "" {
 		return map[string]any{"ok": false, "models": []string{}, "count": 0, "message": "base_url 不能为空"}
 	}
+	if !forceRefresh {
+		if cached, ok := getCachedModels(v1Base); ok {
+			return map[string]any{"ok": true, "models": cached, "count": len(cached), "cached": true, "url": v1Base + "/models"}
+		}
+	}
 	modelsURL := v1Base + "/models"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
 	if err != nil {
+		if cached, ok := getCachedModels(v1Base); ok {
+			return map[string]any{"ok": true, "models": cached, "count": len(cached), "cached": true, "message": "远程拉取失败，已加载本地缓存模型列表"}
+		}
 		return map[string]any{"ok": false, "models": []string{}, "count": 0, "message": err.Error()}
 	}
 	req.Header.Set("Content-Type", "application/json")
@@ -28,14 +98,23 @@ func FetchOpenAIModels(ctx context.Context, baseURL, apiKey string) map[string]a
 	}
 	resp, err := NewClient(modelsURL, 20*time.Second).Do(req)
 	if err != nil {
+		if cached, ok := getCachedModels(v1Base); ok {
+			return map[string]any{"ok": true, "models": cached, "count": len(cached), "cached": true, "message": "远程拉取失败，已加载本地缓存模型列表"}
+		}
 		return map[string]any{"ok": false, "models": []string{}, "count": 0, "message": fmt.Sprintf("拉取模型列表失败: %v", err)}
 	}
 	defer resp.Body.Close()
 	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4*1024*1024))
 	if resp.StatusCode == 401 || resp.StatusCode == 403 {
+		if cached, ok := getCachedModels(v1Base); ok {
+			return map[string]any{"ok": true, "models": cached, "count": len(cached), "cached": true, "message": "远程鉴权受限，已加载本地缓存模型列表"}
+		}
 		return map[string]any{"ok": false, "models": []string{}, "count": 0, "message": fmt.Sprintf("鉴权或网络受限 (HTTP %d): %s", resp.StatusCode, truncStr(string(bodyBytes), 240))}
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if cached, ok := getCachedModels(v1Base); ok {
+			return map[string]any{"ok": true, "models": cached, "count": len(cached), "cached": true, "message": "远程拉取失败，已加载本地缓存模型列表"}
+		}
 		return map[string]any{"ok": false, "models": []string{}, "count": 0, "message": fmt.Sprintf("拉取模型列表失败: HTTP %d %s", resp.StatusCode, truncStr(string(bodyBytes), 240))}
 	}
 	var parsed struct {
@@ -52,7 +131,8 @@ func FetchOpenAIModels(ctx context.Context, baseURL, apiKey string) map[string]a
 			models = append(models, id)
 		}
 	}
-	return map[string]any{"ok": true, "models": models, "count": len(models), "url": modelsURL}
+	saveModelsCache(v1Base, models)
+	return map[string]any{"ok": true, "models": models, "count": len(models), "cached": false, "url": modelsURL}
 }
 
 func truncStr(s string, maxLen int) string {

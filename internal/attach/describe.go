@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"thesisloom/internal/appcfg"
 	"thesisloom/internal/llm"
 )
 
@@ -54,8 +55,23 @@ Text (truncated):
 Return JSON with this exact shape:
 {"summary":"一句话说明这份材料是什么、能支撑论文的哪个部分（<=120字）","kind":"method|data|result|prior_work|figure|guideline|mixed|other","tags":["2-5个短标签，如 数据集/基线/消融/写作规范"],"key_facts":["可直接引用的关键事实/数字，最多6条"],"use_for":["可支撑的章节或任务，如 引言相关工作/方法/实验设置/结果分析/讨论"],"locators":[{"kind":"section|table|figure|page|quote","label":"Table 3 / §4.2 / p.7","range":"","quote":"该定位点的一句原文，<=60字"}],"confidence":0.0}`,
 		a.Name, a.Kind, firstRunes(text, 9000))
-	req.MaxCompletionTokens = 900
-	req.Timeout = 45 * time.Second
+	cfg := appcfg.Load()
+	maxOut := cfg.MaxOutputTokens
+	if maxOut < 4096 {
+		maxOut = 4096
+	}
+	if maxOut > 8192 {
+		maxOut = 8192
+	}
+	timeoutSec := cfg.RequestTimeout
+	if timeoutSec < 60 {
+		timeoutSec = 60
+	}
+	if timeoutSec > 180 {
+		timeoutSec = 180
+	}
+	req.MaxCompletionTokens = maxOut
+	req.Timeout = time.Duration(timeoutSec) * time.Second
 	req.MaxRetries = 1
 	req.Node = "attachment_describe"
 	resp, err := llm.CallLLM(ctx, req)
@@ -78,6 +94,10 @@ Return JSON with this exact shape:
 
 func stripJSONFence(s string) string {
 	t := strings.TrimSpace(s)
+	// 推理模型可能输出 <think>...</think> 思考段，剥离后再抽 JSON
+	if endThink := strings.Index(t, "</think>"); endThink >= 0 {
+		t = strings.TrimSpace(t[endThink+len("</think>"):])
+	}
 	if strings.HasPrefix(t, "```") {
 		if i := strings.Index(t, "\n"); i > 0 {
 			t = t[i+1:]

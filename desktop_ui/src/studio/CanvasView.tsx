@@ -1,7 +1,11 @@
 // 论文画布 v4：自由标题识别的文档树 + 可折叠目录 + 逐块编辑 + AI 落笔 + Diff 抽屉。
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnnotationDrawer } from "./AnnotationDrawer";
+import { addManuscriptAnnotation, translateManuscript } from "./api";
 import type { StudioModel } from "./contract";
-import type { DocumentBlock, SectionPatch } from "./types";
+import { extractAcademicArtifacts, PaperPreview, type SelectionAnchorDraft } from "./PaperPreview";
+import type { DocumentBlock } from "./types";
 
 function fmtWords(n: number): string {
   if (!n) return "0 字";
@@ -81,19 +85,24 @@ function statusDot(status: string): string {
 /** 单个正文块的编辑区：失焦/保存时写回。 */
 function BlockEditor({
   block,
+  sectionTitle,
   onSave,
   onAI,
+  onAnnotate,
   onInsert,
   onDelete,
 }: {
   block: DocumentBlock;
+  sectionTitle: string;
   onSave: (content: string) => void;
   onAI: () => void;
+  onAnnotate: (anchor: SelectionAnchorDraft) => void;
   onInsert: () => void;
   onDelete: () => void;
 }) {
   const [value, setValue] = useState(block.content);
   const [dirty, setDirty] = useState(false);
+  const [selBubble, setSelBubble] = useState<{ x: number; y: number } | null>(null);
   const ref = useRef<HTMLTextAreaElement | null>(null);
   useEffect(() => {
     setValue(block.content);
@@ -113,10 +122,31 @@ function BlockEditor({
     setDirty(false);
   };
 
+  const captureCursorOrSelection = () => {
+    const el = ref.current;
+    const start = el ? el.selectionStart ?? 0 : 0;
+    const end = el ? el.selectionEnd ?? start : start;
+    const hasSel = end > start;
+    const selected = hasSel ? value.slice(start, end).trim() : "";
+    onAnnotate({
+      section_id: block.section_id,
+      section_title: sectionTitle,
+      block_id: block.id,
+      anchor_kind: hasSel && selected ? "selection" : "cursor",
+      view_lang: "original",
+      selected_text: selected,
+      context_before: value.slice(Math.max(0, start - 75), start),
+      context_after: value.slice(end, Math.min(value.length, end + 75)),
+    });
+  };
+
   return (
     <div className={`tsl-doc-block ${block.level === 0 ? "is-para" : ""}`}>
       <div className="tsl-doc-block-tools">
         <span className="tsl-muted tsl-doc-block-meta">{fmtWords(block.word_count)}</span>
+        <button className="tsl-btn ghost tsl-doc-tool" title="在当前光标或选中文字处发起交互式批注 (Alt+M)" onClick={captureCursorOrSelection}>
+          批注
+        </button>
         <button className="tsl-btn ghost tsl-doc-tool" title="让 AI 改写这一块" onClick={onAI}>
           AI 改写
         </button>
@@ -142,15 +172,53 @@ function BlockEditor({
         onChange={(e) => {
           setValue(e.target.value);
           setDirty(true);
+          setSelBubble(null);
         }}
-        onBlur={commit}
+        onMouseUp={(e) => {
+          const el = ref.current;
+          if (!el || el.selectionEnd <= el.selectionStart + 1) {
+            setSelBubble(null);
+            return;
+          }
+          setSelBubble({
+            x: Math.max(16, Math.min(window.innerWidth - 140, e.clientX - 36)),
+            y: Math.max(54, e.clientY - 44),
+          });
+        }}
+        onBlur={() => {
+          commit();
+          window.setTimeout(() => setSelBubble(null), 160);
+        }}
         onKeyDown={(e) => {
           if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
             e.preventDefault();
             commit();
+          } else if (e.altKey && (e.key === "m" || e.key === "M")) {
+            e.preventDefault();
+            captureCursorOrSelection();
           }
         }}
       />
+      {selBubble &&
+        createPortal(
+          <div
+            className="tsl-float-bubble"
+            style={{ top: selBubble.y, left: selBubble.x }}
+            onMouseDown={(e) => e.preventDefault()}
+          >
+            <button
+              type="button"
+              className="tsl-pp-selbtn"
+              onClick={() => {
+                setSelBubble(null);
+                captureCursorOrSelection();
+              }}
+            >
+              批注
+            </button>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -161,7 +229,14 @@ export function CanvasView({ model }: { model: StudioModel }) {
   const blocks = useMemo(() => deriveBlocks(model), [model]);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [preview, setPreview] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<"annotations" | "diff">("annotations");
+  const [draftAnchor, setDraftAnchor] = useState<SelectionAnchorDraft | null>(null);
+  const [activeAnnotationId, setActiveAnnotationId] = useState("");
+  const [preview, setPreview] = useState(true);
+  const [viewLang, setViewLang] = useState<"original" | "zh" | "bilingual">("original");
+  const [translating, setTranslating] = useState(false);
+  const [showGlossary, setShowGlossary] = useState(false);
+  const [outlineTab, setOutlineTab] = useState<"sections" | "artifacts">("sections");
   const [busy, setBusy] = useState(false);
 
   const stats = state.document?.stats || {
@@ -187,9 +262,127 @@ export function CanvasView({ model }: { model: StudioModel }) {
   }, [blocks, collapsed]);
 
   const headings = useMemo(() => blocks.filter((b) => b.level >= 1 && b.level <= 2), [blocks]);
+
+  // 聚合每个标题块下属所有段落块字数，解决目录字数长期显示 "—" 的问题
+  const headingWords = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (let i = 0; i < blocks.length; i++) {
+      const h = blocks[i];
+      if (h.level < 1) continue;
+      let total = h.word_count || 0;
+      for (let j = i + 1; j < blocks.length; j++) {
+        const cur = blocks[j];
+        if (cur.level >= 1 && cur.level <= h.level) break;
+        if (cur.level === 0) total += cur.word_count || cur.content.trim().length;
+      }
+      map[h.id] = total;
+    }
+    return map;
+  }, [blocks]);
+
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending");
+  const annotations = bb?.annotations || [];
+  const openAnnCount = annotations.filter((a) => a.status === "open").length;
+  const zhMirror = bb?.translations?.zh;
+  const hasZh = Boolean(zhMirror && Object.keys(zhMirror.sections || {}).length > 0);
+  const glossaryEntries = useMemo(() => Object.entries(zhMirror?.glossary || {}), [zhMirror]);
+  const sectionTitleMap = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const s of bb?.sections || []) m[s.id] = s.title;
+    return m;
+  }, [bb?.sections]);
   const reports = bb?.citation_reports || [];
   const ghostTotal = reports.reduce((n, r) => n + (r.ghost_citations?.length || 0), 0);
+  const citedReports = reports.filter((r) => (r.total_citations || 0) > 0);
+  const groundingPct =
+    citedReports.length > 0
+      ? Math.round(
+          (citedReports.reduce((acc, r) => acc + (r.grounding_rate || 0), 0) / citedReports.length) * 100,
+        )
+      : null;
+
+  const previewMarkdown = useMemo(
+    () =>
+      blocks
+        .map((b) => {
+          if (b.level === 1) return `\n<!--sec:${b.section_id}|${b.title}-->\n<!--blk:${b.id}-->\n## ${b.title}\n`;
+          if (b.level >= 2) return `\n<!--blk:${b.id}-->\n${"#".repeat(Math.min(4, b.level + 1))} ${b.title}\n`;
+          return b.content;
+        })
+        .join("\n"),
+    [blocks],
+  );
+
+  const zhMarkdown = useMemo(() => {
+    if (!zhMirror || !bb?.sections) return "";
+    return bb.sections
+      .map((s) => {
+        const tr = zhMirror.sections?.[s.id];
+        if (!tr || !tr.content.trim()) return "";
+        const headingBlk = blocks.find((b) => b.level === 1 && b.section_id === s.id);
+        const blkTag = headingBlk ? `\n<!--blk:${headingBlk.id}-->` : "";
+        return `\n<!--sec:${s.id}|${tr.title || s.title}-->${blkTag}\n## ${tr.title || s.title}\n\n${tr.content}\n`;
+      })
+      .filter(Boolean)
+      .join("\n");
+  }, [zhMirror, bb?.sections, blocks]);
+
+  const openAnnotationDraft = (anchor: SelectionAnchorDraft) => {
+    setDraftAnchor(anchor);
+    setDrawerTab("annotations");
+    setDrawerOpen(true);
+  };
+
+  const handleQuickSaveAnnotation = async (anchor: SelectionAnchorDraft, commentText: string) => {
+    const res = await addManuscriptAnnotation(state.project, { ...anchor, comment: commentText });
+    await actions.refresh();
+    if (res.annotation?.id) setActiveAnnotationId(res.annotation.id);
+    setDrawerTab("annotations");
+    setDrawerOpen(true);
+    actions.toast("已在正文标出批注角标，点击角标可随时定位");
+  };
+
+  const handleSelectAnnotationFromText = (id: string) => {
+    setActiveAnnotationId(id);
+    setDrawerTab("annotations");
+    setDrawerOpen(true);
+  };
+
+  const handleFocusAnnotationInText = (id: string) => {
+    setActiveAnnotationId(id);
+    if (!preview) setPreview(true);
+    window.setTimeout(() => {
+      const target = document.querySelector(`.tsl-paper-preview [data-ann-id="${CSS.escape(id)}"]`);
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 40);
+  };
+
+  const handleTranslate = async (force = false) => {
+    if (!state.project) return;
+    setTranslating(true);
+    try {
+      await translateManuscript(state.project, { target_lang: "zh", force }, model.runtime);
+      actions.toast(force ? "已启动全篇上下文感知重译（锁定专业术语表）…" : "已启动全篇上下文感知中文对照翻译…");
+      setPreview(true);
+    } catch (e) {
+      actions.toast(`翻译失败：${String(e)}`);
+    } finally {
+      setTranslating(false);
+    }
+  };
+
+  const artifacts = useMemo(() => extractAcademicArtifacts(previewMarkdown), [previewMarkdown]);
+  const figCount = artifacts.filter((a) => a.kind === "figure").length;
+  const tblCount = artifacts.filter((a) => a.kind === "table").length;
+  const eqCount = artifacts.filter((a) => a.kind === "equation").length;
+  const maxSectionWords = useMemo(
+    () => Math.max(1, ...headings.filter((h) => h.level === 1).map((h) => headingWords[h.id] || 0)),
+    [headings, headingWords],
+  );
+  const abstractWords = useMemo(() => {
+    const abs = headings.find((h) => /abstract|摘要/i.test(`${h.section_id} ${h.title}`));
+    return abs ? headingWords[abs.id] || 0 : 0;
+  }, [headings, headingWords]);
 
   const toggleCollapse = (id: string) => {
     setCollapsed((prev) => {
@@ -238,80 +431,239 @@ export function CanvasView({ model }: { model: StudioModel }) {
     actions.toast("已交给 Lead Architect，稍后在画布查看改动");
   };
 
+  const showOutline = !drawerOpen || (typeof window !== "undefined" && window.innerWidth >= 1520);
+
   return (
     <div className="tsl-canvas2">
       <div className="tsl-canvas2-toolbar">
         <div className="tsl-canvas2-stats">
-          <strong>{bb?.title || state.document?.title || "未命名论文"}</strong>
           <span className="tsl-muted">
-            {stats.sections} 节 · {stats.blocks} 块 · {fmtWords(stats.words)}
+            {stats.sections} 节 · {fmtWords(stats.words)}
           </span>
-          {ghostTotal > 0 ? (
-            <span className="tsl-chip warn" title="引用核验发现的不存在引用">
-              幽灵引用 {ghostTotal}
+          {abstractWords > 0 && (
+            <span className="tsl-chip" title="摘要当前字数">
+              摘要 {abstractWords} 字
             </span>
+          )}
+          {(figCount > 0 || tblCount > 0 || eqCount > 0) && (
+            <button
+              className="tsl-chip"
+              title="查看论文中的图表与公式导航"
+              onClick={() => setOutlineTab("artifacts")}
+            >
+              图 {figCount} · 表 {tblCount} · 式 {eqCount}
+            </button>
+          )}
+          {stats.words === 0 ? (
+            <span className="tsl-chip">待撰写</span>
+          ) : ghostTotal > 0 ? (
+            <button className="tsl-chip warn" title="点击去证据页修复幽灵引用" onClick={() => actions.setView("evidence")}>
+              幽灵引用 {ghostTotal}
+            </button>
+          ) : groundingPct === null ? (
+            <button className="tsl-chip" title="尚未执行引用核验" onClick={() => actions.setView("evidence")}>
+              待核验引用
+            </button>
+          ) : groundingPct < 100 ? (
+            <button className="tsl-chip warn" title="部分引用未能完全落地，点击查看详情" onClick={() => actions.setView("evidence")}>
+              引用落地 {groundingPct}%
+            </button>
           ) : (
-            <span className="tsl-chip ok">引用已核验</span>
+            <span className="tsl-chip ok">引用落地 100%</span>
           )}
           {pendingPatches.length > 0 && (
-            <button className="tsl-chip warn" onClick={() => setDrawerOpen(true)}>
-              {pendingPatches.length} 个待审 Diff
+            <button
+              className="tsl-chip warn"
+              onClick={() => {
+                setDrawerTab("diff");
+                setDrawerOpen(true);
+              }}
+            >
+              Diff ({pendingPatches.length})
             </button>
           )}
         </div>
         <div className="tsl-canvas2-actions">
-          <button className="tsl-btn ghost" onClick={() => setCollapsed(new Set())} title="展开全部标题">
-            全部展开
-          </button>
+          {!preview && (
+            <>
+              <button className="tsl-btn ghost" onClick={() => setCollapsed(new Set())} title="展开全部标题">
+                展开
+              </button>
+              <button
+                className="tsl-btn ghost"
+                onClick={() => setCollapsed(new Set(blocks.filter((b) => b.level >= 1).map((b) => b.id)))}
+                title="折叠全部标题"
+              >
+                折叠
+              </button>
+            </>
+          )}
+          <div className="tsl-seg-mini" role="group" aria-label="中英文对照视图切换">
+            <button
+              type="button"
+              className={viewLang === "original" ? "active" : ""}
+              onClick={() => setViewLang("original")}
+            >
+              原文
+            </button>
+            <button
+              type="button"
+              className={viewLang === "zh" ? "active" : ""}
+              disabled={!hasZh}
+              title={hasZh ? "切换查看上下文感知中文对照本" : "请先点击右侧「译为中文」生成中文对照本"}
+              onClick={() => {
+                setPreview(true);
+                setViewLang("zh");
+              }}
+            >
+              中文译本
+            </button>
+            <button
+              type="button"
+              className={viewLang === "bilingual" ? "active" : ""}
+              disabled={!hasZh}
+              title={hasZh ? "左右双栏中英对照审阅" : "请先生成中文对照本"}
+              onClick={() => {
+                setPreview(true);
+                setViewLang("bilingual");
+              }}
+            >
+              双栏对照
+            </button>
+          </div>
           <button
             className="tsl-btn ghost"
-            onClick={() => setCollapsed(new Set(blocks.filter((b) => b.level >= 1).map((b) => b.id)))}
-            title="折叠全部标题"
+            disabled={translating || state.running || stats.words === 0}
+            title="利用全稿结构、术语表、原始实验材料与参考文献上下文一键生成高精度中文对照本"
+            onClick={() => void handleTranslate(false)}
           >
-            全部折叠
+            {translating ? "翻译中…" : hasZh ? "增量重译" : "译为中文"}
           </button>
-          <button className="tsl-btn ghost" onClick={() => setPreview((v) => !v)}>
-            {preview ? "回到编辑" : "整篇预览"}
+          <button
+            className="tsl-btn"
+            onClick={() => {
+              if (preview) setViewLang("original");
+              setPreview((v) => !v);
+            }}
+          >
+            {preview ? "分块编辑" : "学术预览"}
           </button>
-          <button className="tsl-btn" disabled={busy || state.running} onClick={() => void runDetect()}>
+          <button className="tsl-btn ghost" disabled={busy || state.running} onClick={() => void runDetect()}>
             识别标题
           </button>
-          <button className="tsl-btn" onClick={() => void addSection()}>
+          <button className="tsl-btn ghost" onClick={() => void addSection()}>
             + 章节
           </button>
           <button className="tsl-btn primary" disabled={state.running} onClick={() => void writeRemaining()}>
             生成未完成部分
           </button>
-          <button className="tsl-btn ghost" onClick={() => setDrawerOpen((v) => !v)}>
+          <button
+            className={`tsl-btn ${drawerOpen && drawerTab === "annotations" ? "primary" : "ghost"}`}
+            onClick={() => {
+              if (drawerOpen && drawerTab === "annotations") setDrawerOpen(false);
+              else {
+                setDrawerTab("annotations");
+                setDrawerOpen(true);
+              }
+            }}
+          >
+            批注 {openAnnCount > 0 ? `(${openAnnCount})` : annotations.length > 0 ? `(${annotations.length})` : ""}
+          </button>
+          <button
+            className={`tsl-btn ${drawerOpen && drawerTab === "diff" ? "primary" : "ghost"}`}
+            onClick={() => {
+              if (drawerOpen && drawerTab === "diff") setDrawerOpen(false);
+              else {
+                setDrawerTab("diff");
+                setDrawerOpen(true);
+              }
+            }}
+          >
             Diff {pendingPatches.length > 0 ? `(${pendingPatches.length})` : ""}
           </button>
         </div>
       </div>
 
-      <div className="tsl-canvas2-body">
-        <aside className="tsl-canvas2-outline tsl-scroll">
-          <div className="tsl-section-title">目录（自由识别）</div>
-          {headings.length === 0 && <div className="tsl-empty">还没有标题，点上方「识别标题」。</div>}
-          {headings.map((b) => (
-            <button
-              key={b.id}
-              className={`tsl-outline-row lv${Math.min(b.level, 3)}`}
-              onClick={() => {
-                setCollapsed((prev) => {
-                  const next = new Set(prev);
-                  next.delete(b.id);
-                  return next;
-                });
-                scrollTo(b.id);
-              }}
-              title={`${b.title} · ${fmtWords(b.word_count)}`}
-            >
-              <i className={`tsl-dot ${statusDot(b.status)}`} />
-              <span className="tsl-outline-title">{b.title || "（无标题）"}</span>
-              <span className="tsl-outline-words">{b.word_count > 0 ? b.word_count : "—"}</span>
-            </button>
-          ))}
-        </aside>
+      <div className={`tsl-canvas2-body ${drawerOpen ? "has-diff" : ""} ${showOutline ? "" : "no-outline"}`}>
+        {showOutline && (
+          <aside className="tsl-canvas2-outline tsl-scroll">
+            <div className="tsl-outline-tabs">
+              <button
+                type="button"
+                className={`tsl-outline-tab ${outlineTab === "sections" ? "active" : ""}`}
+                onClick={() => setOutlineTab("sections")}
+              >
+                章节 ({headings.length})
+              </button>
+              <button
+                type="button"
+                className={`tsl-outline-tab ${outlineTab === "artifacts" ? "active" : ""}`}
+                onClick={() => setOutlineTab("artifacts")}
+              >
+                图·表·式 ({artifacts.length})
+              </button>
+            </div>
+            {outlineTab === "sections" ? (
+              <>
+                {headings.length === 0 && <div className="tsl-empty">还没有标题，点上方「识别标题」。</div>}
+                {headings.map((b) => {
+                  const wc = headingWords[b.id] || 0;
+                  const pct = b.level === 1 && wc > 0 ? Math.min(100, Math.round((wc / maxSectionWords) * 100)) : 0;
+                  return (
+                    <button
+                      key={b.id}
+                      className={`tsl-outline-row lv${Math.min(b.level, 3)}`}
+                      onClick={() => {
+                        setCollapsed((prev) => {
+                          const next = new Set(prev);
+                          next.delete(b.id);
+                          return next;
+                        });
+                        scrollTo(b.id);
+                      }}
+                      title={`${b.title} · ${fmtWords(wc)}`}
+                    >
+                      <i className={`tsl-dot ${statusDot(b.status)}`} />
+                      <span className="tsl-outline-title-wrap">
+                        <span className="tsl-outline-title">{b.title || "（无标题）"}</span>
+                        {pct > 0 && (
+                          <span className="tsl-outline-bar">
+                            <span style={{ width: `${pct}%` }} />
+                          </span>
+                        )}
+                      </span>
+                      <span className="tsl-outline-words">{wc > 0 ? wc.toLocaleString("en-US") : "—"}</span>
+                    </button>
+                  );
+                })}
+              </>
+            ) : (
+              <>
+                {artifacts.length === 0 && (
+                  <div className="tsl-empty">正文里还没有识别到图片、三线表或独立公式。</div>
+                )}
+                {artifacts.map((art) => (
+                  <button
+                    key={art.id}
+                    className="tsl-outline-row lv2"
+                    onClick={() => {
+                      if (!preview) setPreview(true);
+                      window.setTimeout(() => {
+                        document.getElementById(art.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }, 40);
+                    }}
+                    title={art.label}
+                  >
+                    <span className={`tsl-art-badge kind-${art.kind}`}>
+                      {art.kind === "figure" ? "图" : art.kind === "table" ? "表" : "式"}
+                    </span>
+                    <span className="tsl-outline-title">{art.label}</span>
+                  </button>
+                ))}
+              </>
+            )}
+          </aside>
+        )}
 
         <div className="tsl-canvas2-main tsl-scroll">
           {blocks.length === 0 && (
@@ -320,15 +672,113 @@ export function CanvasView({ model }: { model: StudioModel }) {
             </div>
           )}
           {preview ? (
-            <pre className="tsl-canvas2-preview">
-              {blocks
-                .map((b) => {
-                  if (b.level === 1) return `\n## ${b.title}\n`;
-                  if (b.level >= 2) return `\n${"#".repeat(b.level)} ${b.title}\n`;
-                  return b.content;
-                })
-                .join("\n")}
-            </pre>
+            <>
+              {viewLang !== "original" && hasZh && (
+                <div className="tsl-zh-banner">
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span className="tsl-chip ok">上下文感知中文对照本</span>
+                    {zhMirror?.context_notes && (
+                      <span className="tsl-muted" style={{ fontSize: 12 }}>
+                        已融合：{zhMirror.context_notes}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                    {glossaryEntries.length > 0 && (
+                      <button className="tsl-btn ghost tsl-doc-tool" onClick={() => setShowGlossary((v) => !v)}>
+                        {showGlossary ? "收起术语表" : `锁定术语表 (${glossaryEntries.length})`}
+                      </button>
+                    )}
+                    <button className="tsl-btn ghost tsl-doc-tool" disabled={translating || state.running} onClick={() => void handleTranslate(true)}>
+                      全篇重译
+                    </button>
+                  </div>
+                </div>
+              )}
+              {showGlossary && viewLang !== "original" && glossaryEntries.length > 0 && (
+                <div className="tsl-glossary-box">
+                  {glossaryEntries.map(([en, zh]) => (
+                    <span key={en} className="tsl-glossary-pill">
+                      <strong>{en}</strong> → {zh}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {viewLang === "bilingual" && hasZh ? (
+                <div className="tsl-bilingual-grid">
+                  <div className="tsl-bilingual-col">
+                    <div className="tsl-bilingual-head">英文原文（可划词批注）</div>
+                    <PaperPreview
+                      title={bb?.title || state.document?.title || ""}
+                      paperCards={bb?.paper_cards || []}
+                      metadata={bb?.metadata}
+                      viewLang="original"
+                      annotations={annotations}
+                      activeAnnotationId={activeAnnotationId}
+                      showCrossLangPins={false}
+                      onOpenEvidence={() => actions.setView("evidence")}
+                      onAnnotateSelection={openAnnotationDraft}
+                      onQuickSaveAnnotation={handleQuickSaveAnnotation}
+                      onSelectAnnotation={handleSelectAnnotationFromText}
+                      onCopyPrompt={(txt) => {
+                        void navigator.clipboard?.writeText(txt);
+                        actions.toast("已复制 AI 绘图提示词");
+                      }}
+                      markdown={previewMarkdown}
+                    />
+                  </div>
+                  <div className="tsl-bilingual-col">
+                    <div className="tsl-bilingual-head">中文对照本（划词可在光标旁批注，AI 自动映射回英文）</div>
+                    <PaperPreview
+                      title={zhMirror?.title || bb?.title || ""}
+                      paperCards={bb?.paper_cards || []}
+                      metadata={bb?.metadata}
+                      viewLang="zh"
+                      annotations={annotations}
+                      activeAnnotationId={activeAnnotationId}
+                      showCrossLangPins={false}
+                      onOpenEvidence={() => actions.setView("evidence")}
+                      onAnnotateSelection={openAnnotationDraft}
+                      onQuickSaveAnnotation={handleQuickSaveAnnotation}
+                      onSelectAnnotation={handleSelectAnnotationFromText}
+                      markdown={zhMarkdown}
+                    />
+                  </div>
+                </div>
+              ) : viewLang === "zh" && hasZh ? (
+                <PaperPreview
+                  title={zhMirror?.title || bb?.title || ""}
+                  paperCards={bb?.paper_cards || []}
+                  metadata={bb?.metadata}
+                  viewLang="zh"
+                  annotations={annotations}
+                  activeAnnotationId={activeAnnotationId}
+                  onOpenEvidence={() => actions.setView("evidence")}
+                  onAnnotateSelection={openAnnotationDraft}
+                  onQuickSaveAnnotation={handleQuickSaveAnnotation}
+                  onSelectAnnotation={handleSelectAnnotationFromText}
+                  markdown={zhMarkdown}
+                />
+              ) : (
+                <PaperPreview
+                  title={bb?.title || state.document?.title || ""}
+                  paperCards={bb?.paper_cards || []}
+                  metadata={bb?.metadata}
+                  viewLang="original"
+                  annotations={annotations}
+                  activeAnnotationId={activeAnnotationId}
+                  onOpenEvidence={() => actions.setView("evidence")}
+                  onAnnotateSelection={openAnnotationDraft}
+                  onQuickSaveAnnotation={handleQuickSaveAnnotation}
+                  onSelectAnnotation={handleSelectAnnotationFromText}
+                  onCopyPrompt={(txt) => {
+                    void navigator.clipboard?.writeText(txt);
+                    actions.toast("已复制 AI 绘图提示词");
+                  }}
+                  markdown={previewMarkdown}
+                />
+              )}
+            </>
           ) : (
             visible.map((b) => {
               const isCollapsed = collapsed.has(b.id);
@@ -374,8 +824,10 @@ export function CanvasView({ model }: { model: StudioModel }) {
                 <div key={b.id} id={`blk-${b.id}`}>
                   <BlockEditor
                     block={b}
+                    sectionTitle={sectionTitleMap[b.section_id] || b.title || b.section_id}
                     onSave={(content) => void actions.saveBlock(b.id, content)}
                     onAI={() => aiRewrite(b)}
+                    onAnnotate={openAnnotationDraft}
                     onInsert={() => {
                       const t = window.prompt("子标题：");
                       if (t && t.trim()) void actions.insertHeading(b.id, t.trim(), Math.max(2, (b.level || 1) + 1));
@@ -391,51 +843,24 @@ export function CanvasView({ model }: { model: StudioModel }) {
         </div>
 
         {drawerOpen && (
-          <aside className="tsl-canvas2-drawer tsl-scroll">
-            <div className="tsl-section-title">
-              <span>待审 Diff ({pendingPatches.length})</span>
-              <button className="tsl-btn ghost tsl-doc-tool" onClick={() => setDrawerOpen(false)}>
-                收起
-              </button>
-            </div>
-            {pendingPatches.length === 0 && <div className="tsl-empty">暂无待审补丁</div>}
-            {pendingPatches.map((p: SectionPatch) => (
-              <div key={p.id} className="tsl-card">
-                <div className="tsl-doc-diff-head">
-                  <strong>{p.section_title}</strong>
-                  <div className="tsl-doc-diff-actions">
-                    <button className="tsl-btn primary" onClick={() => void actions.decidePatch(p.id, "accept")}>
-                      接受
-                    </button>
-                    <button className="tsl-btn" onClick={() => void actions.decidePatch(p.id, "reject")}>
-                      拒绝
-                    </button>
-                  </div>
-                </div>
-                <div className="tsl-muted">原因：{p.rationale}</div>
-                {p.before && <div className="studio-diff-before">- {p.before}</div>}
-                <div className="studio-diff-after">+ {p.after}</div>
-              </div>
-            ))}
-            <div className="tsl-section-title">引用核验</div>
-            {reports.length === 0 && <div className="tsl-empty">尚无核验记录</div>}
-            {reports.map((r) => (
-              <div key={r.section_id} className="tsl-card">
-                <div className="tsl-doc-diff-head">
-                  <strong>{r.section_id}</strong>
-                  <span className={`tsl-chip ${r.passed ? "ok" : "warn"}`}>
-                    {r.total_citations === 0 ? "无引用" : `落地率 ${(r.grounding_rate * 100).toFixed(1)}%`}
-                  </span>
-                </div>
-                <div className="tsl-muted">
-                  {r.total_citations === 0
-                    ? "本节未标注 [cite:key]"
-                    : `${r.valid_citations}/${r.total_citations} 条引用可溯源`}
-                  {r.ghost_citations.length > 0 && ` · 幽灵引用: ${r.ghost_citations.join(", ")}`}
-                </div>
-              </div>
-            ))}
-          </aside>
+          <AnnotationDrawer
+            project={state.project}
+            runtime={model.runtime}
+            running={state.running}
+            activeTab={drawerTab}
+            onTabChange={setDrawerTab}
+            onClose={() => setDrawerOpen(false)}
+            annotations={annotations}
+            activeAnnotationId={activeAnnotationId}
+            pendingPatches={pendingPatches}
+            reports={reports}
+            draftAnchor={draftAnchor}
+            onClearDraft={() => setDraftAnchor(null)}
+            onFocusInText={handleFocusAnnotationInText}
+            onDecidePatch={actions.decidePatch}
+            onRefresh={() => void actions.refresh()}
+            onToast={actions.toast}
+          />
         )}
       </div>
     </div>

@@ -1,5 +1,6 @@
 // 写作规范大页面：规范库（可导入 skill / 写作套路）+ 长期记忆 + 导入。
 import { useEffect, useMemo, useRef, useState } from "react";
+import { extractPersonalStyle } from "./api";
 import type { StudioModel } from "./contract";
 import type { MemoryRule, Standard } from "./types";
 
@@ -18,7 +19,11 @@ function catLabel(id: string): string {
 
 export function StandardsView({ model }: { model: StudioModel }) {
   const { state, actions } = model;
-  const [tab, setTab] = useState<"library" | "memory" | "import">("library");
+  const [tab, setTab] = useState<"library" | "memory" | "import" | "style">("library");
+  const [styleLabel, setStyleLabel] = useState("我的代表作风格");
+  const [styleSample, setStyleSample] = useState("");
+  const [styleResult, setStyleResult] = useState("");
+  const [extractingStyle, setExtractingStyle] = useState(false);
   const [openId, setOpenId] = useState("");
   const [editing, setEditing] = useState<Standard | null>(null);
   const [draft, setDraft] = useState<{ name: string; category: string; content: string }>({
@@ -58,6 +63,9 @@ export function StandardsView({ model }: { model: StudioModel }) {
   const startNew = () => {
     setEditing(null);
     setDraft({ name: "", category: "writing", content: "" });
+    setImportName("");
+    setImportContent("");
+    setTab("import");
   };
 
   const startEdit = (s: Standard) => {
@@ -100,15 +108,31 @@ export function StandardsView({ model }: { model: StudioModel }) {
     return Array.from(map.entries());
   }, [state.memory]);
 
+  const MEM_CAT_ZH: Record<string, string> = {
+    semantic_preference: "语义与表达偏好",
+    programmatic_preference: "格式与程序化偏好",
+    pitfall_rule: "避坑红线规则",
+  };
+  const cleanSummary = (summary: string, content: string): string => {
+    const raw = (summary || "").trim();
+    if (raw && !/^name:|---|\bdescription:/i.test(raw)) return raw;
+    const stripped = (content || "").replace(/^---[\s\S]*?---\s*/, "").replace(/^#+\s*/gm, "").trim();
+    return stripped.slice(0, 140) || "（无摘要）";
+  };
+  const usedBudget = Math.round(enabled.reduce((n, s) => n + s.chars, 0) / 2);
+  const maxBudget = model.settings.standards_tokens || 32000;
+  const budgetPct = Math.min(100, Math.round((usedBudget / Math.max(1, maxBudget)) * 100));
+  const viewingStandard = standards.find((s) => s.id === openId) || null;
+
   return (
     <div className="tsl-page">
       <header className="tsl-page-head">
         <div>
           <h1 className="tsl-page-title">写作规范</h1>
           <p className="tsl-page-sub">
-            规范库是「永久记忆」的成篇部分：启用的规范会注入每一次写作与审稿请求。长期记忆是零散偏好的自动沉淀，两者同屏管理。
+            启用的规范会注入每一次写作与审稿请求；长期记忆自动沉淀零散偏好。
             当前已启用 <strong>{enabled.length}</strong> 条，约{" "}
-            {Math.round(enabled.reduce((n, s) => n + s.chars, 0) / 2).toLocaleString("en-US")} tokens 注入预算。
+            <strong>{usedBudget.toLocaleString("en-US")}</strong> / {maxBudget.toLocaleString("en-US")} tokens（{budgetPct}%）。
           </p>
         </div>
         <div className="tsl-page-actions">
@@ -120,6 +144,9 @@ export function StandardsView({ model }: { model: StudioModel }) {
           </button>
           <button className={`tsl-tab ${tab === "import" ? "active" : ""}`} onClick={() => setTab("import")}>
             新建 / 导入
+          </button>
+          <button className={`tsl-tab ${tab === "style" ? "active" : ""}`} onClick={() => setTab("style")}>
+            提取个人风格
           </button>
         </div>
       </header>
@@ -179,10 +206,10 @@ export function StandardsView({ model }: { model: StudioModel }) {
                         <span className="tsl-chip mono">{s.chars.toLocaleString("en-US")} 字</span>
                         {s.builtin && <span className="tsl-chip">内置</span>}
                       </div>
-                      <p className="tsl-standard-summary">{s.summary || "（无摘要）"}</p>
+                      <p className="tsl-standard-summary">{cleanSummary(s.summary, s.content)}</p>
                       <div className="tsl-standard-actions">
                         <button className="tsl-btn ghost" onClick={() => setOpenId(open ? "" : s.id)}>
-                          {open ? "收起全文" : "展开全文"}
+                          查看全文
                         </button>
                         <button className="tsl-btn ghost" onClick={() => startEdit(s)}>
                           编辑
@@ -198,7 +225,6 @@ export function StandardsView({ model }: { model: StudioModel }) {
                           </button>
                         )}
                       </div>
-                      {open && <pre className="tsl-standard-body">{s.content}</pre>}
                     </article>
                   );
                 })}
@@ -247,7 +273,7 @@ export function StandardsView({ model }: { model: StudioModel }) {
           {memoryByCat.map(([cat, rules]) => (
             <section key={cat} className="tsl-standards-group">
               <div className="tsl-standards-grouphead">
-                <h2>{cat}</h2>
+                <h2>{MEM_CAT_ZH[cat] || cat}</h2>
                 <span className="tsl-muted">{rules.length} 条</span>
               </div>
               <div className="tsl-memory-list">
@@ -345,6 +371,102 @@ export function StandardsView({ model }: { model: StudioModel }) {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "style" && (
+        <div className="tsl-card" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <div>
+            <strong style={{ fontSize: 14 }}>从代表作提取个人写作风格指纹（跨项目永久复用）</strong>
+            <div className="tsl-muted" style={{ fontSize: 12.5, marginTop: 4 }}>
+              粘贴 1–3 段你过往发表的论文正文（至少 120 字），AI 会分析你的句式节奏、术语习惯与学术克制尺度，自动沉淀为一条已启用的写作规范（绝不照抄原实验结论）。
+            </div>
+          </div>
+          <input
+            className="tsl-input"
+            placeholder="作者 / 课题组风格名称（如：课题组 IEEE 风格 / 张伟代表作风格）"
+            value={styleLabel}
+            onChange={(e) => setStyleLabel(e.target.value)}
+          />
+          <textarea
+            className="tsl-input"
+            style={{ minHeight: 160 }}
+            placeholder="在此粘贴你的 1–3 段代表作引言、方法或实验分析正文…"
+            value={styleSample}
+            onChange={(e) => setStyleSample(e.target.value)}
+          />
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <button
+              className="tsl-btn primary"
+              disabled={extractingStyle}
+              onClick={async () => {
+                if (styleSample.trim().length < 120) {
+                  actions.toast("请至少粘贴 120 字的代表作正文");
+                  return;
+                }
+                setExtractingStyle(true);
+                try {
+                  const res = await extractPersonalStyle(
+                    state.project || "",
+                    styleSample,
+                    styleLabel.trim() || "个人代表作风格",
+                    model.runtime,
+                    true,
+                  );
+                  if (!res.ok) {
+                    actions.toast(`提取失败：${res.message || "未知错误"}`);
+                    return;
+                  }
+                  setStyleResult(res.style_markdown || "");
+                  await actions.loadStandards();
+                  actions.toast("已提炼个人风格指纹并自动启用至写作规范库");
+                } catch (e) {
+                  actions.toast(String(e));
+                } finally {
+                  setExtractingStyle(false);
+                }
+              }}
+            >
+              {extractingStyle ? "AI 分析文体特征中…" : "AI 提取个人风格并存入规范库"}
+            </button>
+            <span className="tsl-muted" style={{ fontSize: 12 }}>当前已输入 {styleSample.trim().length} 字</span>
+          </div>
+          {styleResult && (
+            <pre className="tsl-standard-modal-body" style={{ border: "1px solid var(--line)", borderRadius: 8, maxHeight: 300 }}>
+              {styleResult}
+            </pre>
+          )}
+        </div>
+      )}
+
+      {viewingStandard && (
+        <div className="tsl-modal-backdrop" onMouseDown={() => setOpenId("")}>
+          <div className="tsl-modal tsl-standard-modal" onMouseDown={(e) => e.stopPropagation()}>
+            <div className="tsl-modal-head">
+              <div>
+                <strong>{viewingStandard.name}</strong>
+                <span className="tsl-chip mono" style={{ marginLeft: 8 }}>
+                  {viewingStandard.chars.toLocaleString("en-US")} 字
+                </span>
+              </div>
+              <div style={{ display: "flex", gap: 6 }}>
+                <button
+                  className="tsl-btn ghost"
+                  onClick={() => {
+                    const target = viewingStandard;
+                    setOpenId("");
+                    startEdit(target);
+                  }}
+                >
+                  编辑
+                </button>
+                <button className="tsl-btn" onClick={() => setOpenId("")}>
+                  关闭
+                </button>
+              </div>
+            </div>
+            <pre className="tsl-standard-modal-body tsl-scroll">{viewingStandard.content}</pre>
           </div>
         </div>
       )}

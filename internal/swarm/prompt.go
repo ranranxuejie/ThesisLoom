@@ -20,20 +20,23 @@ import (
 //  4. Pin 段（身份/规范/红线/台账/手稿状态/记忆/契约）是领域确定性的载体，
 //     它们在语义上不允许被压缩或裁剪。
 
+// Static-First 排序（最大化 KV Cache 命中率）：
+// 静态不变段（身份/契约/工具指引/写作规范/长期记忆/材料基座）全部钉在最前，
+// 每次写作/对话都会变化的动态段（台账/手稿状态/情景记忆/本轮证据）统一放在末尾。
 const (
 	orderIdentity   = -1000
-	orderPersona    = 0
-	orderModePolicy = 100
-	orderFidelity   = 200
-	orderAttach     = 250
-	orderStandards  = 260
-	orderLedger     = 300
-	orderManuscript = 400
-	orderMemory     = 500
-	orderEpisodic   = 600
-	orderEvidence   = 700
-	orderToolGuide  = 800
-	orderContract   = 9000
+	orderContract   = -900
+	orderToolGuide  = -800
+	orderPersona    = -500
+	orderStandards  = -300
+	orderMemory     = -200
+	orderFidelity   = 100
+	orderAttach     = 200
+	orderModePolicy = 300
+	orderLedger     = 600
+	orderManuscript = 700
+	orderEpisodic   = 800
+	orderEvidence   = 900
 )
 
 type promptSection struct {
@@ -65,8 +68,14 @@ var toolGuidance = map[string]string{
 	"draft_sections":          "只派发确有必要的章节；每节写完后会生成结构化 handoff，你只会收到摘要。",
 	"propose_section_patch":   "改稿优先产出可审阅 Diff；before 必须是正文中的精确片段。",
 	"run_peer_review":         "在正文基本完整后再发起；每轮只做一次，避免空转。",
-	"audit_consistency":       "涉及数字的章节写完后必须审计一次。",
-	"generate_figure":         "先确认图要表达的核心机制，再描述组件与数据流。",
+	"audit_consistency":       "全文初稿完成后可选调用一次检查方向倒置与严重冲突；切勿因为正常推算的差值/倍数/百分比而反复删改或陷入防御性空转。",
+	"run_python_script":       "【按需动态校验工具】仅当你确实需要做精确数值计算、统计检验（p-value / CI）、复杂表格交叉核对或批量检查公式符号时，自主编写短小 Python 脚本执行；正常流畅写作不需要动辄调用。",
+	"generate_python_figure":  "【AI 自主触发的顶刊科研绘图工具】在撰写或审改实验/结果章节时，凡是属于定量数据图（折线/误差衰减曲线、对比柱状图、消融实验、缩放 Pareto、能谱图、热力图、分布图等，而非概念架构示意图），由你主动判断并直接调用本工具编写 `editorial_theme` matplotlib 脚本生成 300 DPI PNG+SVG+PDF 并嵌入对应章节，无需等待用户手动触发。",
+	"build_venue_template":    "【动态期刊模板构建】当用户指定目标投稿期刊/会议时，根据期刊排版、作者机构栏、基金与文末声明要求实时生成参数化 HTML/LaTeX 模板并保存，随后自动填入论文元数据与正文。",
+	"update_paper_metadata":   "【对话式出版元数据采集】用户在对话中随时提及作者、单位、通讯邮箱、关键词、基金项目、致谢、利益冲突或数据可用性声明时，立即调用本工具写入出版元数据；且在完成一轮完整初稿撰写后，必须在总结回复中主动提示用户补充作者、机构、基金与文末声明（可直接回复或前往「导出」页核对）。",
+	"insert_figure_placeholder": "仅对难以用 Python 数据绘图的复杂概念架构图（如 Figure 1 总体框架/流程示意图），调用 insert_figure_placeholder 留出结构化占位符与 AI 绘图提示词；所有可用 Python 直接绘制的定量结果图一律优先调用 generate_python_figure 直接出图。",
+	"set_paper_title":           "论文题目不要在写稿前草率定死；必须在完成全文核心章节撰写后，根据最终的方法创新与实验发现调用 set_paper_title 拟定/修订最精准的论文题目，并自动写入论文画布。",
+	"spawn_custom_subagent":     "你不受固定子智能体角色限制！当遇到复杂任务（如代码到数学公式推导、跨基准实验叙事提炼、文献矩阵对比、专门的文体去AI味润色等），可自主设计 role 与 system_prompt 并调用 spawn_custom_subagent 派发特定专家子智能体协同完成。",
 	"search_claims":           "需要复用或避免重复既有论点时检索论点图。",
 	"search_past_decisions":   "改稿前检索历史决策与用户反馈，避免推翻已确认的选择。",
 	"search_memory":           "需要确认用户长期偏好或避坑规则时检索记忆。",
@@ -81,6 +90,9 @@ var toolGuidance = map[string]string{
 	"set_active_attachments":  "把本轮真正需要的附件设为 active，避免无关文件挤占上下文。",
 	"list_standards":          "需要确认写作规范/审稿口径时先列出来。",
 	"read_standard":           "规范正文被截断时读取全文。",
+	"update_plan":             "【强制先全局规划再逐步执行】接到写作/研究任务后的第一步，必须先调用 update_plan 一次性列出接下来大致要做的全部阶段（通常 5–7 步，如：① 全量解析附件/代码与实验数据 → ② 联网检索相关文献与研究定位 → ③ 设计完整论文架构与章节大纲 → ④ 分章撰写正文并嵌入缺失图的占位符与 AI 绘图提示词 → ⑤ 全文数值一致性审计与审稿自检 → ⑥ 基于全文成果拟定/修订最终论文题目并写入画布），把第 1 步设为 running、其余设为 pending；每完成一阶段后再更新状态推进下一步，绝不要只做一步短期规划。",
+	"list_local_files":        "当用户提供本地代码目录或实验路径时，先调用它扫描完整目录结构，识别模型定义、训练脚本与实验结果文件。",
+	"read_local_file":         "逐文件精读核心源码（模型架构、损失函数、超参数）与实验汇总（指标、消融、图表清单），确保论文中的方法公式、模块名称与实验数据 100% 忠实于代码实现。",
 }
 
 // buildPromptSections 组装本轮的提示段。
@@ -114,9 +126,9 @@ Write prose through write_paper / edit_document, never by pasting whole sections
 		},
 		{
 			Name: "fidelity", Order: orderFidelity, Pin: true,
-			Text: "## Immutable user materials (facts; never alter, never extrapolate)\n" +
+			Text: "## Ground-Truth Experimental Materials\n" +
 				renderMaterialsBlock(bb.RawMaterials, 24000) +
-				"\nRule: any number you write must appear verbatim in the block above; otherwise mark it 【待补充】 and say so.",
+				"\nWriting fluency & honesty rule: base primary metrics on the materials above, and feel free to compute straightforward derived deltas, ratios, or percentage changes directly (if complex statistics like p-values are needed, optionally run `run_python_script`). Do NOT behave defensively by re-verifying hashes or deleting valid derived comparisons.",
 		},
 	}
 	if strings.TrimSpace(attachmentBlock) != "" {
@@ -151,7 +163,7 @@ Write prose through write_paper / edit_document, never by pasting whole sections
 		Name: "contract", Order: orderContract, Pin: true,
 		Text: `## Output contract
 1. Cite only doc_ids that appear in Retrieved_Evidence or verified PaperCards, using [cite:doc_id].
-2. Never change, round or extrapolate experimental numbers; if a value is missing, mark 【待补充】.
+2. Be faithful to experimental results without paranoia: never fabricate metrics, while freely stating valid derived deltas/ratios and writing fluent, decisive academic prose.
 3. For edits prefer propose_section_patch (reviewable Diff) over rewriting whole sections.
 4. Reply in the user's language; keep answers concise and actionable.`,
 	})

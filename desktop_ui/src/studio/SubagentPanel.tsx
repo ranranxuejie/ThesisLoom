@@ -27,6 +27,19 @@ const STATUS_DOT: Record<SubagentStatus, string> = {
   cancelled: "warn",
 };
 
+const ROLE_ZH: Record<string, string> = {
+  Surgeon: "修订助手",
+  Verifier: "核验员",
+  Writer: "写作助手",
+  Reviewer: "审稿专家",
+  Researcher: "调研员",
+  Lead: "规划主控",
+};
+
+function cleanSummaryText(s: string): string {
+  return s.replace(/\*\*/g, "").replace(/`/g, "").replace(/\s+/g, " ").trim();
+}
+
 function fmtDuration(ms: number): string {
   if (!ms || ms < 0) return "0ms";
   if (ms < 1000) return `${Math.round(ms)}ms`;
@@ -86,7 +99,7 @@ export function SubagentPanel({ model }: { model: StudioModel }) {
               <div className="tsl-agent-row">
                 <i className={`tsl-dot ${STATUS_DOT[agent.status]}`} />
                 <span className="tsl-agent-name">{agent.name}</span>
-                <span className="tsl-chip">{agent.role}</span>
+                <span className="tsl-chip">{ROLE_ZH[agent.role] || agent.role}</span>
                 <span className="tsl-agent-status">{STATUS_LABEL[agent.status]}</span>
               </div>
               {agent.current_tool && <div className="tsl-agent-tool">▸ {agent.current_tool}</div>}
@@ -95,7 +108,7 @@ export function SubagentPanel({ model }: { model: StudioModel }) {
                 <span className="tsl-mono">步数 {agent.step_count}</span>
                 {agent.retries > 0 && <span className="tsl-chip warn">重试 {agent.retries}</span>}
               </div>
-              {agent.summary && <div className="tsl-agent-summary">{agent.summary}</div>}
+              {agent.summary && <div className="tsl-agent-summary">{cleanSummaryText(agent.summary)}</div>}
             </div>
           </div>
         ))}

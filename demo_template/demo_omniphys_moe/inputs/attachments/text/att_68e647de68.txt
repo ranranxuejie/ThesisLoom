@@ -1,0 +1,36 @@
+project: OmniPhys-MoE
+hardware: 64x NVIDIA H100 80GB (8 nodes, InfiniBand NDR 400Gbps, FSDP + bf16)
+model_scales:
+ Small: { d_model: 128, n_layers: 4, n_experts: 8, top_k: 2, total_params_M: 24.3, active_params_M: 9.8 }
+ Base: { d_model: 256, n_layers: 6, n_experts: 8, top_k: 2, total_params_M: 112.4, active_params_M: 38.6 }
+ Large: { d_model: 384, n_layers: 8, n_experts: 16, top_k: 2, total_params_M: 420.8, active_params_M: 94.2 }
+ XL: { d_model: 512, n_layers: 12, n_experts: 16, top_k: 2, total_params_M: 1180.0, active_params_M: 248.5 }
+training:
+ optimizer: AdamW (lr=3e-4, betas=[0.9, 0.95], weight_decay=1e-2)
+ scheduler: CosineAnnealingLR (warmup_steps=4000, total_steps=200000)
+ batch_size_global: 256
+ rollout_curriculum: "1-step (0-50k) -> 5-step (50k-120k) -> 15-step (120k-200k)"
+ loss_terms:
+ data_l2_weight: 1.0
+ spectral_energy_weight: 0.15
+ pde_residual_weight: 0.25
+ moe_balance_weight: 0.02
+datasets:
+ - name: NS-2D-HighRe
+ resolution: 256x256
+ reynolds: 10000
+ trajectories: 12000
+ - name: ShallowWater-Global
+ resolution: 180x360
+ trajectories: 8000
+ - name: Turb3D-Compressible
+ resolution: 64x64x64
+ mach: 0.75
+ trajectories: 6000
+ - name: UrbanTwin-HeatWind
+ resolution: 256x256
+ coupled_fields: [u, v, T_air, q_humidity]
+ trajectories: 10000
+ - name: GrayScott-RD
+ resolution: 256x256
+ trajectories: 10000

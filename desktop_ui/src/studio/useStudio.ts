@@ -152,6 +152,9 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
   const [document, setDocument] = useState<DocumentPayload | null>(null);
   const [standards, setStandards] = useState<Standard[]>([]);
   const [uploading, setUploading] = useState<string[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
+  const [busyProject, setBusyProject] = useState<{ action: "open" | "create" | "delete"; name: string } | null>(null);
+  const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   const projectRef = useRef(project);
@@ -385,7 +388,12 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
         case "audit_done":
         case "profile_updated":
         case "mode_changed":
+        case "translation_done":
+        case "annotations_updated":
           void refresh(projectRef.current);
+          break;
+        case "translation_progress":
+          if (ev.message) setStreaming((s) => ({ ...s, activity: ev.message || s.activity }));
           break;
         case "document_updated":
         case "document_block":
@@ -479,39 +487,75 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
         });
       },
       async switchProject(name: string) {
+        if (name === projectRef.current && ws) {
+          return;
+        }
         if (isPreview) {
           setProject(name);
           return;
         }
+        setBusyProject({ action: "open", name });
+        setLoadingWorkspace(true);
         try {
           await openStudioProject(name);
           setProject(name);
+          projectRef.current = name;
+          setUploading([]);
           setView("chat");
           setStreaming(EMPTY_STREAM);
           await refresh(name);
         } catch (e) {
           onToast(String(e));
+        } finally {
+          setBusyProject(null);
+          setLoadingWorkspace(false);
         }
       },
       async createProject(name: string) {
         const n = name.trim();
         if (!n) return;
+        setBusyProject({ action: "create", name: n });
+        setLoadingWorkspace(true);
         try {
           await openStudioProject(n);
           setProject(n);
+          projectRef.current = n;
+          setUploading([]);
           await refresh(n);
           onToast(`已创建并切换到项目 ${n}`);
         } catch (e) {
           onToast(String(e));
+        } finally {
+          setBusyProject(null);
+          setLoadingWorkspace(false);
         }
       },
       async deleteProject(name: string) {
+        setBusyProject({ action: "delete", name });
         try {
           await trashStudioProject(name);
-          onToast(`已移入回收站: ${name}`);
-          await refresh();
+          onToast(`已删除项目: ${name}`);
+          // 删除当前激活项目时，必须先切换目标项目再 refresh，防止后端重新自动创建该 slug
+          if (name === projectRef.current) {
+            setLoadingWorkspace(true);
+            const others = (ws?.projects || []).map((p) => p.name).filter((p) => p !== name);
+            const nextProj = others[0] || "";
+            projectRef.current = nextProj;
+            setProject(nextProj);
+            if (nextProj) {
+              await openStudioProject(nextProj);
+              await refresh(nextProj);
+            } else {
+              await refresh("");
+            }
+          } else {
+            await refresh();
+          }
         } catch (e) {
           onToast(String(e));
+        } finally {
+          setBusyProject(null);
+          setLoadingWorkspace(false);
         }
       },
       async setMode(mode: PaperMode) {
@@ -595,9 +639,12 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
         const newIDs: string[] = [];
         for (const f of files) {
           setUploading((prev) => [...prev, f.name]);
+          setUploadProgress((prev) => ({ ...prev, [f.name]: 5 }));
           try {
             const b64 = await fileToBase64(f);
-            const res = await uploadAttachment(projectRef.current, f.name, b64);
+            const res = await uploadAttachment(projectRef.current, f.name, b64, (pct) => {
+              setUploadProgress((prev) => ({ ...prev, [f.name]: pct }));
+            });
             if (!res.ok) {
               onToast(`${f.name}：${res.message || "上传失败"}`);
             } else {
@@ -610,6 +657,11 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
             onToast(`${f.name}：${String(e)}`);
           } finally {
             setUploading((prev) => prev.filter((n) => n !== f.name));
+            setUploadProgress((prev) => {
+              const next = { ...prev };
+              delete next[f.name];
+              return next;
+            });
           }
         }
         // 新上传的附件默认进入本轮上下文，用户可一键取消
@@ -827,6 +879,9 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
     document,
     standards,
     uploading,
+    uploadProgress,
+    busyProject,
+    loadingWorkspace,
   };
 
   return { state, actions, isPreview, loadMemory: useCallback(async () => {

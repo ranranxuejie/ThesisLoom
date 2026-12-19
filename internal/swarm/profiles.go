@@ -23,15 +23,16 @@ const modelProfilesFileName = "model_profiles.json"
 
 // ModelProfile 是一套可保存、可随时切换的 API 配置。
 type ModelProfile struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Provider    string `json:"provider"` // deepseek | openai_compat
-	BaseURL     string `json:"base_url"`
-	APIKey      string `json:"api_key"`
-	LeadModel   string `json:"lead_model"`
-	WorkerModel string `json:"worker_model"`
-	FastModel   string `json:"fast_model,omitempty"`
-	UpdatedAt   string `json:"updated_at"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Provider      string `json:"provider"` // deepseek | openai_compat
+	BaseURL       string `json:"base_url"`
+	APIKey        string `json:"api_key"`
+	LeadModel     string `json:"lead_model"`
+	WorkerModel   string `json:"worker_model"`
+	ReviewerModel string `json:"reviewer_model,omitempty"`
+	FastModel     string `json:"fast_model,omitempty"`
+	UpdatedAt     string `json:"updated_at"`
 }
 
 // ModelRouting 是激活配置后写入项目的模型路由快照（与 ModelRoutingView 同形）。
@@ -130,15 +131,16 @@ func (m *Manager) UpsertModelProfile(p ModelProfile) (ModelProfile, error) {
 		apiKey = f.Profiles[idx].APIKey
 	}
 	saved := ModelProfile{
-		ID:          id,
-		Name:        strings.TrimSpace(p.Name),
-		Provider:    canon,
-		BaseURL:     baseURL,
-		APIKey:      apiKey,
-		LeadModel:   strings.TrimSpace(p.LeadModel),
-		WorkerModel: strings.TrimSpace(p.WorkerModel),
-		FastModel:   strings.TrimSpace(p.FastModel),
-		UpdatedAt:   nowISO(),
+		ID:            id,
+		Name:          strings.TrimSpace(p.Name),
+		Provider:      canon,
+		BaseURL:       baseURL,
+		APIKey:        apiKey,
+		LeadModel:     strings.TrimSpace(p.LeadModel),
+		WorkerModel:   strings.TrimSpace(p.WorkerModel),
+		ReviewerModel: strings.TrimSpace(p.ReviewerModel),
+		FastModel:     strings.TrimSpace(p.FastModel),
+		UpdatedAt:     nowISO(),
 	}
 	if saved.Name == "" {
 		saved.Name = profileHostName(saved.BaseURL)
@@ -209,6 +211,7 @@ func (m *Manager) ActivateModelProfile(project, id string) (ModelRouting, error)
 	inputs["lead_model"] = target.LeadModel
 	inputs["model"] = target.LeadModel
 	inputs["worker_model"] = target.WorkerModel
+	inputs["reviewer_model"] = target.ReviewerModel
 	inputs["fast_model"] = target.FastModel
 	if err := WriteProjectInputsConfig(slug, inputs); err != nil {
 		return ModelRouting{}, err
@@ -219,6 +222,7 @@ func (m *Manager) ActivateModelProfile(project, id string) (ModelRouting, error)
 	gp := profile.LoadGlobal()
 	gp.ModelRouting.LeadModel = target.LeadModel
 	gp.ModelRouting.WorkerModel = target.WorkerModel
+	gp.ModelRouting.ReviewerModel = target.ReviewerModel
 	gp.ModelRouting.FastModel = target.FastModel
 	if err := profile.SaveGlobal(gp); err != nil {
 		return ModelRouting{}, err

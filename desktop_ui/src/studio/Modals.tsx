@@ -110,14 +110,14 @@ export function SettingsModal({ runtime, onChange, onClose, onToast }: SettingsM
         <div className="studio-scroll">
           <label className="studio-muted">Provider 协议</label>
           <select className="studio-select" value={form.model_provider} onChange={(e) => setForm({ ...form, model_provider: e.target.value })}>
-            <option value="base_url">OpenAI 兼容 (base_url / 同济等)</option>
+            <option value="base_url">OpenAI 兼容 (DeepSeek / OpenAI 等)</option>
             <option value="anthropic">Anthropic Messages 兼容</option>
             <option value="openrouter">OpenRouter</option>
             <option value="doubao">Doubao (Ark)</option>
           </select>
           <label className="studio-muted">Base URL</label>
-          <input className="studio-input" value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} placeholder="https://agi.tongji.edu.cn/v1" />
-          <label className="studio-muted">API Key</label>
+          <input className="studio-input" value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} placeholder="https://api.deepseek.com/v1" />
+          <label className="studio-muted">API Key（仅保存在您本地浏览器）</label>
           <input className="studio-input" type="password" value={form.model_api_key} onChange={(e) => setForm({ ...form, model_api_key: e.target.value })} placeholder="sk-..." />
           <label className="studio-muted">主控模型 Model ID (Lead Architect & 撰写 & 审稿)</label>
           <div style={{ display: "flex", gap: 6 }}>

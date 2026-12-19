@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Rounded square background -->
+  <rect x="0" y="0" width="256" height="256" rx="48" ry="48" fill="#111111"/>
+
+  <!-- White interwoven loom / nib emblem -->
+  <g fill="#FFFFFF">
+    <!-- Top-right diagonal arm (underneath) -->
+    <path d="M161 18 L177 34 L147 64 C139 56 131 49 124 44 L158 18 Z"/>
+    <path d="M111 66 C100 77 95 90 95 106 C106 90 120 79 135 72 Z"/>
+
+    <!-- Top-left diagonal arm (crossing over) -->
+    <path d="M95 18 L143 66 C151 74 156 88 156 106 C144 90 129 76 112 63 L79 34 Z"/>
+
+    <!-- Left horizontal arm + left crescent -->
+    <path d="M30 100 H66 C73 84 87 71 104 64 C92 78 88 94 88 112 C88 134 95 152 108 164 C87 156 72 141 66 122 H30 Z"/>
+
+    <!-- Right horizontal arm + right crescent -->
+    <path d="M226 100 H190 C183 84 169 71 152 64 C164 78 168 94 168 112 C168 134 161 152 148 164 C169 156 184 141 190 122 H226 Z"/>
+
+    <!-- Bottom vertical stem -->
+    <path d="M111 138 C122 144 134 144 145 138 C142 146 141 154 141 164 V240 H115 V164 C115 154 114 146 111 138 Z"/>
+  </g>
+</svg>

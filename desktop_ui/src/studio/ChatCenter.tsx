@@ -8,10 +8,87 @@ import { ToolCallCard } from "./ToolCallCard";
 import type { ChatMessage, InboxMode } from "./types";
 
 const EXAMPLES = [
+  "分析我上传的实验数据/代码，规划论文大纲并开始撰写初稿",
   "根据我的原始实验数据撰写第 4 章实验分析",
-  "把第 2 节精简 20% 并补两篇引用",
-  "运行中直接插话：Enter 下一步生效，Ctrl+Enter 排到下一轮",
+  "把第 2 节精简 20% 并补充最新相关文献引用",
 ];
+
+const TOOL_ZH: Record<string, string> = {
+  write_paper: "论文写作",
+  draft_sections: "分章撰写",
+  read_draft_section: "读取章节",
+  read_document: "读取大纲",
+  edit_document: "编辑文档",
+  propose_section_patch: "修订补丁",
+  run_peer_review: "多视角审稿",
+  run_deep_research: "文献调研",
+  audit_consistency: "一致性审计",
+  update_outline: "规划大纲",
+  list_attachments: "检索附件",
+  read_attachment: "读取附件",
+  insert_figure_placeholder: "插图占位",
+  set_paper_title: "拟定题目",
+  query_knowledge_base: "知识检索",
+};
+
+function ToolCallSummaryGroup({ calls }: { calls: NonNullable<ChatMessage["tool_calls"]> }) {
+  const [open, setOpen] = useState(false);
+  if (calls.length <= 2) {
+    return (
+      <>
+        {calls.map((c) => (
+          <ToolCallCard key={c.id} call={c} />
+        ))}
+      </>
+    );
+  }
+  const counts = new Map<string, number>();
+  let totalMs = 0;
+  let failed = 0;
+  for (const c of calls) {
+    const label = TOOL_ZH[c.tool] || c.tool;
+    counts.set(label, (counts.get(label) || 0) + 1);
+    totalMs += c.duration_ms || 0;
+    if (c.status === "failed") failed += 1;
+  }
+  const top = Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 4)
+    .map(([k, v]) => `${k} ${v}`)
+    .join(" · ");
+  const durStr =
+    totalMs >= 60_000
+      ? `${Math.floor(totalMs / 60_000)}m${Math.round((totalMs % 60_000) / 1000)}s`
+      : totalMs >= 1000
+        ? `${(totalMs / 1000).toFixed(1)}s`
+        : "";
+  return (
+    <div className="tsl-tool-group">
+      <button
+        type="button"
+        className="tsl-tool-group-btn"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{open ? "▾" : "▸"}</span>
+        <strong>已执行 {calls.length} 项操作</strong>
+        <span className="tsl-muted">（{top}）</span>
+        {durStr && <span className="tsl-mono tsl-muted">{durStr}</span>}
+        {failed > 0 && <span className="tsl-chip warn">{failed} 失败</span>}
+        <span className="tsl-muted" style={{ marginLeft: "auto" }}>
+          {open ? "收起" : "展开详情"}
+        </span>
+      </button>
+      {open && (
+        <div className="tsl-tool-group-body">
+          {calls.map((c) => (
+            <ToolCallCard key={c.id} call={c} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 /** 插话模式的中文说明 */
 const MODE_TEXT: Record<InboxMode, string> = {
@@ -322,17 +399,12 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         <div className="tsl-chat-head-main">
           <span className="tsl-chat-avatar">LA</span>
           <strong className="tsl-chat-name">Lead Architect</strong>
-          {busy ? (
+          {busy && (
             <span className="tsl-chip run">
               <i className="tsl-spinner" />
               运行中
             </span>
-          ) : (
-            <span className="tsl-chip">空闲</span>
           )}
-          <span className="tsl-chip mono tsl-chat-model" title="当前 Lead 模型">
-            {runtime.model || "未配置模型"}
-          </span>
         </div>
         <div className="tsl-chat-head-actions">
           {queuedInbox.length > 0 && (
@@ -410,8 +482,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
             <div className="tsl-chat-welcome">
               <div className="tsl-chat-welcome-title">多阶段科研论文 Copilot</div>
               <p className="tsl-chat-welcome-sub">
-                把参考文件直接拖进输入框，选好本轮要用的附件，然后说清楚要写什么。写作 agent
-                会在画布上按文档树逐块落笔：调研 → 结构 → 正文 → 证据核验 → 盲审 → 补丁审阅。
+                上传实验数据、文献或代码，与 AI 协作完成大纲规划、分章撰写、图表生成与同行审稿。
               </p>
               <div className="tsl-chat-examples">
                 {EXAMPLES.map((t) => (
@@ -420,6 +491,14 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                     {t}
                   </button>
                 ))}
+              </div>
+              <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
+                <button className="tsl-btn primary" onClick={() => onOpenView("attachments")}>
+                  📎 上传实验材料 / 导入代码目录
+                </button>
+                <button className="tsl-btn ghost" onClick={() => onOpenView("canvas")}>
+                  查看论文画布
+                </button>
               </div>
             </div>
           )}
@@ -447,9 +526,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                 <div className="tsl-chat-avatar">LA</div>
                 <div className="tsl-chat-body">
                   {m.thinking && <ThinkingBlock text={m.thinking} />}
-                  {(m.tool_calls || []).map((c) => (
-                    <ToolCallCard key={c.id} call={c} />
-                  ))}
+                  {m.tool_calls && m.tool_calls.length > 0 && <ToolCallSummaryGroup calls={m.tool_calls} />}
                   <div className="tsl-chat-text">{renderMarkdown(m.content)}</div>
                   <div className="tsl-chat-foot">
                     <span className="tsl-chat-foot-time">{fmtClock(m.timestamp)}</span>
@@ -524,6 +601,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         attachments={state.attachments}
         activeIds={state.activeAttachments}
         uploading={state.uploading}
+        uploadProgress={state.uploadProgress}
         onUpload={(files) => void actions.uploadFiles(files)}
         onToggleActive={(id) => void actions.toggleActiveAttachment(id)}
         onDescribe={(id) => void actions.describeAttachment(id)}

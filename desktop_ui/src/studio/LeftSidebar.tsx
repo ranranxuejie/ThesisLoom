@@ -1,7 +1,18 @@
-// 左栏：项目列表 + 本会话关键指标（只保留 3 条，其余在右栏/画布查看）。
-import { useMemo, useState } from "react";
+// 左栏：项目列表 + 本会话关键指标 + 左下角账号区。
+import { useEffect, useMemo, useState } from "react";
+import { renameProject } from "./api";
 import type { LeftSidebarProps } from "./contract";
 import type { ProjectSummary } from "./types";
+
+const PIN_KEY = "thesisloom:pinned-projects";
+function loadPinned(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PIN_KEY) || "[]");
+    return Array.isArray(raw) ? raw.map(String) : [];
+  } catch {
+    return [];
+  }
+}
 
 function relTime(iso?: string): string {
   if (!iso) return "";
@@ -22,34 +33,104 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const { model, projects, collapsed, onToggleCollapse } = props;
   const { state, actions } = model;
   const [query, setQuery] = useState("");
+  const [pinned, setPinned] = useState<string[]>(loadPinned);
+  const [menuAnchor, setMenuAnchor] = useState<{ name: string; top: number; left: number } | null>(null);
+  const [confirmDel, setConfirmDel] = useState("");
+  const [renamingFor, setRenamingFor] = useState("");
+  const [renameDraft, setRenameDraft] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newName, setNewName] = useState("");
+  const busyProject = state.busyProject;
+
+  useEffect(() => {
+    if (!menuAnchor) return;
+    const close = () => {
+      setMenuAnchor(null);
+      setConfirmDel("");
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    window.addEventListener("click", close);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("click", close);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", close);
+    };
+  }, [menuAnchor]);
 
   const bb = state.ws?.blackboard;
   const current = state.project || bb?.project_slug || "";
 
+  const togglePin = (name: string) => {
+    setPinned((prev) => {
+      const next = prev.includes(name) ? prev.filter((x) => x !== name) : [name, ...prev];
+      try { localStorage.setItem(PIN_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
+    setMenuAnchor(null);
+  };
+
   const list: ProjectSummary[] = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter(
-      (p) => p.name.toLowerCase().includes(q) || (p.title || "").toLowerCase().includes(q),
-    );
-  }, [projects, query]);
+    const filtered = !q
+      ? projects
+      : projects.filter(
+          (p) => p.name.toLowerCase().includes(q) || (p.title || "").toLowerCase().includes(q),
+        );
+    return [...filtered].sort((a, b) => {
+      const pa = pinned.includes(a.name) ? 0 : 1;
+      const pb = pinned.includes(b.name) ? 0 : 1;
+      return pa - pb;
+    });
+  }, [projects, query, pinned]);
 
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending").length;
   const words = state.document?.stats.words ?? (bb?.sections || []).reduce((sum, s) => sum + (s.word_count || 0), 0);
   const reports = bb?.citation_reports || [];
-  const grounding = reports.length
-    ? Math.round((reports.reduce((n, r) => n + (r.grounding_rate || 0), 0) / reports.length) * 100)
+  const citedReports = reports.filter((r) => (r.total_citations || 0) > 0);
+  const grounding = citedReports.length
+    ? Math.round((citedReports.reduce((n, r) => n + (r.grounding_rate || 0), 0) / citedReports.length) * 100)
     : null;
 
-  const onNew = () => {
-    const nm = window.prompt("新建或打开项目名称（英文/数字/下划线）：");
-    const name = (nm || "").trim();
-    if (name) void actions.createProject(name);
+  const submitCreate = () => {
+    const name = newName.trim();
+    if (!name) return;
+    setCreating(false);
+    setNewName("");
+    void actions.createProject(name);
   };
 
-  const onDelete = (name: string) => {
-    if (!window.confirm(`将项目「${name}」移入回收站？该操作不会删除磁盘上的原始文件。`)) return;
-    void actions.deleteProject(name);
+  const submitRename = async (oldName: string) => {
+    const next = renameDraft.trim();
+    if (!next || next === oldName) {
+      setRenamingFor("");
+      return;
+    }
+    setRenameBusy(true);
+    try {
+      const res = await renameProject(oldName, next);
+      setRenamingFor("");
+      setMenuAnchor(null);
+      if (res.ok) {
+        actions.toast(`已重命名为 ${res.new_name || next}`);
+        await actions.switchProject(res.new_name || next);
+      } else {
+        actions.toast(res.message || "重命名失败");
+      }
+    } catch (e) {
+      actions.toast(String(e));
+    } finally {
+      setRenameBusy(false);
+    }
+  };
+
+  const onNew = () => {
+    setCreating((v) => !v);
+    setNewName("");
   };
 
   if (collapsed) {
@@ -73,9 +154,6 @@ export function LeftSidebar(props: LeftSidebarProps) {
             aria-label="搜索项目"
           />
         </div>
-        <button className="tsl-btn ghost icon" title="新建项目" aria-label="新建项目" onClick={onNew}>
-          ＋
-        </button>
         <button
           className="tsl-btn ghost icon"
           title="收起项目栏 (Ctrl/⌘+B)"
@@ -89,34 +167,133 @@ export function LeftSidebar(props: LeftSidebarProps) {
       <div className="tsl-scroll tsl-side-body">
         <div className="tsl-section-title">
           <span>项目 ({list.length})</span>
-          <button className="tsl-btn ghost tsl-side-mini" onClick={onNew}>
-            新建
+          <button
+            className="tsl-btn ghost tsl-side-mini"
+            disabled={busyProject?.action === "create"}
+            onClick={onNew}
+            style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+          >
+            {busyProject?.action === "create" ? (
+              <>
+                <span className="tsl-spinner sm" /> 创建中…
+              </>
+            ) : (
+              "＋ 新建"
+            )}
           </button>
         </div>
+
+        {creating && (
+          <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
+            <input
+              className="tsl-input"
+              style={{ flex: 1, fontSize: 12, padding: "4px 6px" }}
+              placeholder="输入项目名（英文/数字/下划线）"
+              value={newName}
+              autoFocus
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") submitCreate();
+                if (e.key === "Escape") setCreating(false);
+              }}
+            />
+            <button className="tsl-btn primary" style={{ padding: "4px 8px", fontSize: 12 }} onClick={submitCreate}>
+              创建
+            </button>
+          </div>
+        )}
 
         <div className="tsl-proj-list">
           {list.length === 0 && <div className="tsl-empty tsl-side-empty">没有匹配的项目</div>}
           {list.map((p) => {
             const isCurrent = p.name === current;
+            const isPinned = pinned.includes(p.name);
+            const menuOpen = menuAnchor?.name === p.name;
             return (
-              <div key={p.name} className="tsl-side-projrow">
-                <button
-                  className={`tsl-proj tsl-side-projbtn ${isCurrent ? "active" : ""}`}
-                  title={p.title || p.name}
-                  onClick={() => void actions.switchProject(p.name)}
-                >
-                  <i className={`tsl-dot ${p.running ? "run" : isCurrent ? "ok" : ""}`} />
-                  <span className="tsl-proj-name tsl-side-projname">{p.name}</span>
-                  <span className="tsl-proj-meta tsl-side-projmeta">{relTime(p.updated_at)}</span>
-                </button>
-                <button
-                  className="tsl-btn ghost icon tsl-side-projdel"
-                  title={`删除 ${p.name}`}
-                  aria-label={`删除 ${p.name}`}
-                  onClick={() => onDelete(p.name)}
-                >
-                  ⋯
-                </button>
+              <div key={p.name} className="tsl-side-projrow" style={{ position: "relative" }}>
+                <div style={{ display: "flex", alignItems: "center", width: "100%" }}>
+                  {renamingFor === p.name ? (
+                    <div style={{ display: "flex", gap: 4, flex: 1, padding: "2px 0" }}>
+                      <input
+                        className="tsl-input"
+                        style={{ flex: 1, fontSize: 12, padding: "3px 6px" }}
+                        value={renameDraft}
+                        autoFocus
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") void submitRename(p.name);
+                          if (e.key === "Escape") setRenamingFor("");
+                        }}
+                      />
+                      <button
+                        className="tsl-btn primary"
+                        disabled={renameBusy}
+                        style={{ padding: "2px 6px", fontSize: 11, display: "inline-flex", alignItems: "center", gap: 4 }}
+                        onClick={() => void submitRename(p.name)}
+                      >
+                        {renameBusy && <span className="tsl-spinner sm" />}
+                        {renameBusy ? "保存中" : "保存"}
+                      </button>
+                    </div>
+                  ) : (
+                    <>
+                      {(() => {
+                        const rowBusy = busyProject?.name === p.name ? busyProject.action : null;
+                        return (
+                          <button
+                            className={`tsl-proj tsl-side-projbtn ${isCurrent ? "active" : ""}`}
+                            title={p.title ? `${p.name} — ${p.title}` : p.name}
+                            disabled={Boolean(rowBusy)}
+                            style={rowBusy ? { opacity: 0.75, cursor: "wait" } : undefined}
+                            onClick={() => {
+                              if (isCurrent) return;
+                              void actions.switchProject(p.name);
+                            }}
+                          >
+                            {rowBusy ? (
+                              <span className="tsl-spinner sm" />
+                            ) : (
+                              <i className={`tsl-dot ${p.running ? "run" : isCurrent ? "ok" : ""}`} />
+                            )}
+                            <span className="tsl-side-projstack">
+                              <span className="tsl-proj-name tsl-side-projname">
+                                {isPinned ? "📌 " : ""}{p.name}
+                              </span>
+                              <span className="tsl-side-projsub">
+                                {rowBusy === "delete"
+                                  ? "正在删除…"
+                                  : rowBusy === "open"
+                                    ? "正在打开…"
+                                    : p.title
+                                      ? p.title
+                                      : relTime(p.updated_at)}
+                              </span>
+                            </span>
+                          </button>
+                        );
+                      })()}
+                      <button
+                        className="tsl-btn ghost icon tsl-side-projdel"
+                        title={`管理 ${p.name}`}
+                        aria-label={`管理 ${p.name}`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDel("");
+                          if (menuOpen) {
+                            setMenuAnchor(null);
+                            return;
+                          }
+                          const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                          const top = Math.min(rect.top, window.innerHeight - 150);
+                          const left = Math.min(rect.right + 6, window.innerWidth - 170);
+                          setMenuAnchor({ name: p.name, top: Math.max(8, top), left });
+                        }}
+                      >
+                        ⋯
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             );
           })}
@@ -142,32 +319,136 @@ export function LeftSidebar(props: LeftSidebarProps) {
             <span className={`tsl-kpi-value ${grounding !== null && grounding < 100 ? "warn" : "ok"}`}>
               {grounding === null ? "—" : `${grounding}%`}
             </span>
-            <span className="tsl-kpi-label">引用落地率</span>
-          </button>
-        </div>
-
-        <div className="tsl-side-quick">
-    <button className="tsl-btn" onClick={() => model.onOpenMaterials()}>
-      原始素材 / 实验数据
-    </button>
-    <button className="tsl-btn" onClick={() => actions.setView("attachments")}>
-      附件库（{state.attachments.length}）
-    </button>
-          <button className="tsl-btn" onClick={() => actions.setView("standards")}>
-            写作规范（{state.standards.filter((s) => s.enabled).length} 启用）
+            <span className="tsl-kpi-label">引用落地</span>
           </button>
         </div>
       </div>
 
-      <div className="tsl-side-foot">
-        <button
-          className="tsl-side-foot-item"
-          title="打开写作规范页管理长期记忆"
-          onClick={() => actions.setView("standards")}
+      {menuAnchor && (
+        <div
+          role="menu"
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            position: "fixed",
+            top: menuAnchor.top,
+            left: menuAnchor.left,
+            zIndex: 160,
+            width: 152,
+            padding: 6,
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            background: "var(--surface)",
+            color: "var(--ink)",
+            border: "1px solid var(--line)",
+            borderRadius: 10,
+            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.22)",
+          }}
         >
-          记忆 {state.memory.length}
-        </button>
-      </div>
+          <button
+            role="menuitem"
+            className="tsl-btn ghost"
+            style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
+            onClick={() => togglePin(menuAnchor.name)}
+          >
+            {pinned.includes(menuAnchor.name) ? "取消置顶" : "置顶项目"}
+          </button>
+          <button
+            role="menuitem"
+            className="tsl-btn ghost"
+            style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
+            onClick={() => {
+              setRenamingFor(menuAnchor.name);
+              setRenameDraft(menuAnchor.name);
+              setMenuAnchor(null);
+            }}
+          >
+            重命名
+          </button>
+          <div style={{ height: 1, background: "var(--line)", margin: "4px 2px" }} />
+          {confirmDel === menuAnchor.name ? (
+            <button
+              role="menuitem"
+              className="tsl-btn danger"
+              style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
+              onClick={() => {
+                const target = menuAnchor.name;
+                setConfirmDel("");
+                setMenuAnchor(null);
+                void actions.deleteProject(target);
+              }}
+            >
+              确认删除
+            </button>
+          ) : (
+            <button
+              role="menuitem"
+              className="tsl-btn ghost"
+              style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%", color: "#c94a38" }}
+              onClick={() => setConfirmDel(menuAnchor.name)}
+            >
+              删除项目
+            </button>
+          )}
+        </div>
+      )}
+
+      {model.authUser && (
+        <div
+          style={{
+            borderTop: "1px solid var(--line)",
+            padding: "10px 12px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 8,
+            flexShrink: 0,
+            background: "var(--surface)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+            <span
+              style={{
+                width: 24,
+                height: 24,
+                borderRadius: "50%",
+                background: "var(--ink)",
+                color: "var(--surface)",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: 11.5,
+                fontWeight: 700,
+                flexShrink: 0,
+              }}
+            >
+              {model.authUser.slice(0, 1).toUpperCase()}
+            </span>
+            <span
+              style={{
+                fontSize: 12.5,
+                fontWeight: 600,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+              title={model.authUser}
+            >
+              {model.authUser}
+            </span>
+          </div>
+          {model.onLogout && (
+            <button
+              type="button"
+              className="tsl-btn ghost"
+              style={{ padding: "3px 8px", fontSize: 12, flexShrink: 0 }}
+              onClick={model.onLogout}
+            >
+              退出
+            </button>
+          )}
+        </div>
+      )}
     </section>
   );
 }

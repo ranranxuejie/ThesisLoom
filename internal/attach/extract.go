@@ -65,6 +65,10 @@ func KindOf(ext string) string {
 		return "html"
 	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg":
 		return "image"
+	case ".py", ".ipynb", ".yaml", ".yml", ".toml", ".sh", ".bash", ".ps1",
+		".go", ".ts", ".tsx", ".js", ".jsx", ".cpp", ".cc", ".c", ".h", ".hpp",
+		".cu", ".r", ".m", ".java", ".rs", ".sql", ".ini", ".cfg", ".conf", ".log":
+		return "code"
 	}
 	return "other"
 }
@@ -73,7 +77,10 @@ func KindOf(ext string) string {
 func Extract(name string, data []byte) (text string, pages int, quality string, err error) {
 	ext := NormalizeExt(name)
 	switch ext {
-	case ".md", ".markdown", ".txt", ".csv", ".tsv", ".tex", ".json", ".bib", ".xml":
+	case ".md", ".markdown", ".txt", ".csv", ".tsv", ".tex", ".json", ".bib", ".xml",
+		".py", ".ipynb", ".yaml", ".yml", ".toml", ".sh", ".bash", ".ps1",
+		".go", ".ts", ".tsx", ".js", ".jsx", ".cpp", ".cc", ".c", ".h", ".hpp",
+		".cu", ".r", ".m", ".java", ".rs", ".sql", ".ini", ".cfg", ".conf", ".log":
 		return normalizeText(decodeText(data)), 0, "native", nil
 	case ".html", ".htm":
 		return normalizeText(stripHTML(decodeText(data))), 0, "native", nil
@@ -110,7 +117,14 @@ func Extract(name string, data []byte) (text string, pages int, quality string, 
 	case ".caj":
 		return "", 0, "none", fmt.Errorf("CAJ 格式暂不支持，请导出为 PDF 或 Word 后上传")
 	case ".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".svg":
-		return "", 0, "none", fmt.Errorf("图片附件暂不做 OCR，请同时上传对应的文字说明或图注文件")
+		// 图片作为一等插图资源入库（status=ready），便于在画布与正文直接嵌入引用，不再报错失败。
+		kb := len(data) / 1024
+		if kb < 1 {
+			kb = 1
+		}
+		meta := fmt.Sprintf("[图片资源] %s（%d KB，已入库；可在正文中按文件名引用或搭配图注说明使用）",
+			filepath.Base(name), kb)
+		return meta, 0, "native", nil
 	case ".zip":
 		return "", 0, "none", fmt.Errorf("压缩包请解压后逐个上传，便于单独定位")
 	}

@@ -21,13 +21,13 @@ var workspaceTemplateFiles = []string{
 }
 
 var fallbackTemplates = map[string]string{
-	"inputs/inputs.json": "{\n  \"topic\": \"\",\n  \"language\": \"zh\",\n  \"model\": \"gemini-3.1-pro\",\n  \"paper_search_limit\": 30,\n  \"openalex_api_key\": \"\",\n  \"ark_api_key\": \"\",\n  \"base_url\": \"http://localhost:8000/v1\",\n  \"model_api_key\": \"\",\n  \"image_descriptions\": [],\n  \"auto_resume\": false\n}\n",
-	"inputs/existing_material.md":  "# Existing Materials\n\n请在这里粘贴已有论文正文、实验记录或技术说明。\n",
-	"inputs/existing_sections.md":  "# Existing Sections\n\n请在这里粘贴已有章节（如摘要、引言、方法草稿）。\n",
-	"inputs/related_works.md":      "# Related Works\n\n请在这里补充检索后的相关工作综述。\n",
-	"inputs/revision_requests.md":  "# Manual Revision Instructions\n\n### GLOBAL\n- 在此填写全文改稿要求\n\n### SUB 2.1\n- 在此填写对具体小节的改稿要求\n",
-	"inputs/write_requests.md":     "# Write Requests\n\n请在这里补充你的写作要求、格式约束、审稿偏好。\n",
-	"inputs/research_gaps.md":      "# Research Gaps\n\n(Workflow will update this file.)\n",
+	"inputs/inputs.json":          "{\n  \"topic\": \"\",\n  \"language\": \"zh\",\n  \"model\": \"\",\n  \"paper_search_limit\": 30,\n  \"openalex_api_key\": \"\",\n  \"ark_api_key\": \"\",\n  \"base_url\": \"\",\n  \"model_api_key\": \"\",\n  \"image_descriptions\": [],\n  \"auto_resume\": false\n}\n",
+	"inputs/existing_material.md": "",
+	"inputs/existing_sections.md": "",
+	"inputs/related_works.md":     "",
+	"inputs/revision_requests.md": "",
+	"inputs/write_requests.md":    "",
+	"inputs/research_gaps.md":     "",
 }
 
 var requiredDirs = []string{
@@ -43,15 +43,8 @@ func copyIfMissing(srcRel, root string) {
 		return
 	}
 	_ = os.MkdirAll(filepath.Dir(dst), 0o755)
-	srcWS := filepath.Join(WorkspaceRoot(), filepath.FromSlash(srcRel))
-	if data, err := os.ReadFile(srcWS); err == nil {
-		_ = os.WriteFile(dst, data, 0o644)
-		return
-	}
-	if data, err := thesisloom.EmbeddedInputTemplates.ReadFile(srcRel); err == nil {
-		_ = os.WriteFile(dst, data, 0o644)
-		return
-	}
+	// 新项目始终使用干净的空白模板，不再复制工作区根目录或内置示例里的历史 Demo 内容，
+	// 防止英文交通预测 Demo 标题/正文和旧模型名污染用户新建项目。
 	if fb, ok := fallbackTemplates[srcRel]; ok {
 		_ = os.WriteFile(dst, []byte(fb), 0o644)
 	}

@@ -142,6 +142,19 @@ body,
   letter-spacing: 0;
 }
 
+.tsl-brand-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  display: block;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+[data-theme="mono-dark"] .tsl-brand-icon {
+  filter: invert(1);
+}
+
 .tsl-crumbs {
   display: flex;
   align-items: center;
@@ -1053,6 +1066,13 @@ body,
   color: var(--bg);
 }
 
+.studio-btn.primary:hover:not(:disabled) {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+  opacity: 0.88;
+}
+
 .studio-tab {
   padding: 4px 9px;
   border-radius: var(--tsl-radius-sm);
@@ -1732,4 +1752,67 @@ body,
   .tsl-scroll {
     scroll-behavior: auto;
   }
+}
+
+/* ---------- 轻量加载转圈动画 ---------- */
+@keyframes tsl-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tsl-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid color-mix(in srgb, currentColor 24%, transparent);
+  border-top-color: currentColor;
+  animation: tsl-spin 0.7s linear infinite;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.tsl-spinner.sm {
+  width: 11px;
+  height: 11px;
+  border-width: 1.8px;
+}
+
+.tsl-spinner.lg {
+  width: 22px;
+  height: 22px;
+  border-width: 2.5px;
+}
+
+.tsl-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.tsl-loading-pill {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  font-size: 12.5px;
+  pointer-events: none;
 }

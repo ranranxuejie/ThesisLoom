@@ -71,7 +71,7 @@ func NewAgentLoop(reg *tools.ToolRegistry, exec *tools.ToolExecutor, harness *Ag
 		compactor = ctxeng.NewContextCompactor(16000, 0.65, 4, nil)
 	}
 	if model == "" {
-		model = "gemini-3.1-pro"
+		model = "DeepSeek-V4.1-Flash"
 	}
 	if name == "" {
 		name = "agent_loop"

@@ -10,7 +10,7 @@ func TestNormalizeModelPreservesCustomIDs(t *testing.T) {
 		}
 	}
 	m, coerced := NormalizeModelByProvider("doubao", "unknown-model")
-	if !coerced || m != "doubao-seed-2-0-pro-260215" {
+	if !coerced || m != "DeepSeek-V4.1-Flash" {
 		t.Fatalf("expected fallback for doubao, got %q", m)
 	}
 }

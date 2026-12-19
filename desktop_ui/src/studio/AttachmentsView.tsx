@@ -2,7 +2,7 @@
 // 列表与输入框 / 右栏同源（父级 state.attachments），编辑定位描述走 /api/v3/attachments/update。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent as ReactDragEvent } from "react";
-import { fetchAttachmentText, updateAttachmentMeta, uploadAttachment } from "./api";
+import { fetchAttachmentText, importAttachmentDir, updateAttachmentMeta, uploadAttachment } from "./api";
 import { fmtSize } from "./AttachmentTray";
 import type { StudioModel } from "./contract";
 import type { Attachment } from "./types";
@@ -19,11 +19,13 @@ const KIND_LABEL: Record<string, string> = {
   json: "JSON",
   bib: "BibTeX",
   html: "HTML",
+  code: "代码",
   image: "图片",
   other: "文件",
 };
 
-const ACCEPT = ".pdf,.docx,.pptx,.xlsx,.md,.txt,.csv,.tex,.json,.bib,.html,.xml";
+const ACCEPT =
+  ".pdf,.docx,.pptx,.xlsx,.md,.txt,.csv,.tex,.json,.bib,.html,.xml,.png,.jpg,.jpeg,.webp,.svg,.py,.ipynb,.yaml,.yml,.toml,.sh,.go,.ts,.tsx,.js,.cpp,.c,.h,.cu,.r,.m,.log";
 
 type UploadStatus = "uploading" | "done" | "failed";
 
@@ -31,6 +33,7 @@ interface UploadRow {
   key: string;
   name: string;
   status: UploadStatus;
+  progress?: number;
   message?: string;
 }
 
@@ -150,6 +153,7 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
         key: `${Date.now()}-${i}-${f.name}`,
         name: f.name,
         status: "uploading",
+        progress: 5,
       }));
       setUploads((prev) => [...prev, ...rows]);
       setError("");
@@ -159,10 +163,12 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
         const row = rows[i];
         try {
           const b64 = await fileToBase64(file);
-          const res = await uploadAttachment(project, file.name, b64);
+          const res = await uploadAttachment(project, file.name, b64, (pct) => {
+            setUploads((prev) => prev.map((r) => (r.key === row.key ? { ...r, progress: pct } : r)));
+          });
           if (res.ok) {
             ok += 1;
-            setUploads((prev) => prev.map((r) => (r.key === row.key ? { ...r, status: "done" } : r)));
+            setUploads((prev) => prev.map((r) => (r.key === row.key ? { ...r, status: "done", progress: 100 } : r)));
           } else {
             setUploads((prev) =>
               prev.map((r) =>
@@ -293,6 +299,28 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
   };
 
   const ready = items.filter((a) => a.status === "ready").length;
+  const [dirPath, setDirPath] = useState("");
+  const [importingDir, setImportingDir] = useState(false);
+
+  const importDir = async () => {
+    const p = dirPath.trim();
+    if (!p) return;
+    setImportingDir(true);
+    try {
+      const res = await importAttachmentDir(project, p);
+      if (res.ok) {
+        actions.toast(`已从目录导入 ${res.imported ?? 0} 个代码/实验文件`);
+        setDirPath("");
+        await actions.refresh();
+      } else {
+        actions.toast(res.message || "目录导入失败");
+      }
+    } catch (e) {
+      actions.toast(`目录导入失败：${errText(e)}`);
+    } finally {
+      setImportingDir(false);
+    }
+  };
   const failed = items.filter((a) => a.status === "failed").length;
   const totalChars = items.reduce((n, a) => n + (a.chars || 0), 0);
   const banner = error || state.error;
@@ -341,6 +369,22 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
         </div>
       )}
 
+      <div className="tsl-settings-row" style={{ marginBottom: 12, gap: 8 }}>
+        <input
+          className="tsl-input"
+          style={{ flex: 1 }}
+          placeholder="输入本地代码仓库或实验结果目录路径（如 /path/to/experiments_or_code），一键扫描导入…"
+          value={dirPath}
+          onChange={(e) => setDirPath(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") void importDir();
+          }}
+        />
+        <button className="tsl-btn" disabled={importingDir || !dirPath.trim()} onClick={() => void importDir()}>
+          {importingDir ? "扫描导入中…" : "导入目录"}
+        </button>
+      </div>
+
       <div
         className={`tsl-drop-zone ${dragging ? "is-dragging" : ""}`}
         onDragEnter={(e) => {
@@ -371,11 +415,11 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
         <div className="tsl-drop-main">
           <div className="tsl-drop-title">{dragging ? "松手即可上传" : "把文件拖到这里，或点击选择"}</div>
           <div className="tsl-drop-hint">
-            PDF / Word / PPT / Excel / Markdown / LaTeX / 纯文本，单文件 ≤ 25 MB；相同内容会自动去重。
+            支持 PDF / Word / PPT / Excel / Markdown / LaTeX / BibTeX（自动入文献库）/ 图片（PNG/JPG/SVG），单文件 ≤ 25 MB。
           </div>
         </div>
         <span className="tsl-chip mono tsl-drop-count">
-          共 {items.length} 个 · 就绪 {ready}
+          共 {items.length} 个 · 已启用 {state.activeAttachments.length} · 就绪 {ready}
           {failed > 0 ? ` · 失败 ${failed}` : ""} · {totalChars.toLocaleString("en-US")} 字
         </span>
       </div>
@@ -384,7 +428,6 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
         <div className="tsl-attach-paste">
           <div className="tsl-attach-paste-head">
             <strong>粘贴文本作为附件</strong>
-            <span className="tsl-muted">适合从网页 / 笔记里直接拷来的材料；保存为 Markdown 附件。</span>
           </div>
           <input
             className="tsl-input"
@@ -417,8 +460,13 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
               className={`tsl-chip ${u.status === "failed" ? "err" : u.status === "done" ? "ok" : "run"}`}
               title={u.message || ""}
             >
-              {u.status === "uploading" && <i className="tsl-spinner" />}
-              {u.status === "done" ? "已加入附件库" : u.status === "failed" ? "失败" : "上传中"}：{u.name}
+              {u.status === "uploading" && <i className="tsl-spinner sm" />}
+              {u.status === "done"
+                ? "已加入附件库"
+                : u.status === "failed"
+                  ? "失败"
+                  : `上传中 ${u.progress ?? 0}%`}
+              ：{u.name}
             </span>
           ))}
           <button className="tsl-btn ghost tsl-attach-uploads-clear" onClick={() => setUploads([])}>
@@ -440,9 +488,23 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
           const open = openID === a.id;
           const chip = statusChip(a);
           const preview = previews[a.id];
+          const isActive = state.activeAttachments.includes(a.id);
           return (
             <section key={a.id} className={`tsl-attach-row ${open ? "is-open" : ""}`}>
               <div className="tsl-attach-rowhead">
+                <label
+                  className="tsl-attach-toggle"
+                  title={isActive ? "已启用：本轮对话与审稿会自动纳入该材料" : "未启用：勾选后纳入本轮上下文"}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isActive}
+                    disabled={a.status === "failed"}
+                    onChange={() => void actions.toggleActiveAttachment(a.id)}
+                  />
+                  <span>本轮启用</span>
+                </label>
                 <button className="tsl-attach-name" onClick={() => openItem(a)} title="展开 / 收起详情">
                   <span className="tsl-attach-caret">{open ? "▾" : "▸"}</span>
                   <span className="tsl-attach-filename">{a.name}</span>

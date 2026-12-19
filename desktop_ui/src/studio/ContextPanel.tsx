@@ -61,14 +61,14 @@ export function ContextPanel({ model }: { model: StudioModel }) {
     pressureStats.push(["增量段", String(ctx.prompt_delta_sections)]);
   }
 
-  const handoffTime = (iso?: string): number => {
-    const ms = Date.parse(iso || "");
-    return Number.isNaN(ms) ? 0 : ms;
-  };
-  const handoffList = Object.values(model.state.handoffs || {}).sort(
-    (a, b) => handoffTime(b.updated_at) - handoffTime(a.updated_at),
-  );
-  const handoffCount = ctx.handoff_count ?? handoffList.length;
+  const orderMap = new Map<string, number>();
+  (bb?.sections || []).forEach((s, idx) => orderMap.set(s.id, s.order || idx + 1));
+  const handoffList = Object.values(model.state.handoffs || {}).sort((a, b) => {
+    const oa = orderMap.get(a.section_id) ?? 999;
+    const ob = orderMap.get(b.section_id) ?? 999;
+    return oa - ob;
+  });
+  const handoffCount = handoffList.length || ctx.handoff_count || 0;
 
   const reports = bb?.citation_reports || [];
   const avgGrounding = reports.length

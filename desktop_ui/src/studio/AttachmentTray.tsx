@@ -15,6 +15,7 @@ const KIND_LABEL: Record<string, string> = {
   json: "JSON",
   bib: "BibTeX",
   html: "HTML",
+  code: "代码",
   image: "图片",
   other: "文件",
 };
@@ -166,19 +167,19 @@ export function AttachmentLibrary({ model }: { model: StudioModel }) {
   const items = state.attachments;
   return (
     <div className="tsl-panel">
-      <div className="tsl-panel-head">
-        <div>
+      <div className="tsl-panel-head" style={{ flexWrap: "wrap", gap: 8 }}>
+        <div style={{ minWidth: 0, flex: "1 1 180px" }}>
           <div className="tsl-panel-title">参考附件 · {items.length}</div>
           <div className="tsl-muted tsl-panel-sub">
-            拖入或粘贴文件即可添加；勾选的附件会进入本轮任务上下文，子智能体按任务自行读取。
+            勾选的附件会进入本轮上下文，子智能体按任务自行读取。
           </div>
         </div>
-        <label className="tsl-btn primary tsl-att-upload">
+        <label className="tsl-btn primary tsl-att-upload" style={{ flexShrink: 0 }}>
           上传文件
           <input
             type="file"
             multiple
-            accept=".pdf,.docx,.pptx,.xlsx,.md,.txt,.csv,.tex,.json,.bib,.html,.xml"
+            accept=".pdf,.docx,.pptx,.xlsx,.md,.txt,.csv,.tex,.json,.bib,.html,.xml,.png,.jpg,.jpeg,.webp,.svg,.py,.ts,.go"
             onChange={(e) => {
               const files = Array.from(e.target.files || []);
               if (files.length) void actions.uploadFiles(files);

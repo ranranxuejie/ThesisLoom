@@ -26,12 +26,25 @@ func maxToolRetries() int {
 }
 
 // withToolTimeout 给「一次工具执行」套上超时上下文（settings.tool_timeout_seconds）。
-// 工具内部的长耗时调用（LLM、检索、抓取）都吃这个 ctx，超时即中断，
-// 不会因为某个工具卡死把整轮对话拖住。
 func withToolTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	return withToolTimeoutFor(ctx, "")
+}
+
+// withToolTimeoutFor 对多步子代理编排工具（write_paper/draft_sections/run_peer_review/run_deep_research）
+// 放宽超时窗口（至少 900s），避免写满 5–9 节论文中途被短单步超时 180s 静默截断。
+func withToolTimeoutFor(ctx context.Context, toolName string) (context.Context, context.CancelFunc) {
 	sec := LoadSettings().ToolTimeoutSeconds
 	if sec <= 0 {
 		return ctx, func() {}
+	}
+	switch toolName {
+	case "write_paper", "draft_sections", "run_peer_review", "run_deep_research":
+		if sec*4 > sec {
+			sec = sec * 4
+		}
+		if sec < 900 {
+			sec = 900
+		}
 	}
 	return context.WithTimeout(ctx, time.Duration(sec)*time.Second)
 }

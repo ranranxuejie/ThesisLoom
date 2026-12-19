@@ -89,7 +89,7 @@ func (rv *ReviewVerifierAgent) RunForMajor(
 		language = "English"
 	}
 	if model == "" {
-		model = "gemini-3.1-pro"
+		model = "DeepSeek-V4.1-Flash"
 	}
 	if ledger == nil {
 		ledger = ctxeng.NewConstraintLedger()

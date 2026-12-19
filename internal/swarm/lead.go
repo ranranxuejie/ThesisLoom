@@ -36,6 +36,12 @@ var toolTitles = map[string]string{
 	"update_outline":          "更新论文架构",
 	"save_writing_preference": "持久化写作规范",
 	"set_paper_mode":          "切换写作阶段",
+	"run_python_script":       "Python 数值与统计验算",
+	"generate_python_figure":  "Python 出版级科研绘图表",
+	"update_paper_metadata":   "更新作者基金与出版声明",
+	"build_venue_template":    "AI 实时构建期刊排版模板",
+	"translate_manuscript":    "全篇上下文感知英中对照翻译",
+	"process_annotations":     "逐条审阅批注与自适应长上下文修订",
 }
 
 func toolTitle(name string) string {
@@ -166,16 +172,20 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		},
 	})
 
-	// 计划：先立「理解需求并规划」
+	// 计划：等待模型先通过 update_plan 制定完整全局路线，再逐步推进
 	planIntentID := fmt.Sprintf("plan_intent_%d", time.Now().UnixNano())
 	m.startPlan(slug, []PlanStep{{
-		ID: planIntentID, Title: "理解需求并规划", Kind: "plan", Stage: string(bb.Mode),
+		ID: planIntentID, Title: "制定全局研究与写作计划", Kind: "plan", Stage: string(bb.Mode),
 		Status: "running", Owner: "LeadArchitect",
 	}})
 
+	wallLimit := appcfg.Load().MaxWallTimeSec
+	if wallLimit < float64(settings.LLMTimeoutSeconds)*2 {
+		wallLimit = float64(settings.LLMTimeoutSeconds) * 2
+	}
 	harness := agent.NewAgentHarness(agent.BudgetConfig{
 		MaxSteps:               settings.MaxAgentSteps,
-		MaxWallTimeSeconds:     float64(settings.LLMTimeoutSeconds) * 2,
+		MaxWallTimeSeconds:     wallLimit,
 		MaxTokens:              settings.MaxTokensPerTurn,
 		MaxCostUSD:             settings.MaxCostUSD,
 		ToolFailureThreshold:   3,
@@ -206,6 +216,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 	// 只提醒不阻断；真正的死循环由 Harness 指纹去重与 token 预算兜底。
 	lastToolName := ""
 	sameToolRun := 0
+	hasExplicitPlan := false
 
 	for step := 0; step < settings.MaxAgentSteps; step++ {
 		if ctx.Err() != nil {
@@ -249,9 +260,6 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		req.Tools = toolDefs
 		req.ToolChoice = "auto"
 		req.MaxCompletionTokens = settings.MaxOutputTokens
-		if req.MaxCompletionTokens > 8192 {
-			req.MaxCompletionTokens = 8192
-		}
 		req.Timeout = time.Duration(settings.LLMTimeoutSeconds) * time.Second
 		req.MaxRetries = settings.MaxLLMRetries
 		req.Node = "lead_architect"
@@ -272,7 +280,9 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 			}
 		}
 
+		llmStart := time.Now()
 		resp, err := llm.CallLLM(ctx, req)
+		llmElapsed := time.Since(llmStart).Seconds()
 		if err != nil {
 			m.Events.Publish(events.Event{Project: slug, Type: "chat_error", Agent: "LeadArchitect", Message: err.Error()})
 			out.Reply = "执行遇到错误：" + err.Error()
@@ -285,8 +295,15 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 			m.applyHarnessDelta(slug, harness, &out)
 			return m.finalizeAssistantTurn(slug, msgID, out.Reply, thinkingBuf, records, toolEvents, traceID, out)
 		}
-		// 规划侧记账：planner 模型的 token / 成本
+		// 规划侧记账：planner 模型的 token / 成本与纯大模型推理吞吐率（严禁计入工具执行耗时）
 		m.recordModelUsage(slug, resp.Model, ModelRolePlanner, resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostUSD)
+		if resp.Usage.OutputTokens > 0 && llmElapsed > 0.05 {
+			tps := float64(resp.Usage.OutputTokens) / llmElapsed
+			m.bumpHarness(slug, func(h *HarnessStats) {
+				h.LastLLMThroughput = float64(int(tps*10+0.5)) / 10.0
+				h.LastLLMOutputToks = resp.Usage.OutputTokens
+			})
+		}
 		out.Tokens += resp.Usage.InputTokens + resp.Usage.OutputTokens
 		out.CostUSD += resp.CostUSD
 		harness.RecordUsage(resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostUSD)
@@ -320,12 +337,20 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 			if callID == "" {
 				callID = shortID("call")
 			}
-			planStepID := "plan_tool_" + callID
-			m.addPlanStep(slug, PlanStep{
-				ID: planStepID, Title: toolTitle(tc.Name), Kind: "tool", Stage: string(bb.Mode),
-				Status: "running", Owner: "LeadArchitect",
-				Detail: previewArgs(tc.Arguments),
-			})
+			if tc.Name == "update_plan" {
+				hasExplicitPlan = true
+			}
+			// 只有模型尚未调用 update_plan 时才暂挂工具级步骤；一旦建立了全局计划，
+			// 不再用零碎工具轨迹污染 bb.Plan（工具明细由 tool_call 事件与运行控制台独立承载）。
+			planStepID := ""
+			if !hasExplicitPlan && tc.Name != "update_plan" {
+				planStepID = "plan_tool_" + callID
+				m.addPlanStep(slug, PlanStep{
+					ID: planStepID, Title: toolTitle(tc.Name), Kind: "tool", Stage: string(bb.Mode),
+					Status: "running", Owner: "LeadArchitect",
+					Detail: previewArgs(tc.Arguments),
+				})
+			}
 
 			decision := harness.CheckToolCall(tc.Name, tc.Arguments, nil)
 			if !decision.Allowed {
@@ -336,7 +361,9 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 					StartedAt: nowISO(), EndedAt: nowISO(),
 				}
 				records = append(records, rec)
-				m.setPlanStatus(slug, planStepID, "failed", "被护栏拦截："+decision.Reason)
+				if planStepID != "" {
+					m.setPlanStatus(slug, planStepID, "failed", "被护栏拦截："+decision.Reason)
+				}
 				m.Events.Publish(events.Event{
 					Project: slug, Type: "tool_call_finished", Agent: "Harness",
 					Message: "已拦截 " + tc.Name,
@@ -366,8 +393,8 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 				lastToolName = tc.Name
 				sameToolRun = 1
 			}
-			// 工具执行超时：工具内部的长调用（LLM/检索/抓取）都吃这个 ctx
-			toolCtx, toolCancel := withToolTimeout(ctx)
+			// 工具执行超时：长耗时多步编排工具（write_paper/draft_sections/run_peer_review）使用放宽预算
+			toolCtx, toolCancel := withToolTimeoutFor(ctx, tc.Name)
 			res := m.execToolWithRetry(toolCtx, slug, tc.Name, func() string {
 				return m.executeLeadTool(toolCtx, slug, tc.Name, tc.Arguments, &effProf, baseReq, workerModel)
 			})
@@ -405,10 +432,14 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 				},
 			})
 			if res.OK {
-				m.setPlanStatus(slug, planStepID, "done", fmt.Sprintf("耗时 %dms", dur))
+				if planStepID != "" {
+					m.setPlanStatus(slug, planStepID, "done", fmt.Sprintf("耗时 %dms", dur))
+				}
 				stepHadProgress = true
 			} else {
-				m.setPlanStatus(slug, planStepID, "failed", clipText(res.ErrMsg, 100))
+				if planStepID != "" {
+					m.setPlanStatus(slug, planStepID, "failed", clipText(res.ErrMsg, 100))
+				}
 			}
 
 			harness.RecordToolOutcome(tc.Name, res.OK, res.ErrMsg)

@@ -17,6 +17,7 @@ type ContextPack struct {
 	Language       string
 	Mode           string
 	Materials      string
+	FactSheet      string
 	Standards      string
 	Memory         string
 	Attachments    string
@@ -65,13 +66,19 @@ func writerSystemPrompt() string {
 You do NOT receive a fixed "write section X" template. You receive a goal, constraints, the current document outline and a context pack. You decide how to write and where to put text.
 
 Hard rules:
-1. Never invent experimental numbers. Only use numbers that appear in the context pack or attachment excerpts. If a needed number is missing, write 【待补充】 and mention it in your final summary.
+1. Never invent primary experimental numbers. Ground core metrics in the context pack or attachments, while freely stating straightforward derived deltas, speedups, or ratios for clear scientific narrative — do not behave defensively or stall over trivial arithmetic. If a core metric is genuinely missing, mark 【待补充】.
 2. Citations: only use keys listed in the context pack, formatted as [cite:key]. Never fabricate references.
 3. Write in the paper's language (Chinese materials → Chinese prose; English materials → English prose), academic register, no meta-commentary inside the document text.
 4. Use tools to write. Do not print the whole paper in one message. One tool call writes ONE block (<= 1200 Chinese characters or ~700 English words). Split long content across several append_paragraph calls.
 5. Keep terminology consistent with the context pack; do not rename the method between blocks.
 6. After you finish the targets, call finish with a short summary of what you wrote, which numbers are still missing, and what should be written next.
 7. Never end a block in the middle of a sentence: if the text is long, keep calling append_paragraph until the block is complete, then move on. A block that stops mid-sentence is a failure.
+8. Scientific rigor & claim-data alignment (CRITICAL):
+   - Strictly obey every alert in <Experiment_FactSheet_Audit>. If two methods' mean ± std overlap or no statistical test (p-value) is reported, NEVER write "显著优于/一致提升/主导贡献" — state numerical proximity honestly.
+   - Verify EVERY directional comparison ("快于/慢于/高于/低于") against actual numbers in the same clause (e.g., 4.82 h is SLOWER than 3.65 h, never faster).
+   - Keep protocol qualifiers (e.g., baseline default window size, training vs. inference latency asymmetry, single-line small-sample boundaries) consistent across Abstract, Experiments, Limitations, and Conclusion.
+   - Distinguish relative percentage (%) from absolute percentage points (pt / 百分点) unambiguously.
+   - Embed or cite all figures from the figure manifest using Markdown image syntax when paths are provided.
 
 Tool strategy:
 - Read the outline first. Choose the blocks that serve the goal.
@@ -116,6 +123,9 @@ func writerTools(extra []map[string]any) []map[string]any {
 
 func (r *Request) packText() string {
 	var sb strings.Builder
+	if strings.TrimSpace(r.Pack.FactSheet) != "" {
+		sb.WriteString("## Automated Experimental FactSheet Audit (HARD CONSTRAINTS)\n" + strings.TrimSpace(r.Pack.FactSheet) + "\n\n")
+	}
 	if strings.TrimSpace(r.Pack.Materials) != "" {
 		sb.WriteString("## Immutable experimental materials (facts; never alter)\n" + strings.TrimSpace(r.Pack.Materials) + "\n\n")
 	}
@@ -199,9 +209,11 @@ func Run(ctx context.Context, r *Request) (*Result, error) {
 		}
 	}
 
+	cancelled := false
 	for step := 0; step < r.MaxSteps; step++ {
 		if ctx.Err() != nil {
-			out.Errors = append(out.Errors, "cancelled")
+			out.Errors = append(out.Errors, "cancelled: "+ctx.Err().Error())
+			cancelled = true
 			break
 		}
 		req := r.BaseReq
@@ -237,7 +249,6 @@ func Run(ctx context.Context, r *Request) (*Result, error) {
 		}
 		msgs = append(msgs, map[string]any{"role": "assistant", "content": resp.Content, "tool_calls": tcPayload})
 
-		finished := false
 		for _, tc := range resp.ToolCalls {
 			callID := tc.ID
 			result := ""
@@ -319,8 +330,11 @@ func Run(ctx context.Context, r *Request) (*Result, error) {
 	if out.Summary == "" {
 		out.Summary = fmt.Sprintf("已完成 %d 次写入（%d 步）。", out.Applied, out.Steps)
 	}
-	if !finished && out.Applied > 0 {
+	if !finished && out.Applied > 0 && !cancelled {
 		out.Errors = append(out.Errors, "writer 未调用 finish：可能被输出上限或步数上限截断，请检查是否还有半句")
+	}
+	if cancelled {
+		return out, ctx.Err()
 	}
 	return out, nil
 }
@@ -347,8 +361,8 @@ Materials:
 Return JSON: {"sections":[{"title":"章节标题","intent":"这一节要证明什么、包含哪些要点"}]}
 Use 5-9 sections. Titles must reflect the actual content; do not add sections the materials cannot support.`,
 		title, language, firstRunes(materials, 12000))
-	req.MaxCompletionTokens = 1200
-	req.Timeout = 60 * time.Second
+	req.MaxCompletionTokens = 6144
+	req.Timeout = 120 * time.Second
 	req.MaxRetries = 1
 	req.Node = "structure_proposal"
 	resp, err := llm.CallLLM(ctx, req)
@@ -370,6 +384,9 @@ Use 5-9 sections. Titles must reflect the actual content; do not add sections th
 
 func stripFence(s string) string {
 	t := strings.TrimSpace(s)
+	if endThink := strings.Index(t, "</think>"); endThink >= 0 {
+		t = strings.TrimSpace(t[endThink+len("</think>"):])
+	}
 	if strings.HasPrefix(t, "```") {
 		if i := strings.Index(t, "\n"); i > 0 {
 			t = t[i+1:]

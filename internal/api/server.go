@@ -1,6 +1,7 @@
 package api
 
 import (
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"strings"
 
 	"thesisloom"
+	"thesisloom/internal/auth"
 	"thesisloom/internal/httpclient"
 	"thesisloom/internal/paths"
 )
@@ -20,7 +22,42 @@ import (
 func NewHandler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleAll)
-	return corsMiddleware(mux)
+	return corsMiddleware(gzipMiddleware(mux))
+}
+
+type gzipResponseWriter struct {
+	http.ResponseWriter
+	gz *gzip.Writer
+}
+
+func (g *gzipResponseWriter) Write(b []byte) (int, error) {
+	return g.gz.Write(b)
+}
+
+func (g *gzipResponseWriter) Flush() {
+	_ = g.gz.Flush()
+	if f, ok := g.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+func gzipMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v3/stream" || !strings.Contains(r.Header.Get("Accept-Encoding"), "gzip") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Del("Content-Length")
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Add("Vary", "Accept-Encoding")
+		gz, err := gzip.NewWriterLevel(w, gzip.BestSpeed)
+		if err != nil {
+			next.ServeHTTP(w, r)
+			return
+		}
+		defer gz.Close()
+		next.ServeHTTP(&gzipResponseWriter{ResponseWriter: w, gz: gz}, r)
+	})
 }
 
 func corsMiddleware(next http.Handler) http.Handler {
@@ -44,7 +81,9 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	}
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+	if w.Header().Get("Content-Encoding") == "" {
+		w.Header().Set("Content-Length", strconv.Itoa(len(b)))
+	}
 	w.WriteHeader(status)
 	_, _ = w.Write(b)
 }
@@ -70,6 +109,9 @@ func decodeJSONBody(r *http.Request) (map[string]any, error) {
 
 func handleAll(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
+	if _, ok := requirePublicAuth(w, r); !ok {
+		return
+	}
 	if r.Method == http.MethodGet {
 		if handleGET(w, r, p) {
 			return
@@ -85,6 +127,9 @@ func handleAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func handleGET(w http.ResponseWriter, r *http.Request, p string) bool {
+	if handleAuthGET(w, r, p) {
+		return true
+	}
 	if handleV4GET(w, r, p) {
 		return true
 	}
@@ -182,6 +227,9 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 		writeJSON(w, 400, map[string]any{"ok": false, "message": fmt.Sprintf("请求体解析失败: %v", err)})
 		return
 	}
+	if handleAuthPOST(w, r, p, payload) {
+		return
+	}
 	if handleV4POST(w, r, p, payload) {
 		return
 	}
@@ -193,6 +241,20 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 		pn := strings.TrimSpace(asStr(payload["project_name"]))
 		if pn == "" {
 			writeJSON(w, 400, map[string]any{"ok": false, "message": "project_name 不能为空"})
+			return
+		}
+		if auth.IsPublicMode() {
+			user := auth.UsernameFromRequest(r)
+			scoped := resolveProjectForRequest(r, pn)
+			projRoot := filepath.Join(paths.ProjectsDir(), scoped)
+			if err := os.MkdirAll(filepath.Join(projRoot, "inputs"), 0o755); err != nil {
+				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
+				return
+			}
+			writeJSON(w, 200, map[string]any{
+				"ok":           true,
+				"project_name": auth.DisplaySlug(user, scoped),
+			})
 			return
 		}
 		name, err := paths.SetActiveProject(pn, "")
@@ -207,12 +269,58 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 			writeJSON(w, 400, map[string]any{"ok": false, "message": "project_name 不能为空"})
 			return
 		}
-		res := paths.MoveProjectToRecycleBin(pn)
-		code := 200
-		if !asBool(res["ok"]) {
-			code = 400
+		scoped := resolveProjectForRequest(r, pn)
+		// 彻底删除项目目录（避免 Windows 回收站 COM/Shell 权限失败导致删不掉项目）
+		root := paths.GetProjectRootByName(scoped)
+		if root == "" {
+			writeJSON(w, 404, map[string]any{"ok": false, "message": "项目不存在: " + pn})
+			return
 		}
-		writeJSON(w, code, res)
+		if err := os.RemoveAll(root); err != nil {
+			writeJSON(w, 500, map[string]any{"ok": false, "message": "删除失败: " + err.Error()})
+			return
+		}
+		// 如果删的是当前激活项目，自动切到剩余第一个项目（或空）
+		if !auth.IsPublicMode() && paths.GetActiveProjectName() == scoped {
+			if rest := paths.ListProjects(); len(rest) > 0 {
+				_, _ = paths.SetActiveProject(rest[0], "")
+			}
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "deleted": pn, "message": "已彻底删除项目 " + pn})
+	case "/api/project/rename":
+		oldName := strings.TrimSpace(asStr(payload["old_name"]))
+		newRaw := strings.TrimSpace(asStr(payload["new_name"]))
+		newSafe := paths.SafeProjectName(newRaw)
+		if oldName == "" || newSafe == "" || oldName == newSafe {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "请提供有效的新项目名称"})
+			return
+		}
+		oldScoped := resolveProjectForRequest(r, oldName)
+		newScoped := resolveProjectForRequest(r, newSafe)
+		oldRoot := paths.GetProjectRootByName(oldScoped)
+		if oldRoot == "" {
+			writeJSON(w, 404, map[string]any{"ok": false, "message": "原项目不存在: " + oldName})
+			return
+		}
+		newRoot := filepath.Join(paths.ProjectsDir(), newScoped)
+		if _, err := os.Stat(newRoot); err == nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "目标项目名已存在: " + newSafe})
+			return
+		}
+		if err := os.Rename(oldRoot, newRoot); err != nil {
+			writeJSON(w, 500, map[string]any{"ok": false, "message": "重命名失败: " + err.Error()})
+			return
+		}
+		rewriteDemoProjectSlug(filepath.Join(newRoot, "v3_blackboard.json"), newScoped)
+		if !auth.IsPublicMode() && paths.GetActiveProjectName() == oldScoped {
+			_, _ = paths.SetActiveProject(newScoped, "")
+		}
+		user := auth.UsernameFromRequest(r)
+		writeJSON(w, 200, map[string]any{
+			"ok":       true,
+			"old_name": auth.DisplaySlug(user, oldScoped),
+			"new_name": auth.DisplaySlug(user, newScoped),
+		})
 	case "/api/project/open-folder":
 		pn := strings.TrimSpace(asStr(payload["project_name"]))
 		var root, resolved string
@@ -357,7 +465,9 @@ func serveFSFile(w http.ResponseWriter, fsys fs.FS, reqPath string) bool {
 		ctype = "application/octet-stream"
 	}
 	w.Header().Set("Content-Type", ctype)
-	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	if w.Header().Get("Content-Encoding") == "" {
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	}
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)
 	return true

@@ -122,11 +122,11 @@ func SaveSettings(s Settings) error {
 
 // ValidateSettings 校验 v3.3 的范围（越界返回中文错误，API 层转 400）。
 func ValidateSettings(s Settings) error {
-	if s.ContextWindow < 8_000 || s.ContextWindow > 2_000_000 {
-		return fmt.Errorf("上下文窗口需在 8000–2000000 tokens 之间（当前 %d）", s.ContextWindow)
+	if s.ContextWindow < 8_000 || s.ContextWindow > 10_000_000 {
+		return fmt.Errorf("上下文窗口需在 8000–10000000 tokens 之间（当前 %d）", s.ContextWindow)
 	}
-	if s.MaxOutputTokens < 256 || s.MaxOutputTokens > 32_768 {
-		return fmt.Errorf("单次输出上限需在 256–32768 tokens 之间（当前 %d）", s.MaxOutputTokens)
+	if s.MaxOutputTokens < 256 || s.MaxOutputTokens > 1_000_000 {
+		return fmt.Errorf("单次输出上限需在 256–1000000 tokens 之间（当前 %d）", s.MaxOutputTokens)
 	}
 	if s.CompactionWatermark < 0.5 || s.CompactionWatermark > 0.95 {
 		return fmt.Errorf("压缩水位需在 0.5–0.95 之间（当前 %.2f）", s.CompactionWatermark)
@@ -140,26 +140,26 @@ func ValidateSettings(s Settings) error {
 	if s.MaxToolRetries < 0 || s.MaxToolRetries > 5 {
 		return fmt.Errorf("工具重试次数需在 0–5 之间（当前 %d）", s.MaxToolRetries)
 	}
-	if s.MaxAgentSteps < 1 || s.MaxAgentSteps > 30 {
-		return fmt.Errorf("最大步数需在 1–30 之间（当前 %d）", s.MaxAgentSteps)
+	if s.MaxAgentSteps < 1 || s.MaxAgentSteps > 200 {
+		return fmt.Errorf("最大步数需在 1–200 之间（当前 %d）", s.MaxAgentSteps)
 	}
-	if s.LLMTimeoutSeconds < 10 || s.LLMTimeoutSeconds > 600 {
-		return fmt.Errorf("模型超时需在 10–600 秒之间（当前 %d）", s.LLMTimeoutSeconds)
+	if s.LLMTimeoutSeconds < 10 || s.LLMTimeoutSeconds > 1800 {
+		return fmt.Errorf("模型超时需在 10–1800 秒之间（当前 %d）", s.LLMTimeoutSeconds)
 	}
-	if s.ToolTimeoutSeconds < 10 || s.ToolTimeoutSeconds > 600 {
-		return fmt.Errorf("工具超时需在 10–600 秒之间（当前 %d）", s.ToolTimeoutSeconds)
+	if s.ToolTimeoutSeconds < 10 || s.ToolTimeoutSeconds > 1800 {
+		return fmt.Errorf("工具超时需在 10–1800 秒之间（当前 %d）", s.ToolTimeoutSeconds)
 	}
-	if s.MaxSubagentConcurrency < 1 || s.MaxSubagentConcurrency > 8 {
-		return fmt.Errorf("子智能体并发度需在 1–8 之间（当前 %d）", s.MaxSubagentConcurrency)
+	if s.MaxSubagentConcurrency < 1 || s.MaxSubagentConcurrency > 16 {
+		return fmt.Errorf("子智能体并发度需在 1–16 之间（当前 %d）", s.MaxSubagentConcurrency)
 	}
-	if s.MaxTokensPerTurn < 1_000 || s.MaxTokensPerTurn > 2_000_000 {
-		return fmt.Errorf("单轮 token 上限需在 1000–2000000 之间（当前 %d）", s.MaxTokensPerTurn)
+	if s.MaxTokensPerTurn < 1_000 || s.MaxTokensPerTurn > 50_000_000 {
+		return fmt.Errorf("单轮 token 上限需在 1000–50000000 之间（当前 %d）", s.MaxTokensPerTurn)
 	}
-	if s.MaxCostUSD < 0 || s.MaxCostUSD > 100 {
-		return fmt.Errorf("单轮成本上限需在 0–100 美元之间（当前 %.2f）", s.MaxCostUSD)
+	if s.MaxCostUSD < 0 || s.MaxCostUSD > 1000 {
+		return fmt.Errorf("单轮成本上限需在 0–1000 美元之间（当前 %.2f）", s.MaxCostUSD)
 	}
-	if s.Temperature < 0 || s.Temperature > 2 {
-		return fmt.Errorf("温度需在 0–2 之间（当前 %.2f）", s.Temperature)
+	if s.Temperature < -1 || s.Temperature > 2 {
+		return fmt.Errorf("温度需在 -1–2 之间（当前 %.2f）", s.Temperature)
 	}
 	return nil
 }

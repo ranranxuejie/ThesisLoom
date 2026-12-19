@@ -213,11 +213,15 @@ func (s *Store) MarkUsed(id, ref string) bool {
 	return s.Update(a) == nil
 }
 
-// Excerpt 按查询词挑选最相关的若干段落（保持原文顺序）。
+// Excerpt 按查询词挑选最相关的若干段落（保持原文顺序与 Markdown 表格/脚注完整性）。
 func Excerpt(text, query string, maxChars int) string {
 	text = strings.TrimSpace(text)
 	if text == "" || maxChars <= 0 {
 		return ""
+	}
+	// 文件本身在预算内时整篇原文直出，绝不破坏表格结构或丢弃短脚注
+	if len([]rune(text)) <= maxChars {
+		return text
 	}
 	paras := splitParagraphs(text)
 	if len(paras) == 0 {
@@ -275,23 +279,34 @@ func splitParagraphs(text string) []string {
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	var paras []string
 	var buf []string
+	inFence := false
 	flush := func() {
-		s := strings.TrimSpace(strings.Join(buf, " "))
-		if len([]rune(s)) > 40 {
+		if len(buf) == 0 {
+			return
+		}
+		s := strings.TrimSpace(strings.Join(buf, "\n"))
+		if s != "" {
 			paras = append(paras, s)
 		}
 		buf = nil
 	}
 	for _, ln := range lines {
 		t := strings.TrimSpace(ln)
-		if t == "" {
+		if strings.HasPrefix(t, "```") {
+			inFence = !inFence
+			buf = append(buf, ln)
+			continue
+		}
+		if !inFence && t == "" {
 			flush()
 			continue
 		}
-		buf = append(buf, t)
-		if strings.HasPrefix(t, "#") {
+		if !inFence && strings.HasPrefix(t, "#") {
 			flush()
+			buf = append(buf, t)
+			continue
 		}
+		buf = append(buf, ln)
 	}
 	flush()
 	if len(paras) == 0 && strings.TrimSpace(text) != "" {

@@ -21,14 +21,14 @@ const (
 
 var allowedModelsByProvider = map[string][]string{
 	"base_url":   {"claude-sonnet-4-5-20250929-thinking", "gemini-3.1-pro"},
-	"doubao":     {"doubao-seed-2-0-pro-260215", "doubao-seed-2-0-mini-260215"},
+	"doubao":     {"DeepSeek-V4.1-Flash", "doubao-seed-2-0-mini-260215"},
 	"openrouter": {"z-ai/glm-5.1", "x-ai/grok-4.20-multi-agent", "anthropic/claude-opus-4.6"},
 	"anthropic":  {"claude-opus-4-6", "claude-opus-4-6-20260205"},
 }
 
 var defaultModelByProvider = map[string]string{
-	"base_url":   "gemini-3.1-pro",
-	"doubao":     "doubao-seed-2-0-pro-260215",
+	"base_url":   "DeepSeek-V4.1-Flash",
+	"doubao":     "DeepSeek-V4.1-Flash",
 	"openrouter": "z-ai/glm-5.1",
 	"anthropic":  "claude-opus-4-6",
 }
@@ -70,7 +70,7 @@ func NormalizeModelByProvider(provider, requestedModel string) (string, bool) {
 	}
 	fb := defaultModelByProvider[pk]
 	if fb == "" {
-		fb = "gemini-3.1-pro"
+		fb = "DeepSeek-V4.1-Flash"
 	}
 	return fb, true
 }

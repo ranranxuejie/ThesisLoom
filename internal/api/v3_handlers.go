@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"thesisloom/internal/appcfg"
+	"thesisloom/internal/auth"
 	"thesisloom/internal/httpclient"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/observability"
@@ -35,7 +36,7 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 		return true
 	}
 	q := r.URL.Query()
-	slug := resolveStudioProject(q.Get("project"))
+	slug := resolveProjectForRequest(r, q.Get("project"))
 
 	switch p {
 	case "/api/v3/stream":
@@ -51,15 +52,20 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 		gp := profile.LoadGlobal()
 		eff := profile.Merge(gp, bb.ProfileOverride)
 		swarm.RefreshContextDisplay(bb, slug)
+		inputsCfg := readProjectRuntimeInputsMap(slug)
+		if auth.IsPublicMode() {
+			inputsCfg = map[string]any{}
+		}
+		user := auth.UsernameFromRequest(r)
 		writeJSON(w, 200, map[string]any{
 			"ok":                true,
-			"project":           slug,
-			"projects":          listProjectSummaries(),
+			"project":           auth.DisplaySlug(user, slug),
+			"projects":          listProjectSummariesFor(r),
 			"running":           swarm.DefaultManager.IsRunning(slug),
 			"blackboard":        bb,
 			"global_profile":    gp,
 			"effective_profile": eff,
-			"inputs_config":     readProjectRuntimeInputsMap(slug),
+			"inputs_config":     inputsCfg,
 			"long_term_memory":  swarm.DefaultManager.ListMemoryRules(),
 			"trace_id":          bb.TraceID,
 			"attachments":       swarm.DefaultManager.SyncAttachments(slug),
@@ -155,15 +161,18 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 		if apiKey == "" || strings.Contains(apiKey, "...") {
 			apiKey = strings.TrimSpace(asStr(inputs["model_api_key"]))
 		}
-		res := httpclient.FetchOpenAIModels(r.Context(), baseURL, apiKey)
+		refresh := strings.TrimSpace(q.Get("refresh")) == "1" || strings.EqualFold(strings.TrimSpace(q.Get("refresh")), "true")
+		res := httpclient.FetchOpenAIModelsWithCache(r.Context(), baseURL, apiKey, refresh)
 		models := []string{}
 		if raw, ok := res["models"].([]string); ok && raw != nil {
 			models = raw
 		}
 		okFlag, _ := res["ok"].(bool)
+		cachedFlag, _ := res["cached"].(bool)
 		writeJSON(w, 200, map[string]any{
 			"ok":      okFlag,
 			"models":  models,
+			"cached":  cachedFlag,
 			"message": asStr(res["message"]),
 		})
 		return true
@@ -195,6 +204,19 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 			sendDownload(w, slug+".bib", "application/x-bibtex; charset=utf-8", []byte(publish.ExportBibTeX(bb.PaperCards)))
 		case "tex":
 			sendDownload(w, slug+".tex", "application/x-tex; charset=utf-8", []byte(publish.ExportLaTeX(bb.Title, tmpl, secs, bb.PaperCards)))
+		case "pdf":
+			data, err := publish.ExportIEEEPDF(bb.Title, secs, bb.PaperCards, paths.WorkspaceRoot())
+			if err != nil {
+				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
+				return true
+			}
+			sendDownload(w, slug+"_ieee.pdf", "application/pdf", data)
+		case "ieee_html":
+			docHTML := publish.ExportIEEEHTML(bb.Title, secs, bb.PaperCards, paths.WorkspaceRoot())
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(docHTML))
 		case "docx":
 			data, err := publish.ExportDOCX(bb.Title, secs, bb.PaperCards)
 			if err != nil {
@@ -249,7 +271,8 @@ func extractRuntimeOverrides(payload map[string]any) swarm.RuntimeOverrides {
 		BaseURL:     asStr(raw["base_url"]),
 		APIKey:      asStr(raw["model_api_key"]),
 		Model:       asStr(raw["model"]),
-		WorkerModel: asStr(raw["worker_model"]),
+		WorkerModel:   asStr(raw["worker_model"]),
+		ReviewerModel: asStr(raw["reviewer_model"]),
 		FastModel:   asStr(raw["fast_model"]),
 		EmbedModel:  asStr(raw["embed_model"]),
 		RerankModel: asStr(raw["rerank_model"]),
@@ -260,7 +283,7 @@ func handleV3POST(w http.ResponseWriter, r *http.Request, p string, payload map[
 	if handleV33POST(w, r, p, payload) {
 		return true
 	}
-	slug := resolveStudioProject(asStr(payload["project"]))
+	slug := resolveProjectForRequest(r, asStr(payload["project"]))
 	ov := extractRuntimeOverrides(payload)
 
 	switch p {
@@ -387,6 +410,7 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 		apiKey := strings.TrimSpace(asStr(payload["model_api_key"]))
 		leadModel := strings.TrimSpace(asStr(payload["lead_model"]))
 		workerModel := strings.TrimSpace(asStr(payload["worker_model"]))
+		reviewerModel := strings.TrimSpace(asStr(payload["reviewer_model"]))
 		fastModel := strings.TrimSpace(asStr(payload["fast_model"]))
 		// 只允许 DeepSeek 官方或 OpenAI 兼容端点；历史 provider 值 base_url 按 openai_compat 处理
 		if provider != "" || baseURL != "" {
@@ -418,6 +442,9 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 		if workerModel != "" {
 			inputs["worker_model"] = workerModel
 		}
+		if _, hasRev := payload["reviewer_model"]; hasRev {
+			inputs["reviewer_model"] = reviewerModel
+		}
 		if fastModel != "" {
 			inputs["fast_model"] = fastModel
 		}
@@ -431,6 +458,9 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 		}
 		if workerModel != "" {
 			gp.ModelRouting.WorkerModel = workerModel
+		}
+		if _, hasRev := payload["reviewer_model"]; hasRev {
+			gp.ModelRouting.ReviewerModel = reviewerModel
 		}
 		if fastModel != "" {
 			gp.ModelRouting.FastModel = fastModel
@@ -450,9 +480,10 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 			Provider:    strings.TrimSpace(asStr(payload["provider"])),
 			BaseURL:     strings.TrimSpace(asStr(payload["base_url"])),
 			APIKey:      strings.TrimSpace(asStr(payload["api_key"])),
-			LeadModel:   strings.TrimSpace(asStr(payload["lead_model"])),
-			WorkerModel: strings.TrimSpace(asStr(payload["worker_model"])),
-			FastModel:   strings.TrimSpace(asStr(payload["fast_model"])),
+			LeadModel:     strings.TrimSpace(asStr(payload["lead_model"])),
+			WorkerModel:   strings.TrimSpace(asStr(payload["worker_model"])),
+			ReviewerModel: strings.TrimSpace(asStr(payload["reviewer_model"])),
+			FastModel:     strings.TrimSpace(asStr(payload["fast_model"])),
 		})
 		if err != nil {
 			writeJSON(w, 400, map[string]any{"ok": false, "message": err.Error()})
@@ -587,7 +618,11 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 		decision := strings.TrimSpace(asStr(payload["decision"]))
 		bb, err := swarm.DefaultManager.DecidePatch(slug, patchID, decision)
 		if err != nil {
-			writeJSON(w, 400, map[string]any{"ok": false, "message": err.Error()})
+			status := 400
+			if strings.Contains(err.Error(), "patch stale") || strings.Contains(err.Error(), "补丁已过期") {
+				status = 409
+			}
+			writeJSON(w, status, map[string]any{"ok": false, "message": err.Error()})
 			return true
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "blackboard": bb})
@@ -605,13 +640,18 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 		authors := strings.TrimSpace(asStr(payload["authors"]))
 		abs := strings.TrimSpace(asStr(payload["abstract"]))
 		urlStr := strings.TrimSpace(asStr(payload["url"]))
+		customKey := strings.TrimSpace(asStr(payload["cite_key"]))
 		yr := toInt(payload["year"])
 		if title == "" {
 			writeJSON(w, 400, map[string]any{"ok": false, "message": "title 不能为空"})
 			return true
 		}
+		ck := customKey
+		if ck == "" {
+			ck = research.MakeCiteKey(authors, yr, title)
+		}
 		card := research.PaperCard{
-			CiteKey:     research.MakeCiteKey(authors, yr, title),
+			CiteKey:     ck,
 			Title:       title,
 			Authors:     authors,
 			Year:        yr,
@@ -676,11 +716,30 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 
 // listProjectSummaries 返回带元信息的项目列表，供左栏项目列表渲染。
 func listProjectSummaries() []map[string]any {
+	return listProjectSummariesFor(nil)
+}
+
+func listProjectSummariesFor(r *http.Request) []map[string]any {
 	names := paths.ListProjects()
+	pub := auth.IsPublicMode()
+	user := ""
+	if r != nil {
+		user = auth.UsernameFromRequest(r)
+	}
+	prefix := ""
+	if pub && user != "" {
+		prefix = "u_" + user + "__"
+	}
 	out := make([]map[string]any, 0, len(names))
 	for _, name := range names {
+		if pub {
+			if prefix == "" || !strings.HasPrefix(name, prefix) {
+				continue
+			}
+		}
 		safe := paths.SafeProjectName(name)
-		row := map[string]any{"name": name}
+		disp := auth.DisplaySlug(user, name)
+		row := map[string]any{"name": disp}
 		bbPath := filepath.Join(paths.ProjectsDir(), safe, "v3_blackboard.json")
 		if st, err := os.Stat(bbPath); err == nil {
 			row["updated_at"] = st.ModTime().Format(time.RFC3339)
@@ -746,6 +805,7 @@ func modelProfileRow(p swarm.ModelProfile) map[string]any {
 		"api_key_masked": maskAPIKey(p.APIKey),
 		"lead_model":     p.LeadModel,
 		"worker_model":   p.WorkerModel,
+		"reviewer_model": p.ReviewerModel,
 		"fast_model":     p.FastModel,
 		"updated_at":     p.UpdatedAt,
 	}

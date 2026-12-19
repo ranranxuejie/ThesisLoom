@@ -4,7 +4,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"thesisloom/internal/appcfg"
@@ -16,8 +19,11 @@ import (
 // v4_handlers.go —— v4 功能：附件库 / 全局超参数 / 写作规范库 / 文档树画布。
 
 func handleV4GET(w http.ResponseWriter, r *http.Request, p string) bool {
+	if handleV45GET(w, r, p) {
+		return true
+	}
 	q := r.URL.Query()
-	slug := resolveStudioProject(q.Get("project"))
+	slug := resolveProjectForRequest(r, q.Get("project"))
 	switch p {
 	case "/api/v4/settings":
 		writeJSON(w, 200, map[string]any{"ok": true, "settings": appcfg.Load(), "path": appcfg.Path()})
@@ -76,7 +82,10 @@ func handleV4GET(w http.ResponseWriter, r *http.Request, p string) bool {
 }
 
 func handleV4POST(w http.ResponseWriter, r *http.Request, p string, payload map[string]any) bool {
-	slug := resolveStudioProject(asStr(payload["project"]))
+	if handleV45POST(w, r, p, payload) {
+		return true
+	}
+	slug := resolveProjectForRequest(r, asStr(payload["project"]))
 	switch p {
 	case "/api/v4/settings":
 		cur := appcfg.Load()
@@ -122,11 +131,97 @@ func handleV4POST(w http.ResponseWriter, r *http.Request, p string, payload map[
 		if att.HasText() && att.Positioning == nil {
 			_, _ = swarm.DefaultManager.DescribeAttachment(r.Context(), slug, att.ID, baseReq, workerModel)
 		}
+		// 若上传的是 .bib 文件，自动解析并保留原始 cite_key 导入 PaperCards，彻底打通引用核验与导出
+		bibImported := 0
+		if att.Kind == "bib" {
+			if bibText, ok := store.TextByID(att.ID); ok {
+				bibImported = swarm.DefaultManager.ImportBibTeXIntoBlackboard(slug, bibText)
+			}
+		}
 		swarm.DefaultManager.SyncAttachments(slug)
 		if fresh, ok := store.Get(att.ID); ok {
 			att = fresh
 		}
-		writeJSON(w, 200, map[string]any{"ok": true, "attachment": att})
+		if att.Status == "failed" {
+			writeJSON(w, 200, map[string]any{"ok": false, "message": att.Error, "attachment": att})
+			return true
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "attachment": att, "bib_imported": bibImported})
+		return true
+
+	case "/api/v4/attachments/import-dir":
+		dirPath := strings.TrimSpace(asStr(payload["path"]))
+		if dirPath == "" {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "请提供本地代码或实验目录路径"})
+			return true
+		}
+		absDir, err := filepath.Abs(dirPath)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "路径无效: " + err.Error()})
+			return true
+		}
+		st, err := os.Stat(absDir)
+		if err != nil {
+			writeJSON(w, 400, map[string]any{"ok": false, "message": "无法访问路径: " + err.Error()})
+			return true
+		}
+		store := attach.NewStore(slug)
+		imported := make([]attach.Attachment, 0, 16)
+		skipped := 0
+		importOne := func(fp, rel string) {
+			ext := attach.NormalizeExt(fp)
+			kind := attach.KindOf(ext)
+			if kind == "other" {
+				skipped++
+				return
+			}
+			data, err := os.ReadFile(fp)
+			if err != nil || len(data) == 0 || len(data) > 5*1024*1024 {
+				skipped++
+				return
+			}
+			att, err := store.Add(filepath.ToSlash(rel), data)
+			if err == nil && att.Status != "failed" {
+				imported = append(imported, att)
+				if att.Kind == "bib" {
+					if bibText, ok := store.TextByID(att.ID); ok {
+						swarm.DefaultManager.ImportBibTeXIntoBlackboard(slug, bibText)
+					}
+				}
+			} else {
+				skipped++
+			}
+		}
+		if !st.IsDir() {
+			importOne(absDir, filepath.Base(absDir))
+		} else {
+			skipDirs := map[string]bool{".git": true, "node_modules": true, "__pycache__": true, ".venv": true, "venv": true, "dist": true, "build": true}
+			_ = filepath.WalkDir(absDir, func(cur string, d fs.DirEntry, walkErr error) error {
+				if walkErr != nil {
+					return nil
+				}
+				if d.IsDir() {
+					if cur != absDir && skipDirs[strings.ToLower(d.Name())] {
+						return filepath.SkipDir
+					}
+					return nil
+				}
+				if len(imported) >= 40 {
+					return filepath.SkipAll
+				}
+				rel, _ := filepath.Rel(absDir, cur)
+				importOne(cur, rel)
+				return nil
+			})
+		}
+		swarm.DefaultManager.SyncAttachments(slug)
+		writeJSON(w, 200, map[string]any{
+			"ok":       true,
+			"root":     absDir,
+			"imported": len(imported),
+			"skipped":  skipped,
+			"items":    imported,
+		})
 		return true
 
 	case "/api/v4/attachments/describe":

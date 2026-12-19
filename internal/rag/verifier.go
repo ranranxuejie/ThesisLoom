@@ -288,12 +288,7 @@ func (v *CitationVerifier) VerifyText(text, sectionID string, flagUncitedNumbers
 
 	groundingRate := 1.0
 	hallucinationRate := 0.0
-	if totalCites == 0 {
-		if len(uncitedNums) > 0 {
-			groundingRate = 0.0
-			hallucinationRate = 1.0
-		}
-	} else {
+	if totalCites > 0 {
 		groundingRate = math.Round((float64(validCites)/float64(totalCites))*1e4) / 1e4
 		hallucinationRate = math.Round((1.0-groundingRate)*1e4) / 1e4
 	}

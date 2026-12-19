@@ -50,11 +50,11 @@ func TestV4SettingsExposeV33Fields(t *testing.T) {
 	if got := toInt(settings["context_window_tokens"]); got != 1_000_000 {
 		t.Fatalf("默认上下文窗口应为 1M，实际 %v", settings["context_window_tokens"])
 	}
-	if got := toInt(settings["tool_timeout_seconds"]); got != 90 {
-		t.Fatalf("默认工具超时应为 90，实际 %v", settings["tool_timeout_seconds"])
+	if got := toInt(settings["tool_timeout_seconds"]); got != appcfg.Default().ToolTimeout {
+		t.Fatalf("默认工具超时应为 %d，实际 %v", appcfg.Default().ToolTimeout, settings["tool_timeout_seconds"])
 	}
-	if got := asFloat(settings["retain_ratio"], -1); got != 0.16 {
-		t.Fatalf("默认保留比例应为 0.16，实际 %v", settings["retain_ratio"])
+	if got := asFloat(settings["retain_ratio"], -1); got != appcfg.Default().RetainRatio {
+		t.Fatalf("默认保留比例应为 %v，实际 %v", appcfg.Default().RetainRatio, settings["retain_ratio"])
 	}
 
 	// 部分更新：只改出现的字段
@@ -210,7 +210,7 @@ func TestV33CompatSettingsAndPatterns(t *testing.T) {
 	if toInt(settings["context_window"]) != 1_000_000 {
 		t.Fatalf("v3.3 默认窗口应为 1M: %s", rec.Body.String())
 	}
-	if toInt(defaults["context_window"]) != 1_000_000 || toInt(defaults["tool_timeout_seconds"]) != 90 {
+	if toInt(defaults["context_window"]) != 1_000_000 || toInt(defaults["tool_timeout_seconds"]) != appcfg.Default().ToolTimeout {
 		t.Fatalf("defaults 视图异常: %s", rec.Body.String())
 	}
 

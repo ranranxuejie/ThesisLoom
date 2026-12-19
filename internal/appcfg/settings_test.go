@@ -24,23 +24,23 @@ func TestDefaultSettingsIncludeV33Fields(t *testing.T) {
 	if d.ContextWindowTokens != 1_000_000 {
 		t.Fatalf("默认上下文窗口应为 1M，实际 %d", d.ContextWindowTokens)
 	}
-	if d.MaxOutputTokens != 8192 {
-		t.Fatalf("默认输出上限应为 8192，实际 %d", d.MaxOutputTokens)
+	if d.MaxOutputTokens != 65_536 {
+		t.Fatalf("默认输出上限应为 65536，实际 %d", d.MaxOutputTokens)
 	}
-	if d.MaxLLMRetries != 2 || d.MaxToolRetries != 2 {
-		t.Fatalf("默认重试应为 2/2，实际 %d/%d", d.MaxLLMRetries, d.MaxToolRetries)
+	if d.MaxLLMRetries != 3 || d.MaxToolRetries != 3 {
+		t.Fatalf("默认重试应为 3/3，实际 %d/%d", d.MaxLLMRetries, d.MaxToolRetries)
 	}
-	if d.ToolTimeout != 90 {
-		t.Fatalf("默认工具超时应为 90s，实际 %d", d.ToolTimeout)
+	if d.ToolTimeout != 180 {
+		t.Fatalf("默认工具超时应为 180s，实际 %d", d.ToolTimeout)
 	}
-	if d.RetainRatio != 0.16 {
-		t.Fatalf("默认保留比例应为 0.16，实际 %v", d.RetainRatio)
+	if d.RetainRatio != 0.20 {
+		t.Fatalf("默认保留比例应为 0.20，实际 %v", d.RetainRatio)
 	}
-	if d.Concurrency != 3 {
-		t.Fatalf("默认并发应为 3，实际 %d", d.Concurrency)
+	if d.Concurrency != 4 {
+		t.Fatalf("默认并发应为 4，实际 %d", d.Concurrency)
 	}
-	if d.MaxRunTokens != 400_000 || d.MaxRunCostUSD != 5 {
-		t.Fatalf("默认单轮预算应为 400000 tokens / 5 USD，实际 %d / %v", d.MaxRunTokens, d.MaxRunCostUSD)
+	if d.MaxRunTokens != 4_000_000 || d.MaxRunCostUSD != 50 {
+		t.Fatalf("默认单轮预算应为 4000000 tokens / 50 USD，实际 %d / %v", d.MaxRunTokens, d.MaxRunCostUSD)
 	}
 }
 
@@ -135,39 +135,39 @@ func TestNormalizeClampsOutOfRangeV33Fields(t *testing.T) {
 		},
 		{
 			name: "output tokens too large",
-			in:   Settings{MaxOutputTokens: 999_999},
-			want: func(s Settings) bool { return s.MaxOutputTokens == 32_768 },
-			desc: "输出上限应收敛到 32768",
+			in:   Settings{MaxOutputTokens: 2_000_000},
+			want: func(s Settings) bool { return s.MaxOutputTokens == 1_000_000 },
+			desc: "输出上限应收敛到 1000000",
 		},
 		{
 			name: "request timeout too small",
 			in:   Settings{RequestTimeout: 3},
-			want: func(s Settings) bool { return s.RequestTimeout == 110 },
+			want: func(s Settings) bool { return s.RequestTimeout == Default().RequestTimeout },
 			desc: "模型超时过小应回落默认",
 		},
 		{
 			name: "tool timeout too large",
 			in:   Settings{ToolTimeout: 9999},
-			want: func(s Settings) bool { return s.ToolTimeout == 600 },
-			desc: "工具超时应收敛到 600",
+			want: func(s Settings) bool { return s.ToolTimeout == 1800 },
+			desc: "工具超时应收敛到 1800",
 		},
 		{
 			name: "retain ratio out of range",
 			in:   Settings{RetainRatio: 9},
-			want: func(s Settings) bool { return s.RetainRatio == 0.16 },
+			want: func(s Settings) bool { return s.RetainRatio == Default().RetainRatio },
 			desc: "保留比例越界应回落默认",
 		},
 		{
 			name: "concurrency too large",
 			in:   Settings{Concurrency: 99},
-			want: func(s Settings) bool { return s.Concurrency == 8 },
-			desc: "并发度应收敛到 8",
+			want: func(s Settings) bool { return s.Concurrency == 16 },
+			desc: "并发度应收敛到 16",
 		},
 		{
 			name: "agent steps too large",
-			in:   Settings{MaxAgentSteps: 99},
-			want: func(s Settings) bool { return s.MaxAgentSteps == 30 },
-			desc: "步数应收敛到 30",
+			in:   Settings{MaxAgentSteps: 999},
+			want: func(s Settings) bool { return s.MaxAgentSteps == 200 },
+			desc: "步数应收敛到 200",
 		},
 		{
 			name: "llm retries too large",

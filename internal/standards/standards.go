@@ -75,6 +75,16 @@ func (s *Store) List() []Standard {
 		existing[it.ID] = true
 	}
 	changed := false
+	for i := range items {
+		lowSum := strings.ToLower(strings.TrimSpace(items[i].Summary))
+		if strings.HasPrefix(lowSum, "name:") || strings.HasPrefix(lowSum, "---") || strings.Contains(lowSum, "description:") {
+			clean := summarize(items[i].Content, 160)
+			if clean != items[i].Summary {
+				items[i].Summary = clean
+				changed = true
+			}
+		}
+	}
 	for _, b := range seed() {
 		if !existing[b.ID] {
 			items = append(items, b)
@@ -281,40 +291,61 @@ func stripHTMLToText(html string) string {
 	return strings.TrimSpace(strings.Join(out, "\n"))
 }
 
-// RenderPromptBlock 把启用的规范渲染成提示块；按预算截断，全文可用 read_standard 读取。
+// RenderPromptBlock 把启用的规范渲染成提示块；按总预算动态分配，避免长规范在预算充裕时被腰斩。
 func (s *Store) RenderPromptBlock(budgetTokens int) (string, []string) {
 	if budgetTokens <= 0 {
 		budgetTokens = 6000
 	}
 	items := s.List()
-	var sb strings.Builder
-	names := make([]string, 0, 4)
-	used := 0
-	sb.WriteString("<Writing_Standards enabled=true>\n")
+	var enabled []Standard
 	for _, it := range items {
-		if !it.Enabled {
-			continue
+		if it.Enabled {
+			enabled = append(enabled, it)
 		}
-		per := budgetTokens / 2
-		if per < 800 {
-			per = 800
-		}
-		body := firstRunes(it.Content, per)
-		tk := len([]rune(body))/2 + 40
-		if used+tk > budgetTokens && len(names) > 0 {
+	}
+	if len(enabled) == 0 {
+		return "", nil
+	}
+	// 先按字数升序统计短规范，再把剩余全部预算给长规范（如 31k 字王教授指南不再被 budget/2 腰斩）
+	totalChars := 0
+	for _, it := range enabled {
+		totalChars += len([]rune(it.Content))
+	}
+	maxRunesTotal := budgetTokens * 2
+	var sb strings.Builder
+	names := make([]string, 0, len(enabled))
+	usedRunes := 0
+	sb.WriteString("<Writing_Standards enabled=true>\n")
+	for idx, it := range enabled {
+		remRunes := maxRunesTotal - usedRunes
+		if remRunes < 800 && len(names) > 0 {
 			break
 		}
+		origLen := len([]rune(it.Content))
+		// 若全部规范总字数在预算内，完整注入；否则按剩余条数均分保底并把富余让给当前条目
+		limit := origLen
+		if totalChars > maxRunesTotal {
+			leftCount := len(enabled) - idx
+			fair := remRunes / leftCount
+			if fair < 1200 {
+				fair = 1200
+			}
+			if limit > fair {
+				limit = fair
+			}
+		}
+		if limit > remRunes {
+			limit = remRunes
+		}
+		body := firstRunes(it.Content, limit)
 		sb.WriteString(fmt.Sprintf("\n### %s（category=%s, id=%s）\n%s\n", it.Name, it.Category, it.ID, body))
-		if len([]rune(it.Content)) > per {
+		if origLen > limit {
 			sb.WriteString(fmt.Sprintf("（全文 %d 字已省略；需要完整细节时调用 read_standard(standard_id=%q)）\n", it.Chars, it.ID))
 		}
-		used += tk
+		usedRunes += len([]rune(body)) + 80
 		names = append(names, it.ID)
 	}
 	sb.WriteString("</Writing_Standards>")
-	if len(names) == 0 {
-		return "", nil
-	}
 	return sb.String(), names
 }
 
@@ -435,7 +466,7 @@ func builtinRoutines(now string) []Standard {
 }
 
 func summarize(s string, n int) string {
-	t := strings.TrimSpace(s)
+	t := strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n"))
 	// 去掉 YAML frontmatter（skill 文件常见），否则摘要会变成 name/description 字段
 	if strings.HasPrefix(t, "---") {
 		if i := strings.Index(t[3:], "\n---"); i >= 0 {

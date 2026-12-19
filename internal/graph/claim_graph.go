@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"thesisloom/internal/research"
+	"thesisloom/internal/verify"
 )
 
 type ClaimNode struct {
@@ -34,7 +35,7 @@ type ClaimGraph struct {
 }
 
 var (
-	citeBracketRe = regexp.MustCompile(`(?i)(?:\\cite\{([^}]+)\}|\[([a-zA-Z0-9_,\s-]+)\])`)
+	citeBracketRe = regexp.MustCompile(`(?i)(?:\\cite\{([^}]+)\}|\[(?:cite:)?([a-zA-Z0-9_,\s-]+)\])`)
 	sentenceSplit = regexp.MustCompile(`[。！？.!?\n]+`)
 )
 
@@ -48,7 +49,7 @@ func VerifySectionClaims(sectionID, content, rawMaterials string, cards []resear
 	var evidences []EvidenceNode
 	evSeen := make(map[string]bool)
 
-	sentences := sentenceSplit.Split(content, -1)
+	sentences := verify.SplitSentencesSafe(content)
 	idx := 0
 	for _, rawSent := range sentences {
 		sent := strings.TrimSpace(rawSent)

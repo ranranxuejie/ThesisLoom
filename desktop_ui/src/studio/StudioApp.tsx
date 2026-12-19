@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchModelRouting } from "./api";
+import { authLogout, fetchAuthStatus, fetchModelRouting } from "./api";
 import { AppShell } from "./AppShell";
 import type { StudioModel } from "./contract";
+import { LoginModal } from "./LoginModal";
 import { MaterialsModal } from "./MaterialsModal";
 import { inShell, installShellHotkeys, notifyShellTheme, onShellState } from "./shell";
 import type { ModelRouting, RuntimeModelSettings, ThemeMode } from "./types";
@@ -38,7 +39,20 @@ export function StudioApp() {
   const [toast, setToast] = useState("");
   const [showMaterials, setShowMaterials] = useState(false);
   const [shellMaximized, setShellMaximized] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authState, setAuthState] = useState<{ public_mode: boolean; authenticated: boolean; username: string }>({
+    public_mode: false,
+    authenticated: true,
+    username: "",
+  });
   const desktopShell = inShell();
+
+  useEffect(() => {
+    void fetchAuthStatus()
+      .then((res) => setAuthState({ public_mode: res.public_mode, authenticated: res.authenticated, username: res.username }))
+      .catch(() => {})
+      .finally(() => setAuthChecked(true));
+  }, []);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -76,6 +90,7 @@ export function StudioApp() {
         model_api_key: String(ic.model_api_key || prev.model_api_key || ""),
         model: String(ic.model || prev.model || "DeepSeek-V4.1-Flash"),
         worker_model: String(prev.worker_model || ic.worker_model || ""),
+        reviewer_model: String(prev.reviewer_model || ic.reviewer_model || ""),
         fast_model: String(prev.fast_model || ic.fast_model || ""),
         embed_model: prev.embed_model,
         rerank_model: prev.rerank_model,
@@ -95,8 +110,9 @@ export function StudioApp() {
     setRuntime((prev) => {
       const lead = routing.lead_model || prev.model;
       const worker = routing.worker_model || prev.worker_model || "";
-      if (prev.model === lead && (prev.worker_model || "") === worker) return prev;
-      const next: RuntimeModelSettings = { ...prev, model: lead, worker_model: worker };
+      const reviewer = routing.reviewer_model || prev.reviewer_model || "";
+      if (prev.model === lead && (prev.worker_model || "") === worker && (prev.reviewer_model || "") === reviewer) return prev;
+      const next: RuntimeModelSettings = { ...prev, model: lead, worker_model: worker, reviewer_model: reviewer };
       localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
       return next;
     });
@@ -138,11 +154,13 @@ export function StudioApp() {
           ...prev,
           model: routing.lead_model || prev.model,
           worker_model: routing.worker_model || "",
+          reviewer_model: routing.reviewer_model || "",
           fast_model: routing.fast_model || prev.fast_model || "",
         };
         localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
         return next;
       });
+      if (authState.public_mode) return;
       void actions.refresh();
       void syncRuntimeConnection(state.ws?.project || "");
     },
@@ -169,7 +187,31 @@ export function StudioApp() {
     onOpenMaterials: () => setShowMaterials(true),
     desktopShell,
     settings: state.settings,
+    authUser: authState.public_mode && authState.authenticated ? authState.username : undefined,
+    onLogout: () => {
+      void authLogout()
+        .catch(() => undefined)
+        .finally(() => {
+          setAuthState({ public_mode: true, authenticated: false, username: "" });
+          showToast("已退出登录");
+        });
+    },
   };
+
+  if (!authChecked) {
+    return (
+      <div className="tsl-splash">
+        <img className="tsl-brand-icon" src="/thesisloom.png" alt="ThesisLoom" style={{ width: 40, height: 40, borderRadius: 9 }} />
+        <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>ThesisLoom</div>
+        <div style={{ width: 240, height: 4, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
+          <div style={{ width: "92%", height: "100%", borderRadius: 999, background: "var(--ink)", transition: "width 0.25s ease" }} />
+        </div>
+        <div className="tsl-muted" style={{ fontSize: 12.5 }}>
+          正在校验会话凭证并装载工作区… <span className="tsl-mono">96%</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -186,6 +228,15 @@ export function StudioApp() {
       )}
 
       {toast && <div className="tsl-toast">{toast}</div>}
+
+      {authState.public_mode && !authState.authenticated && (
+        <LoginModal
+          onSuccess={(username) => {
+            setAuthState({ public_mode: true, authenticated: true, username });
+            void actions.refresh();
+          }}
+        />
+      )}
 
       {shellMaximized ? null : null}
     </>

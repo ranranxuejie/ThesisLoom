@@ -65,6 +65,9 @@ export interface StudioDerived {
   document: DocumentPayload | null;
   standards: Standard[];
   uploading: string[];
+  uploadProgress?: Record<string, number>;
+  busyProject?: { action: "open" | "create" | "delete"; name: string } | null;
+  loadingWorkspace?: boolean;
 }
 
 export interface StudioActions {
@@ -117,6 +120,8 @@ export interface StudioModel {
   onOpenMaterials: () => void;
   desktopShell: boolean;
   settings: AppSettings;
+  authUser?: string;
+  onLogout?: () => void;
 }
 
 // ---------- 子组件 props ----------

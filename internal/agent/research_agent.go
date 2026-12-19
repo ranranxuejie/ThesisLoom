@@ -97,7 +97,7 @@ func (ra *ResearchAgent) Run(
 		language = "English"
 	}
 	if model == "" {
-		model = "gemini-3.1-pro"
+		model = "DeepSeek-V4.1-Flash"
 	}
 	if totalLimit <= 0 {
 		totalLimit = 20

@@ -18,6 +18,8 @@ export interface ModelRouting {
   lead_model: string;
   /** 执行模型（便宜、按指令干活）；旧版 profile 数据可能缺失该字段 */
   worker_model?: string;
+  /** 独立审稿模型（策略 5：异构盲审防同源盲区，留空自动回退 lead_model） */
+  reviewer_model?: string;
   fast_model: string;
   embed_model: string;
   rerank_model: string;
@@ -76,6 +78,7 @@ export interface SectionPatch {
   after: string;
   rebuttal_reply?: string;
   review_comment_id?: string;
+  annotation_id?: string;
   status: "pending" | "accepted" | "rejected";
   created_at: string;
 }
@@ -145,10 +148,101 @@ export interface FigureAsset {
   id: string;
   title: string;
   caption: string;
-  format: "svg" | "mermaid";
+  format: "svg" | "mermaid" | "python" | string;
+  chart_type?: string;
   code: string;
   section_id: string;
+  image_path?: string;
+  output_files?: string[];
   created_at: string;
+}
+
+export interface AuthorInfo {
+  name: string;
+  email?: string;
+  orcid?: string;
+  affiliation_id?: string;
+  corresponding?: boolean;
+  equal_contrib?: boolean;
+}
+
+export interface AffiliationInfo {
+  id: string;
+  institution: string;
+  department?: string;
+  city?: string;
+  country?: string;
+}
+
+export interface PaperMetadata {
+  target_venue?: string;
+  short_title?: string;
+  authors?: AuthorInfo[];
+  affiliations?: AffiliationInfo[];
+  keywords?: string[];
+  funding?: string;
+  acknowledgements?: string;
+  author_contributions?: string;
+  competing_interests?: string;
+  data_availability?: string;
+  ethics_statement?: string;
+  selected_template_id?: string;
+}
+
+export interface VenueTemplate {
+  id: string;
+  name: string;
+  venue: string;
+  description: string;
+  source_note?: string;
+  html_template?: string;
+  latex_template?: string;
+  builtin?: boolean;
+  updated_at?: string;
+}
+
+export interface TranslatedSection {
+  section_id: string;
+  title: string;
+  content: string;
+  source_hash: string;
+  updated_at: string;
+}
+
+export interface TranslationMirror {
+  target_lang: string;
+  title?: string;
+  glossary?: Record<string, string>;
+  sections: Record<string, TranslatedSection>;
+  model?: string;
+  context_notes?: string;
+  updated_at: string;
+}
+
+export interface ManuscriptAnnotation {
+  id: string;
+  section_id: string;
+  section_title: string;
+  block_id?: string;
+  anchor_kind: "selection" | "cursor";
+  view_lang: "original" | "zh";
+  selected_text?: string;
+  context_before?: string;
+  context_after?: string;
+  comment: string;
+  status: "open" | "processing" | "addressed" | "resolved" | "dismissed";
+  ai_reply?: string;
+  patch_ids?: string[];
+  context_depth?: "local" | "neighbors" | "cross_section" | "full_manuscript" | string;
+  inspected_scopes?: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LibraryPaper extends PaperCard {
+  source_projects?: string[];
+  tags?: string[];
+  saved_at?: string;
 }
 
 export interface ConsistencyIssue {
@@ -304,6 +398,8 @@ export interface HarnessStats {
   steps_taken: number;
   tokens_used: number;
   cost_usd: number;
+  last_llm_tok_per_sec?: number;
+  last_llm_output_tokens?: number;
 }
 
 export interface EpisodicEntry {
@@ -383,6 +479,9 @@ export interface Blackboard {
   attachments?: Attachment[];
   active_attachments?: string[];
   document_revision?: number;
+  metadata?: PaperMetadata;
+  translations?: Record<string, TranslationMirror>;
+  annotations?: ManuscriptAnnotation[];
   updated_at: string;
 }
 
@@ -392,6 +491,7 @@ export interface RuntimeModelSettings {
   model_api_key: string;
   model: string;
   worker_model?: string;
+  reviewer_model?: string;
   fast_model?: string;
   embed_model?: string;
   rerank_model?: string;
@@ -534,6 +634,9 @@ export const STUDIO_EVENT_TYPES = [
   "outline_proposed",
   "attachments_updated",
   "attachment_described",
+  "translation_progress",
+  "translation_done",
+  "annotations_updated",
   "standards_updated",
 ] as const;
 

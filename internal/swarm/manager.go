@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"thesisloom/internal/auth"
 	"thesisloom/internal/events"
 	"thesisloom/internal/graph"
 	"thesisloom/internal/llm"
@@ -17,14 +18,15 @@ import (
 )
 
 type RuntimeOverrides struct {
-	Provider    string `json:"provider,omitempty"`
-	BaseURL     string `json:"base_url,omitempty"`
-	APIKey      string `json:"api_key,omitempty"`
-	Model       string `json:"model,omitempty"`
-	WorkerModel string `json:"worker_model,omitempty"`
-	FastModel   string `json:"fast_model,omitempty"`
-	EmbedModel  string `json:"embed_model,omitempty"`
-	RerankModel string `json:"rerank_model,omitempty"`
+	Provider      string `json:"provider,omitempty"`
+	BaseURL       string `json:"base_url,omitempty"`
+	APIKey        string `json:"api_key,omitempty"`
+	Model         string `json:"model,omitempty"`
+	WorkerModel   string `json:"worker_model,omitempty"`
+	ReviewerModel string `json:"reviewer_model,omitempty"`
+	FastModel     string `json:"fast_model,omitempty"`
+	EmbedModel    string `json:"embed_model,omitempty"`
+	RerankModel   string `json:"rerank_model,omitempty"`
 }
 
 // DefaultLeadModel 是 planner 角色的最终兜底模型。
@@ -138,18 +140,24 @@ func (m *Manager) ResolveModelRoles(slug string, ov RuntimeOverrides) (leadModel
 	}
 	inputs := readProjectInputsConfig(slug)
 	baseReq = resolveRuntimeConnection(ov, inputs)
+	activeProf := activeModelProfile()
+	profLead, profWorker, profFast := "", "", ""
+	if activeProf != nil {
+		profLead = strings.TrimSpace(activeProf.LeadModel)
+		profWorker = strings.TrimSpace(activeProf.WorkerModel)
+		profFast = strings.TrimSpace(activeProf.FastModel)
+	}
 
-	// planner：planner 模型为空时回落 profile → inputs → 内置默认
+	// planner：planner 模型为空时回落 profile → inputs → 全局激活模型配置档 → 内置默认
 	leadModel = firstNonEmptyStr(
 		ov.Model,
 		eff.ModelRouting.LeadModel,
 		inputsStr(inputs, "lead_model"),
 		inputsStr(inputs, "model"),
+		profLead,
 		DefaultLeadModel,
 	)
-	// executor：worker_model 为空 → fast_model → lead_model。
-	// 同一层级内先 worker 后 fast，层级之间仍保持 ov → profile → inputs 的优先级，
-	// 这样运行时覆盖（前端设置）永远压过项目配置文件。
+	// executor：worker_model 为空 → fast_model → 全局激活模型配置档 → lead_model。
 	workerModel = firstNonEmptyStr(
 		ov.WorkerModel,
 		ov.FastModel,
@@ -157,6 +165,8 @@ func (m *Manager) ResolveModelRoles(slug string, ov RuntimeOverrides) (leadModel
 		eff.ModelRouting.FastModel,
 		inputsStr(inputs, "worker_model"),
 		inputsStr(inputs, "fast_model"),
+		profWorker,
+		profFast,
 		leadModel,
 	)
 	baseReq.Model = leadModel
@@ -170,19 +180,48 @@ func (m *Manager) ResolveRuntimeLLMConfig(slug string, ov RuntimeOverrides) (llm
 	return baseReq, eff, leadModel
 }
 
-// ModelRoutingView 是模型路由的最终生效视图，供设置面板展示与回写校验。
+// ModelRoutingView 是模型路由的最终生效视图（三模型分工：规划 / 执行 / 审稿）。
 type ModelRoutingView struct {
-	LeadModel   string `json:"lead_model"`
-	WorkerModel string `json:"worker_model"`
-	FastModel   string `json:"fast_model"`
-	EmbedModel  string `json:"embed_model"`
-	RerankModel string `json:"rerank_model"`
+	LeadModel     string `json:"lead_model"`
+	WorkerModel   string `json:"worker_model"`
+	ReviewerModel string `json:"reviewer_model,omitempty"`
+	FastModel     string `json:"fast_model"`
+	EmbedModel    string `json:"embed_model"`
+	RerankModel   string `json:"rerank_model"`
+}
+
+// ResolveReviewerModel 解析用于多视角对抗盲审的专用模型（缺省回落至规划模型/执行模型）。
+func (m *Manager) ResolveReviewerModel(slug string, ov RuntimeOverrides) string {
+	leadModel, workerModel, _, eff := m.ResolveModelRoles(slug, ov)
+	inputs := readProjectInputsConfig(slug)
+	profRev := ""
+	if active := activeModelProfile(); active != nil {
+		profRev = strings.TrimSpace(active.ReviewerModel)
+	}
+	return firstNonEmptyStr(
+		ov.ReviewerModel,
+		eff.ModelRouting.ReviewerModel,
+		inputsStr(inputs, "reviewer_model"),
+		profRev,
+		leadModel,
+		workerModel,
+	)
 }
 
 // EffectiveModelRouting 解析并返回全部角色模型的最终生效值。
 func (m *Manager) EffectiveModelRouting(slug string, ov RuntimeOverrides) ModelRoutingView {
 	leadModel, workerModel, _, eff := m.ResolveModelRoles(slug, ov)
 	inputs := readProjectInputsConfig(slug)
+	profRev := ""
+	if active := activeModelProfile(); active != nil {
+		profRev = strings.TrimSpace(active.ReviewerModel)
+	}
+	reviewerModel := firstNonEmptyStr(
+		ov.ReviewerModel,
+		eff.ModelRouting.ReviewerModel,
+		inputsStr(inputs, "reviewer_model"),
+		profRev,
+	)
 	fastModel := firstNonEmptyStr(
 		ov.FastModel,
 		eff.ModelRouting.FastModel,
@@ -190,9 +229,10 @@ func (m *Manager) EffectiveModelRouting(slug string, ov RuntimeOverrides) ModelR
 		leadModel,
 	)
 	return ModelRoutingView{
-		LeadModel:   leadModel,
-		WorkerModel: workerModel,
-		FastModel:   fastModel,
+		LeadModel:     leadModel,
+		WorkerModel:   workerModel,
+		ReviewerModel: reviewerModel,
+		FastModel:     fastModel,
 		EmbedModel: firstNonEmptyStr(
 			ov.EmbedModel,
 			eff.ModelRouting.EmbedModel,
@@ -240,12 +280,35 @@ func firstNonEmptyStr(values ...string) string {
 	return ""
 }
 
-// resolveRuntimeConnection 解析连接参数：ov → inputs.json。
+// activeModelProfile 返回全局 model_profiles.json 中当前激活的配置档（不存在返回 nil）。
+func activeModelProfile() *ModelProfile {
+	pf := loadModelProfilesFile()
+	for i := range pf.Profiles {
+		if pf.Profiles[i].ID == pf.ActiveID {
+			p := pf.Profiles[i]
+			return &p
+		}
+	}
+	if len(pf.Profiles) > 0 {
+		p := pf.Profiles[0]
+		return &p
+	}
+	return nil
+}
+
+// resolveRuntimeConnection 解析连接参数：ov → inputs.json → 全局激活的 model_profiles.json。
+// 公网多用户模式下（THESISLOOM_PUBLIC_MODE=1），严格禁用宿主机本地 Key 回退，必须由访问者自带 API Key。
 func resolveRuntimeConnection(ov RuntimeOverrides, inputs map[string]any) llm.CallRequest {
 	req := llm.CallRequest{
 		Provider: strings.TrimSpace(ov.Provider),
 		BaseURL:  strings.TrimSpace(ov.BaseURL),
 		APIKey:   strings.TrimSpace(ov.APIKey),
+	}
+	if auth.IsPublicMode() {
+		if llm.IsForbiddenBaseURL(req.BaseURL) {
+			req.BaseURL = ""
+		}
+		return req
 	}
 	if req.BaseURL == "" {
 		req.BaseURL = inputsStr(inputs, "base_url")
@@ -259,6 +322,20 @@ func resolveRuntimeConnection(ov RuntimeOverrides, inputs map[string]any) llm.Ca
 	// 已移除的内置测试代理（acai/onrender）不再使用：历史配置命中时按「未配置」处理
 	if llm.IsForbiddenBaseURL(req.BaseURL) {
 		req.BaseURL = ""
+	}
+	// 新建项目尚未单独保存接入参数时，自动继承全局激活的模型配置档
+	if req.BaseURL == "" || req.APIKey == "" {
+		if active := activeModelProfile(); active != nil {
+			if req.BaseURL == "" && !llm.IsForbiddenBaseURL(active.BaseURL) {
+				req.BaseURL = strings.TrimSpace(active.BaseURL)
+			}
+			if req.APIKey == "" {
+				req.APIKey = strings.TrimSpace(active.APIKey)
+			}
+			if req.Provider == "" {
+				req.Provider = strings.TrimSpace(active.Provider)
+			}
+		}
 	}
 	return req
 }
@@ -312,19 +389,43 @@ func (m *Manager) DecidePatch(slug, patchID, decision string) (*Blackboard, erro
 		if !wholeSectionPatch && beforeLen > 0 && afterLen > 1200 && afterLen > beforeLen*3 {
 			return fmt.Errorf("补丁针对 %d 字的片段却返回了 %d 字，疑似整节重写；请重新生成只包含该片段替换内容的补丁", beforeLen, afterLen)
 		}
+		foundSec := false
 		for si := range bb.Sections {
-			if bb.Sections[si].ID == p.SectionID {
-				if strings.TrimSpace(p.Before) != "" && strings.Contains(bb.Sections[si].Content, p.Before) {
-					bb.Sections[si].Content = strings.Replace(bb.Sections[si].Content, p.Before, p.After, 1)
-				} else {
-					bb.Sections[si].Content = p.After
-				}
-				bb.Sections[si].Status = "revised"
-				bb.Sections[si].UpdatedAt = nowISO()
-				break
+			if bb.Sections[si].ID != p.SectionID {
+				continue
 			}
+			foundSec = true
+			secBody := bb.Sections[si].Content
+			if strings.TrimSpace(p.Before) != "" {
+				if !strings.Contains(secBody, p.Before) {
+					// P0 防数据丢失护栏：绝不允许在 Before 失效时用局部片段覆盖整章！
+					return fmt.Errorf("补丁已过期（patch stale）：目标章节 %s 中已找不到原文片段，拒绝整节覆盖以防正文丢失；请基于最新正文重新生成补丁", p.SectionTitle)
+				}
+				idx := strings.Index(secBody, p.Before)
+				prefix := secBody[:idx]
+				suffix := secBody[idx+len(p.Before):]
+				if hasBoundaryDuplication(prefix, p.After, suffix) {
+					return fmt.Errorf("补丁边界与上下文重复，直接应用会产生复读句；请重新生成只包含目标片段的补丁")
+				}
+				bb.Sections[si].Content = prefix + p.After + suffix
+			} else if strings.TrimSpace(secBody) == "" {
+				bb.Sections[si].Content = p.After
+			} else {
+				return fmt.Errorf("补丁缺少原文对照（Before 为空）且目标章节已有正文，拒绝覆盖以防正文丢失")
+			}
+			bb.Sections[si].WordCount = len([]rune(bb.Sections[si].Content))
+			bb.Sections[si].Status = "revised"
+			bb.Sections[si].UpdatedAt = nowISO()
+			bb.DocumentRevision++
+			break
+		}
+		if !foundSec {
+			return fmt.Errorf("section %s not found", p.SectionID)
 		}
 		p.Status = "accepted"
+		if p.AnnotationID != "" {
+			markAnnotationResolvedIfDone(bb, p.AnnotationID)
+		}
 		rebuildClaimsAndAudit(bb)
 		m.Events.Publish(events.Event{
 			Project: bb.ProjectSlug, Type: "patch_decided", Message: "已应用修订补丁: " + p.SectionTitle,
@@ -349,12 +450,38 @@ func (m *Manager) DecidePatch(slug, patchID, decision string) (*Blackboard, erro
 			Feedback:  clipText(decided.Rationale, 200),
 			SectionID: decided.SectionID,
 		})
-		// 采纳后刷新该章节的结构化交接，让 Lead 的上下文立刻反映新摘要
+		// 采纳后刷新该章节的结构化交接与外置缓存，让 Lead 下一步立刻看到最新正文
 		if dec == "accept" {
 			_, _ = m.refreshHandoff(slug, decided.SectionID)
+			if bb != nil {
+				m.offloadCompletedSections(slug, bb)
+			}
 		}
 	}
 	return bb, nil
+}
+
+// hasBoundaryDuplication 检测局部替换文本是否把相邻前文/后文的整段子句重复拼了一遍。
+func hasBoundaryDuplication(prefix, after, suffix string) bool {
+	af := []rune(strings.TrimSpace(after))
+	if len(af) < 24 {
+		return false
+	}
+	pre := strings.TrimSpace(prefix)
+	if len([]rune(pre)) >= 20 {
+		head := string(af[:20])
+		if strings.HasSuffix(pre, head) {
+			return true
+		}
+	}
+	suf := strings.TrimSpace(suffix)
+	if len([]rune(suf)) >= 20 {
+		tail := string(af[len(af)-20:])
+		if strings.HasPrefix(suf, tail) {
+			return true
+		}
+	}
+	return false
 }
 
 func rebuildClaimsAndAudit(bb *Blackboard) {
@@ -362,16 +489,17 @@ func rebuildClaimsAndAudit(bb *Blackboard) {
 	for _, s := range bb.Sections {
 		secMap[s.ID] = s.Content
 	}
-	bb.ClaimGraph = graph.RebuildGraph(secMap, bb.RawMaterials, bb.PaperCards)
-	bb.ConsistencyIssues = publish.AuditNumericConsistency(secMap, bb.RawMaterials)
+	combined := CombinedGroundTruthMaterials(bb.ProjectSlug, bb, 120000)
+	bb.ClaimGraph = graph.RebuildGraph(secMap, combined, bb.PaperCards)
+	bb.ConsistencyIssues = publish.AuditNumericConsistency(secMap, combined)
 }
 
 func (m *Manager) StartAsyncAction(slug, action string, params map[string]any, ov RuntimeOverrides) {
 	ctx, cleanup := m.registerRun(slug)
 	go func() {
 		defer cleanup()
-		// 双模型指挥：planner 负责规划，executor 负责全部落地执行
-		_, workerModel, baseReq, effProf := m.ResolveModelRoles(slug, ov)
+		// 双模型指挥：planner 负责规划与复杂批注推理，executor 负责并行写作与翻译
+		leadModel, workerModel, baseReq, effProf := m.ResolveModelRoles(slug, ov)
 		switch action {
 		case "deep_research":
 			q, _ := params["query"].(string)
@@ -418,6 +546,31 @@ func (m *Manager) StartAsyncAction(slug, action string, params map[string]any, o
 			format, _ := params["format"].(string)
 			secID, _ := params["section_id"].(string)
 			_, _ = m.RunFigureWorker(ctx, slug, title, desc, format, secID, baseReq, workerModel)
+		case "translate":
+			lang, _ := params["target_lang"].(string)
+			if strings.TrimSpace(lang) == "" {
+				lang = "zh"
+			}
+			force, _ := params["force"].(bool)
+			var secIDs []string
+			if raw, ok := params["section_ids"].([]any); ok {
+				for _, x := range raw {
+					if s, ok2 := x.(string); ok2 && strings.TrimSpace(s) != "" {
+						secIDs = append(secIDs, strings.TrimSpace(s))
+					}
+				}
+			}
+			_, _ = m.RunContextAwareTranslation(ctx, slug, lang, secIDs, force, baseReq, workerModel)
+		case "process_annotations":
+			var annIDs []string
+			if raw, ok := params["annotation_ids"].([]any); ok {
+				for _, x := range raw {
+					if s, ok2 := x.(string); ok2 && strings.TrimSpace(s) != "" {
+						annIDs = append(annIDs, strings.TrimSpace(s))
+					}
+				}
+			}
+			_, _, _ = m.RunProcessAnnotations(ctx, slug, annIDs, baseReq, leadModel, workerModel)
 		}
 	}()
 }

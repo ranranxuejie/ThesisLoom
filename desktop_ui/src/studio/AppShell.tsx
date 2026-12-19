@@ -14,13 +14,14 @@ import { shellAction } from "./shell";
 import type { ModelRouting, StudioView } from "./types";
 
 const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string }> = [
-  { id: "chat", label: "对话", hint: "与写作 agent 协作（Ctrl+1）" },
+  { id: "chat", label: "对话", hint: "对话与人机协作主界面（Ctrl+1）" },
   { id: "canvas", label: "论文画布", hint: "文档树：自由标题、折叠、逐块编辑（Ctrl+2）" },
-  { id: "evidence", label: "证据", hint: "论点-证据核验（Ctrl+3）" },
-  { id: "review", label: "审稿", hint: "3 视角盲审与 Rebuttal（Ctrl+4）" },
-  { id: "publish", label: "导出", hint: "Markdown / LaTeX / DOCX / BibTeX（Ctrl+5）" },
-  { id: "standards", label: "写作规范", hint: "写作套路、审稿框架、长期记忆（Ctrl+6）" },
-  { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+7）" },
+  { id: "attachments", label: "附件库", hint: "上传实验材料、代码与 BibTeX（Ctrl+3）" },
+  { id: "evidence", label: "证据", hint: "参考文献与论点-证据核验（Ctrl+4）" },
+  { id: "review", label: "审稿", hint: "多视角盲审与 Rebuttal（Ctrl+5）" },
+  { id: "publish", label: "导出", hint: "Markdown / LaTeX / DOCX / BibTeX（Ctrl+6）" },
+  { id: "standards", label: "写作规范", hint: "写作套路、审稿框架、长期记忆（Ctrl+7）" },
+  { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+8）" },
 ];
 
 function fmtTokens(n: number): string {
@@ -40,22 +41,36 @@ export function AppShell({
   const { state, actions, runtime, theme, onToggleTheme, desktopShell, settings } = model;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sideCollapsed, setSideCollapsed] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 900,
+    () => typeof window !== "undefined" && window.innerWidth <= 960,
   );
   const [consoleCollapsed, setConsoleCollapsed] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 1180,
+    () => typeof window !== "undefined" && window.innerWidth <= 1400,
   );
   const [toast, setToast] = useState("");
 
   // 字号：整体缩放界面（设置页可实时拖动）
   useEffect(() => {
-    document.documentElement.style.setProperty("--tsl-zoom", String(settings.font_scale || 1.15));
+    document.documentElement.style.setProperty("--tsl-zoom", String(settings.font_scale || 1.05));
   }, [settings.font_scale]);
+
+  // 进入非对话整页视图（画布/设置/证据/审稿/导出/附件/规范）时自动收起右栏运行台，避免 5 栏挤压
+  useEffect(() => {
+    if (state.activeView !== "chat") {
+      setConsoleCollapsed(true);
+    } else if (typeof window !== "undefined" && window.innerWidth > 1400) {
+      const hasActivity = Boolean(
+        state.running ||
+          (state.ws?.blackboard?.plan?.length || 0) > 0 ||
+          (state.ws?.blackboard?.subagents?.length || 0) > 0,
+      );
+      if (hasActivity) setConsoleCollapsed(false);
+    }
+  }, [state.activeView]);
 
   useEffect(() => {
     const onResize = () => {
-      if (window.innerWidth <= 1180) setConsoleCollapsed(true);
-      if (window.innerWidth <= 900) setSideCollapsed(true);
+      if (window.innerWidth <= 1400) setConsoleCollapsed(true);
+      if (window.innerWidth <= 960) setSideCollapsed(true);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -94,10 +109,13 @@ export function AppShell({
         setConsoleCollapsed((v) => !v);
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
-      } else if (meta && /^[1-7]$/.test(e.key)) {
+      } else if (meta && /^[1-8]$/.test(e.key)) {
         e.preventDefault();
         const tab = VIEW_TABS[Number(e.key) - 1];
-        if (tab) actions.setView(tab.id);
+        if (tab) {
+          actions.setView(tab.id);
+          if (tab.id === "standards") void actions.loadStandards();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
@@ -146,21 +164,36 @@ export function AppShell({
         }}
       >
         <div className="tsl-brand">
-          <span className="tsl-brand-mark">TL</span>
+          <img className="tsl-brand-icon" src="/thesisloom.png" alt="ThesisLoom" />
           <span>ThesisLoom</span>
         </div>
 
         <div className="tsl-crumbs">
           <span className="tsl-crumb-project">{project || "未选择项目"}</span>
-          {title && (
+          {title ? (
             <>
               <span className="tsl-crumb-sep">/</span>
-              <span className="tsl-crumb-title">{title}</span>
+              <span className="tsl-crumb-title" title={title}>
+                {title}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="tsl-crumb-sep">/</span>
+              <span className="tsl-crumb-title tsl-muted">未命名论文</span>
             </>
           )}
-          <span className={`tsl-chip ${mode === "revision" ? "warn" : mode === "polish" ? "ok" : "run"}`}>
-            {mode === "drafting" ? "初稿撰写" : mode === "revision" ? "大修改稿" : "终稿润色"}
-          </span>
+          <select
+            className={`tsl-mode-select ${mode === "revision" ? "warn" : mode === "polish" ? "ok" : "run"}`}
+            value={mode}
+            aria-label="切换写作阶段"
+            title="点击切换当前论文阶段（初稿撰写 / 大修改稿 / 终稿润色）"
+            onChange={(e) => void actions.setMode(e.target.value as "drafting" | "revision" | "polish")}
+          >
+            <option value="drafting">初稿撰写</option>
+            <option value="revision">大修改稿</option>
+            <option value="polish">终稿润色</option>
+          </select>
         </div>
 
         <div className="tsl-topbar-right">
@@ -232,6 +265,11 @@ export function AppShell({
                     {pendingPatches}
                   </span>
                 )}
+                {t.id === "attachments" && state.attachments.length > 0 && (
+                  <span className="tsl-chip mono" style={{ marginLeft: 5 }}>
+                    {state.attachments.length}
+                  </span>
+                )}
                 {t.id === "review" && (bb?.review_rounds?.length || 0) > 0 && (
                   <span className="tsl-chip mono" style={{ marginLeft: 5 }}>
                     {bb?.review_rounds?.length}
@@ -239,24 +277,49 @@ export function AppShell({
                 )}
               </button>
             ))}
-            <div className="tsl-viewtabs-right">
-              {running && (
-                <button className="tsl-btn danger" onClick={actions.cancel}>
-                  ■ 中断
-                </button>
-              )}
-            </div>
+            <div className="tsl-viewtabs-right" />
           </div>
 
-          <div key={state.activeView} className="tsl-viewpane">
+          <div key={state.activeView} className="tsl-viewpane" style={{ position: "relative" }}>
+            {state.loadingWorkspace && bb && (
+              <div className="tsl-loading-pill">
+                <span className="tsl-spinner sm" />
+                <span>
+                  {state.busyProject?.action === "create"
+                    ? `正在创建项目 ${state.busyProject.name}…`
+                    : state.busyProject?.action === "open"
+                      ? `正在打开 ${state.busyProject.name}…`
+                      : "正在加载工作区…"}
+                </span>
+              </div>
+            )}
             {state.activeView === "chat" && <ChatCenter model={model} onOpenView={actions.setView} />}
             {state.activeView === "canvas" && <CanvasView model={model} />}
-            {state.activeView === "evidence" && bb && <EvidenceView bb={bb} />}
+            {state.activeView === "evidence" && bb && (
+              <EvidenceView
+                bb={bb}
+                onRefresh={() => void actions.refresh()}
+                onToast={actions.toast}
+                onOpenView={actions.setView}
+              />
+            )}
             {state.activeView === "review" && bb && (
-              <ReviewView bb={bb} runtime={runtime} onRefresh={() => void actions.refresh()} onToast={actions.toast} />
+              <ReviewView
+                bb={bb}
+                runtime={runtime}
+                onRefresh={() => void actions.refresh()}
+                onToast={actions.toast}
+                onOpenView={actions.setView}
+              />
             )}
             {state.activeView === "publish" && bb && (
-              <PublishView bb={bb} runtime={runtime} onRefresh={() => void actions.refresh()} onToast={actions.toast} />
+              <PublishView
+                bb={bb}
+                runtime={runtime}
+                onRefresh={() => void actions.refresh()}
+                onToast={actions.toast}
+                onOpenView={actions.setView}
+              />
             )}
             {state.activeView === "standards" && <StandardsView model={model} />}
             {state.activeView === "attachments" && <AttachmentsView model={model} />}
@@ -265,7 +328,10 @@ export function AppShell({
               state.activeView !== "settings" &&
               state.activeView !== "standards" &&
               state.activeView !== "attachments" && (
-                <div className="tsl-empty">正在连接工作区…</div>
+                <div className="tsl-empty" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+                  <span className="tsl-spinner" />
+                  <span>正在加载工作区…</span>
+                </div>
               )}
           </div>
         </main>
@@ -281,7 +347,7 @@ export function AppShell({
         </span>
         <button
           className="tsl-status-item tsl-status-ctx"
-          title={`上下文占用 ${ctx.estimated_tokens} / ${ctx.budget_tokens} tokens，点击查看明细`}
+          title={`上下文占用 ${fmtTokens(ctx.estimated_tokens)} / ${fmtTokens(ctx.budget_tokens)} tokens，点击查看明细`}
           onClick={() => actions.setConsoleTab("context")}
         >
           <span className="tsl-bar tsl-bar-wide">
@@ -291,9 +357,17 @@ export function AppShell({
             />
           </span>
           <span className="tsl-mono">
-            {fmtTokens(ctx.estimated_tokens)}/{fmtTokens(ctx.budget_tokens)}
+            上下文 {ctxPct.toFixed(1)}%
           </span>
         </button>
+        {(state.harness?.last_llm_tok_per_sec || 0) > 0 && (
+          <span
+            className="tsl-status-item tsl-mono"
+            title="最近一次纯大模型推理生成吞吐率（仅计算模型输出 token / 模型响应耗时，不含工具执行时间）"
+          >
+            ⚡ {(state.harness?.last_llm_tok_per_sec || 0).toFixed(1)} tok/s
+          </span>
+        )}
         <span className="tsl-status-item tsl-mono grow">
           {state.ws ? "SSE 已连接" : "SSE 未连接"}
           {bb?.trace_id ? ` · trace ${bb.trace_id.slice(0, 8)}` : ""}
@@ -332,7 +406,7 @@ export function AppShell({
         }}
         onUpload={() => {
           setPaletteOpen(false);
-          actions.toast("把文件直接拖进对话框，或点输入框左侧「附件」");
+          actions.setView("attachments");
         }}
       />
 

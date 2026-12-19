@@ -19,6 +19,7 @@ export interface ComposerProps {
   attachments: Attachment[];
   activeIds: string[];
   uploading: string[];
+  uploadProgress?: Record<string, number>;
   onUpload: (files: File[]) => void;
   onToggleActive: (id: string) => void;
   onDescribe: (id: string) => void;
@@ -45,7 +46,15 @@ const MODE_LABEL: Record<InboxMode, string> = {
 };
 
 const ACCEPT =
-  ".pdf,.docx,.pptx,.xlsx,.md,.txt,.csv,.tex,.json,.bib,.html,.xml";
+  ".pdf,.docx,.pptx,.xlsx,.md,.txt,.csv,.tex,.json,.bib,.html,.xml,.png,.jpg,.jpeg,.webp,.svg,.py,.ts,.go";
+
+const SLASH_META: Array<{ cmd: string; tip: string }> = [
+  { cmd: "/research", tip: "深度文献调研与引文滚雪球" },
+  { cmd: "/draft", tip: "按材料撰写完整初稿" },
+  { cmd: "/review", tip: "多视角盲审与 Rebuttal" },
+  { cmd: "/audit", tip: "数值一致性与方向逻辑审计" },
+  { cmd: "/figure", tip: "生成学术插图或占位提示词" },
+];
 
 /** Enter=steer / Ctrl(⌘)+Enter=queue / Ctrl(⌘)+Shift+Enter=interrupt */
 export function resolveMode(ctrl: boolean, shift: boolean): InboxMode {
@@ -68,6 +77,7 @@ export function Composer(props: ComposerProps) {
     attachments,
     activeIds,
     uploading,
+    uploadProgress,
     onUpload,
     onToggleActive,
     onDescribe,
@@ -93,6 +103,8 @@ export function Composer(props: ComposerProps) {
     el.style.height = `${next}px`;
     el.style.overflowY = el.scrollHeight > MAX_HEIGHT ? "auto" : "hidden";
   }, [draft, taRef]);
+
+  const [attPopOpen, setAttPopOpen] = useState(false);
 
   // 运行中跟踪修饰键，让发送按钮文案实时反映「此刻按 Enter 会发生什么」
   useEffect(() => {
@@ -253,52 +265,7 @@ export function Composer(props: ComposerProps) {
         </div>
       )}
 
-      {attachments.length > 0 && (
-        <div className="tsl-composer-atts">
-          <div className="tsl-composer-atts-head">
-            <span className="tsl-composer-atts-title">
-              参考附件 {attachments.length}
-              <span className="tsl-muted"> · 已选 {activeList.length} 个进入本轮上下文</span>
-            </span>
-            <button
-              type="button"
-              className="tsl-btn ghost tsl-composer-atts-all"
-              onClick={() => {
-                const allActive = activeList.length === attachments.length;
-                attachments.forEach((a) => {
-                  const on = activeIds.includes(a.id);
-                  if (allActive ? on : !on) onToggleActive(a.id);
-                });
-              }}
-            >
-              {activeList.length === attachments.length ? "全部取消" : "全部带上"}
-            </button>
-          </div>
-          <div className="tsl-composer-attlist">
-            {attachments.map((a) => (
-              <AttachmentChip
-                key={a.id}
-                a={a}
-                active={activeIds.includes(a.id)}
-                expanded={openDetail === a.id}
-                onToggle={() => onToggleActive(a.id)}
-                onExpand={() => setOpenDetail(openDetail === a.id ? "" : a.id)}
-                onDelete={() => onDelete(a.id)}
-              />
-            ))}
-          </div>
-          {openAttachment && (
-            <AttachmentDetail
-              a={openAttachment}
-              onDescribe={() => onDescribe(openAttachment.id)}
-              onDelete={() => {
-                onDelete(openAttachment.id);
-                setOpenDetail("");
-              }}
-            />
-          )}
-        </div>
-      )}
+      {/* 参考附件已默认全部自动纳入上下文，不再在输入框上方堆叠选择框 */}
 
       {uploadChips.length > 0 && (
         <div className="tsl-composer-uploads">
@@ -318,10 +285,14 @@ export function Composer(props: ComposerProps) {
                 if (c.status === "done") onOpenAttachments?.();
               }}
             >
-              {c.status === "uploading" && <i className="tsl-spinner" />}
+              {c.status === "uploading" && <i className="tsl-spinner sm" />}
               <span className="tsl-upload-name">{c.name}</span>
               <span className="tsl-upload-state">
-                {c.status === "uploading" ? "上传中" : c.status === "done" ? "已加入附件库" : "失败"}
+                {c.status === "uploading"
+                  ? `上传中 ${uploadProgress?.[c.name] ?? 0}%`
+                  : c.status === "done"
+                    ? "已加入附件库"
+                    : "失败"}
               </span>
             </button>
           ))}
@@ -334,20 +305,11 @@ export function Composer(props: ComposerProps) {
       <div className="tsl-composer-bar">
         <button
           type="button"
-          className="tsl-btn ghost icon tsl-composer-plus"
-          title="上传附件（也可直接拖入或粘贴）"
-          aria-label="上传附件"
-          onClick={() => fileRef.current?.click()}
-        >
-          ＋
-        </button>
-        <button
-          type="button"
           className="tsl-btn ghost tsl-composer-attach"
-          title="上传参考文件（也可直接拖入或粘贴）"
+          title="上传参考文件（支持文档/表格/BibTeX/图片，也可直接拖入或粘贴）"
           onClick={() => fileRef.current?.click()}
         >
-          <span aria-hidden>📎</span> 附件
+          <span aria-hidden>📎</span> 上传附件
         </button>
         <input
           ref={fileRef}
@@ -360,25 +322,22 @@ export function Composer(props: ComposerProps) {
             e.currentTarget.value = "";
           }}
         />
-        {SLASH_COMMANDS.map((cmd) => (
+        {SLASH_META.map(({ cmd, tip }) => (
           <button
             key={cmd}
             type="button"
             className="tsl-chip tsl-composer-slash"
-            title={`插入命令 ${cmd}`}
+            title={`${cmd} · ${tip}`}
             onClick={() => insert(cmd)}
           >
             {cmd}
           </button>
         ))}
-        {uploading.length > 0 && (
+        {uploading.length > 0 && uploadChips.length === 0 && (
           <span className="tsl-chip run">
             <i className="tsl-spinner" /> 上传中 {uploading.length}
           </span>
         )}
-        <span className="tsl-chip mono tsl-composer-model" title="当前 Lead 模型">
-          {modelName || "未配置模型"}
-        </span>
         <span className="tsl-composer-hint">
           {running ? (
             <>
@@ -444,11 +403,58 @@ export function Composer(props: ComposerProps) {
             send(undefined);
           }}
         />
-        <div className="tsl-composer-actions">
-          {activeList.length > 0 && (
-            <span className="tsl-chip mono" title="本轮会带上这些附件">
-              附件 {activeList.length}
-            </span>
+        <div className="tsl-composer-actions" style={{ position: "relative" }}>
+          {attachments.length > 0 && (
+            <div style={{ position: "relative" }}>
+              <button
+                type="button"
+                className={`tsl-chip mono ${activeList.length > 0 ? "ok" : ""}`}
+                title="点击选择或取消本轮上下文携带的附件"
+                onClick={() => setAttPopOpen((v) => !v)}
+              >
+                附件 {activeList.length}/{attachments.length} ▾
+              </button>
+              {attPopOpen && (
+                <div className="tsl-att-popover">
+                  <div className="tsl-att-popover-head">
+                    <span>本轮对话附件（{activeList.length}/{attachments.length}）</span>
+                    {onOpenAttachments && (
+                      <button
+                        type="button"
+                        className="tsl-btn ghost"
+                        style={{ padding: "2px 6px", fontSize: 11 }}
+                        onClick={() => {
+                          setAttPopOpen(false);
+                          onOpenAttachments();
+                        }}
+                      >
+                        管理全部
+                      </button>
+                    )}
+                  </div>
+                  <div className="tsl-att-popover-list">
+                    {attachments.map((a) => {
+                      const checked = activeIds.includes(a.id);
+                      return (
+                        <label key={a.id} className="tsl-att-popover-row">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => onToggleActive(a.id)}
+                          />
+                          <span className="tsl-att-popover-name" title={a.name}>
+                            {a.name}
+                          </span>
+                          <span className="tsl-muted tsl-mono" style={{ fontSize: 11, flexShrink: 0 }}>
+                            {a.kind}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
           )}
           {running && (
             <button type="button" className="tsl-btn" onClick={onCancel} title="中断当前运行">

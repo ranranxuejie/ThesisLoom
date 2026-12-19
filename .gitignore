@@ -28,15 +28,20 @@ Thumbs.db
 *.tmp
 
 # 本地密钥与用户数据（绝不入库）
+/.auth_secret
+/users.json
 /model_profiles.json
 /settings.json
-/projects/semi_gnn_iiot/
-/projects/.long_term_memory.json
+/projects/
 /config.yaml
+/deploy_24h.log
+/deploy_24h.lock
 
-# 附件库（用户上传的原始文件，可能含未公开数据）
+# 附件库（用户上传的原始文件，可能含未公开数据；仅保留脱敏示例模板）
 **/inputs/attachments/
 **/attachments/
+!/demo_template/demo_omniphys_moe/inputs/attachments/
+!/demo_template/demo_omniphys_moe/inputs/attachments/**
 
 # 运行时产生的日志/运行时快照（每次运行都会变）
 **/completed_history/workflow_events.jsonl

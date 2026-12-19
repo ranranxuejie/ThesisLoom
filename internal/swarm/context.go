@@ -323,7 +323,7 @@ func (m *Manager) prepareLedger(slug string, bb *Blackboard, eff profile.Writing
 	if ledger == nil {
 		ledger = ctxeng.NewConstraintLedger()
 	}
-	ledger.IngestTextConstraints(bb.RawMaterials)
+	ledger.IngestTextConstraints(CombinedGroundTruthMaterials(slug, bb, 48000))
 	for _, rule := range eff.CustomRules {
 		ledger.AddNegativeConstraint(rule)
 	}
@@ -490,7 +490,9 @@ func (m *Manager) offloadCompletedSections(slug string, bb *Blackboard) []map[st
 			continue
 		}
 		if len([]rune(content)) < 1200 {
-			if h, ok := off.GetHandle(s.ID); ok {
+			// 若章节被删改缩短至 <1200 字，覆盖写入最新文本而不是保留过期旧盘缓存
+			if _, ok := off.GetHandle(s.ID); ok {
+				h := off.OffloadSection(s.ID, s.Title, content)
 				handles = append(handles, handleToMap(h))
 			}
 			continue
@@ -517,13 +519,25 @@ func handleToMap(h ctxeng.SectionHandle) map[string]any {
 	}
 }
 
-// readOffloadedSection 读取外置章节正文（供 read_draft_section 工具使用）。
+// readOffloadedSection 读取章节正文（以最新 Blackboard 为唯一事实来源，杜绝读到过期磁盘缓存）。
 func (m *Manager) readOffloadedSection(slug, sectionID string, lineStart, lineEnd int) (string, bool) {
-	root := m.projectRoot(slug)
-	off := ctxeng.NewArtifactOffloader(root)
-	txt, ok := off.ReadSection(sectionID)
+	var txt string
+	var ok bool
+	if bb, err := LoadBlackboard(slug); err == nil && bb != nil {
+		for _, s := range bb.Sections {
+			if s.ID == sectionID && strings.TrimSpace(s.Content) != "" {
+				txt, ok = s.Content, true
+				break
+			}
+		}
+	}
 	if !ok {
-		return "", false
+		root := m.projectRoot(slug)
+		off := ctxeng.NewArtifactOffloader(root)
+		txt, ok = off.ReadSection(sectionID)
+		if !ok {
+			return "", false
+		}
 	}
 	if lineStart <= 0 && lineEnd <= 0 {
 		return txt, true

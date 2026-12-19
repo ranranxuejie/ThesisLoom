@@ -10,13 +10,16 @@ import (
 )
 
 type FigureAsset struct {
-	ID        string `json:"id"`
-	Title     string `json:"title"`
-	Caption   string `json:"caption"`
-	Format    string `json:"format"` // svg | mermaid
-	Code      string `json:"code"`
-	SectionID string `json:"section_id"`
-	CreatedAt string `json:"created_at"`
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	Caption     string   `json:"caption"`
+	Format      string   `json:"format"` // python | svg | mermaid
+	ChartType   string   `json:"chart_type,omitempty"`
+	Code        string   `json:"code"`
+	ImagePath   string   `json:"image_path,omitempty"`   // figures/ 下的主 PNG/SVG 文件名
+	OutputFiles []string `json:"output_files,omitempty"` // 同步生成的 png/svg/pdf 文件列表
+	SectionID   string   `json:"section_id"`
+	CreatedAt   string   `json:"created_at"`
 }
 
 func GenerateFigure(ctx context.Context, title, description, contextText, format, sectionID, model string, llmCfg ...llm.CallRequest) (*FigureAsset, error) {
