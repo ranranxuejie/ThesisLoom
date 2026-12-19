@@ -482,7 +482,34 @@ export interface Blackboard {
   metadata?: PaperMetadata;
   translations?: Record<string, TranslationMirror>;
   annotations?: ManuscriptAnnotation[];
+  pending_clarification?: ClarificationRequest | null;
   updated_at: string;
+}
+
+export interface ClarificationOption {
+  value: string;
+  label: string;
+  desc?: string;
+}
+
+export interface ClarificationQuestion {
+  id: string;
+  title: string;
+  type: "single" | "multi";
+  options: ClarificationOption[];
+  default_values?: string[];
+  allow_custom?: boolean;
+  custom_placeholder?: string;
+}
+
+export interface ClarificationRequest {
+  id: string;
+  intro: string;
+  questions: ClarificationQuestion[];
+  status: "pending" | "answered" | "skipped";
+  answers?: Record<string, unknown>;
+  created_at: string;
+  updated_at?: string;
 }
 
 export interface RuntimeModelSettings {

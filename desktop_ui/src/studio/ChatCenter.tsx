@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { clearChatHistory } from "./api";
+import { ClarificationCard } from "./ClarificationCard";
 import { Composer } from "./Composer";
 import type { ChatCenterProps } from "./contract";
 import { ToolCallCard } from "./ToolCallCard";
@@ -15,6 +16,7 @@ const EXAMPLES = [
 
 const TOOL_ZH: Record<string, string> = {
   write_paper: "论文写作",
+  ask_user_clarification: "整理关键确认问题",
   draft_sections: "分章撰写",
   read_draft_section: "读取章节",
   read_document: "读取大纲",
@@ -585,6 +587,16 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                 <span className="tsl-chat-cursor" />
               </div>
             </div>
+          )}
+
+          {bb?.pending_clarification?.status === "pending" && !streamingActive && (
+            <ClarificationCard
+              project={current}
+              request={bb.pending_clarification}
+              runtime={runtime}
+              onSubmitted={() => void actions.refresh(current)}
+              onToast={actions.toast}
+            />
           )}
         </div>
       </div>

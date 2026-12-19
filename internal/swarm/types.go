@@ -345,5 +345,36 @@ type Blackboard struct {
 	// v4.6：上下文感知全文对照译本 & 人类交互式划词/光标批注
 	Translations map[string]TranslationMirror `json:"translations,omitempty"`
 	Annotations  []ManuscriptAnnotation       `json:"annotations,omitempty"`
-	UpdatedAt    string                       `json:"updated_at"`
+	// v4.7：动笔前交互式需求澄清问卷（单选/多选+手写补充，确认后自动触发动态期刊模板匹配/构建）
+	PendingClarification *ClarificationRequest `json:"pending_clarification,omitempty"`
+	UpdatedAt            string                `json:"updated_at"`
+}
+
+// ClarificationOption 是澄清问卷中的单个预设选项。
+type ClarificationOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+	Desc  string `json:"desc,omitempty"`
+}
+
+// ClarificationQuestion 描述模型动态生成的单个确认问题（单选或多选 + 末尾手写栏）。
+type ClarificationQuestion struct {
+	ID                string                `json:"id"`
+	Title             string                `json:"title"`
+	Type              string                `json:"type"` // "single" | "multi"
+	Options           []ClarificationOption `json:"options"`
+	DefaultValues     []string              `json:"default_values,omitempty"`
+	AllowCustom       bool                  `json:"allow_custom"`
+	CustomPlaceholder string                `json:"custom_placeholder,omitempty"`
+}
+
+// ClarificationRequest 保存待用户确认或已确认的需求澄清问卷。
+type ClarificationRequest struct {
+	ID        string                  `json:"id"`
+	Intro     string                  `json:"intro"`
+	Questions []ClarificationQuestion `json:"questions"`
+	Status    string                  `json:"status"` // "pending" | "answered" | "skipped"
+	Answers   map[string]any          `json:"answers,omitempty"`
+	CreatedAt string                  `json:"created_at"`
+	UpdatedAt string                  `json:"updated_at,omitempty"`
 }

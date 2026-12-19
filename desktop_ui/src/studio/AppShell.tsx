@@ -277,7 +277,19 @@ export function AppShell({
                 )}
               </button>
             ))}
-            <div className="tsl-viewtabs-right" />
+            <div className="tsl-viewtabs-right">
+              {consoleCollapsed && (
+                <button
+                  type="button"
+                  className="tsl-btn ghost"
+                  style={{ padding: "3px 8px", fontSize: 12 }}
+                  title="展开右侧进度与附件栏 (Ctrl/⌘+J)"
+                  onClick={() => setConsoleCollapsed(false)}
+                >
+                  ‹ 展开右栏
+                </button>
+              )}
+            </div>
           </div>
 
           <div key={state.activeView} className="tsl-viewpane" style={{ position: "relative" }}>

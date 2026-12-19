@@ -18,9 +18,41 @@ export interface ModelPickerProps {
   runtime: RuntimeModelSettings;
   usage?: ModelUsage[];
   inline?: boolean;
+  publicMode?: boolean;
+  onUpdateRuntime?: (patch: Partial<RuntimeModelSettings>) => void;
   onSaved: (routing: ModelRouting) => void;
   onClose: () => void;
   onToast: (msg: string) => void;
+}
+
+const LOCAL_KEYS_STORAGE = "thesisloom:profile-keys";
+
+function loadLocalProfileKeys(): Record<string, string> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOCAL_KEYS_STORAGE) || "{}");
+    return raw && typeof raw === "object" ? (raw as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalProfileKey(idOrUrl: string, key: string) {
+  const k = key.trim();
+  if (!idOrUrl || !k) return;
+  try {
+    const cur = loadLocalProfileKeys();
+    cur[idOrUrl] = k;
+    localStorage.setItem(LOCAL_KEYS_STORAGE, JSON.stringify(cur));
+  } catch {
+    /* ignore */
+  }
+}
+
+function maskKey(k: string): string {
+  const v = k.trim();
+  if (!v) return "";
+  if (v.length <= 8) return "****";
+  return `${v.slice(0, 3)}...${v.slice(-4)}`;
 }
 
 type ProviderId = "deepseek" | "openai_compat";
@@ -76,7 +108,17 @@ function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function ModelPicker({ project, runtime, usage, inline, onSaved, onClose, onToast }: ModelPickerProps) {
+export function ModelPicker({
+  project,
+  runtime,
+  usage,
+  inline,
+  publicMode,
+  onUpdateRuntime,
+  onSaved,
+  onClose,
+  onToast,
+}: ModelPickerProps) {
   const [open, setOpen] = useState(Boolean(inline));
   const [profiles, setProfiles] = useState<ModelProfile[]>([]);
   const [activeId, setActiveId] = useState("");
@@ -114,8 +156,15 @@ export function ModelPicker({ project, runtime, usage, inline, onSaved, onClose,
     setWorker(p.worker_model || "");
     setReviewer(p.reviewer_model || "");
     setFast(p.fast_model || "");
-    setMasked(p.api_key_masked || "");
-    setHasKey(Boolean(p.api_key_masked));
+    const localKeys = loadLocalProfileKeys();
+    const localKey = localKeys[p.id] || localKeys[trimUrl(p.base_url)] || (trimUrl(runtime.base_url) === trimUrl(p.base_url) ? runtime.model_api_key : "") || "";
+    if (publicMode) {
+      setMasked(localKey ? maskKey(localKey) : "");
+      setHasKey(Boolean(localKey));
+    } else {
+      setMasked(p.api_key_masked || (localKey ? maskKey(localKey) : ""));
+      setHasKey(Boolean(p.api_key_masked || localKey));
+    }
     setApiKey("");
     setErr("");
     setStatus("");
@@ -188,8 +237,25 @@ export function ModelPicker({ project, runtime, usage, inline, onSaved, onClose,
       // 优先用后端标记的 active_id；路由匹配只在 active 失效时兜底（同名/同配置可能重复）
       const preferred =
         list.find((p) => p.id === profRes.value.active_id) || matched || list[0] || null;
-      if (preferred) fillFromProfile(preferred);
-      else seedFromRuntime(route);
+      if (preferred) {
+        fillFromProfile(preferred);
+        // 若本地 runtime 尚未写入 base_url（例如仅在设置页保存过配置），自动补齐
+        if (!runtime.base_url && preferred.base_url) {
+          const prov = normalizeProvider(preferred.provider);
+          const bu = sanitizeBaseUrl(preferred.base_url, prov);
+          const localKeys = loadLocalProfileKeys();
+          const lk = localKeys[preferred.id] || localKeys[trimUrl(bu)] || "";
+          onUpdateRuntime?.({
+            model_provider: prov === "deepseek" ? "deepseek" : "base_url",
+            base_url: bu,
+            ...(lk && !runtime.model_api_key ? { model_api_key: lk } : {}),
+            ...(preferred.lead_model ? { model: preferred.lead_model } : {}),
+            ...(preferred.worker_model ? { worker_model: preferred.worker_model } : {}),
+          });
+        }
+      } else {
+        seedFromRuntime(route);
+      }
     } else {
       setErr(`读取配置列表失败：${errText(profRes.reason)}`);
       seedFromRuntime(route);
@@ -310,12 +376,26 @@ export function ModelPicker({ project, runtime, usage, inline, onSaved, onClose,
       setErr(BLOCKED_ENDPOINT_MESSAGE);
       return null;
     }
+    const enteredKey = apiKey.trim();
+    const localKeys = loadLocalProfileKeys();
+    const effectiveKey =
+      enteredKey ||
+      (profileId ? localKeys[profileId] : "") ||
+      localKeys[trimUrl(effectiveBaseUrl)] ||
+      (trimUrl(runtime.base_url) === trimUrl(effectiveBaseUrl) ? runtime.model_api_key : "") ||
+      "";
+    if (enteredKey) {
+      saveLocalProfileKey(trimUrl(effectiveBaseUrl), enteredKey);
+      if (profileId) saveLocalProfileKey(profileId, enteredKey);
+    }
+
     const res = await saveModelProfile({
       id: profileId || undefined,
       name: nm,
       provider,
       base_url: effectiveBaseUrl,
-      api_key: apiKey.trim() || undefined,
+      // 公网模式下 API Key 严格只保存在浏览器本地，绝不写入服务端共享文件
+      api_key: publicMode ? undefined : enteredKey || undefined,
       lead_model: lead.trim(),
       worker_model: worker.trim(),
       reviewer_model: reviewer.trim() || undefined,
@@ -336,10 +416,24 @@ export function ModelPicker({ project, runtime, usage, inline, onSaved, onClose,
         /* ignore */
       }
     }
+    const savedId = saved?.id || profileId || "";
+    if (enteredKey && savedId) {
+      saveLocalProfileKey(savedId, enteredKey);
+    }
+    // 立即同步到 StudioApp 的 runtime 与 localStorage，保证对话与审稿立即可用
+    onUpdateRuntime?.({
+      model_provider: provider === "deepseek" ? "deepseek" : "base_url",
+      base_url: effectiveBaseUrl,
+      ...(effectiveKey ? { model_api_key: effectiveKey } : {}),
+      model: lead.trim(),
+      worker_model: worker.trim(),
+      reviewer_model: reviewer.trim(),
+      fast_model: fast.trim(),
+    });
     setProfiles(list);
     if (saved) fillFromProfile(saved);
     else setProfileId(profileId);
-    return saved?.id || profileId || null;
+    return savedId || null;
   };
 
   const saveOnly = async () => {
@@ -358,12 +452,28 @@ export function ModelPicker({ project, runtime, usage, inline, onSaved, onClose,
   };
 
   const applyProfile = async (id: string, p?: ModelProfile | null) => {
+    const target = p || profiles.find((x) => x.id === id) || null;
+    if (target) {
+      const prov = normalizeProvider(target.provider);
+      const bu = sanitizeBaseUrl(target.base_url, prov);
+      const localKeys = loadLocalProfileKeys();
+      const lk = localKeys[target.id] || localKeys[trimUrl(bu)] || "";
+      onUpdateRuntime?.({
+        model_provider: prov === "deepseek" ? "deepseek" : "base_url",
+        base_url: bu,
+        ...(lk ? { model_api_key: lk } : {}),
+        model: target.lead_model || lead.trim(),
+        worker_model: target.worker_model || worker.trim(),
+        reviewer_model: target.reviewer_model || reviewer.trim(),
+        fast_model: target.fast_model || fast.trim(),
+      });
+    }
     if (!project) {
       setErr("请先选择项目后再应用配置");
       return false;
     }
     const res = await activateModelProfile(id, project);
-    onSaved(res.routing || fallbackRouting(p));
+    onSaved(res.routing || fallbackRouting(target));
     return true;
   };
 

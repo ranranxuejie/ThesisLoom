@@ -355,6 +355,7 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           setContext((c) => ({ ...c, retrieved_chunks: Number(d.count || c.retrieved_chunks) }));
           break;
         case "memory_updated":
+        case "clarification_required":
           void refresh(projectRef.current);
           break;
         case "board_update":

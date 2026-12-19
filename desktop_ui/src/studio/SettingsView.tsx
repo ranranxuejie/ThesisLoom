@@ -202,6 +202,8 @@ export function SettingsView({ model }: { model: StudioModel }) {
             project={state.project}
             runtime={runtime}
             usage={state.ws?.model_usage}
+            publicMode={model.publicMode}
+            onUpdateRuntime={model.onUpdateRuntime}
             onSaved={() => void actions.refresh()}
             onClose={() => undefined}
             onToast={actions.toast}

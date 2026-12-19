@@ -121,7 +121,9 @@ export interface StudioModel {
   desktopShell: boolean;
   settings: AppSettings;
   authUser?: string;
+  publicMode?: boolean;
   onLogout?: () => void;
+  onUpdateRuntime?: (patch: Partial<RuntimeModelSettings>) => void;
 }
 
 // ---------- 子组件 props ----------

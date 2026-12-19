@@ -13,6 +13,7 @@ import (
 
 	"thesisloom/internal/appcfg"
 	"thesisloom/internal/llm"
+	"thesisloom/internal/paths"
 	"thesisloom/internal/research"
 )
 
@@ -194,14 +195,17 @@ table.ieee-table td { padding: 3.5px 6px; }
 </body></html>`, fontFamily, fontSize, cols)
 }
 
-// ListVenueTemplates 列出内置模板 + 项目中 AI 动态构建并保存的模板。
-func ListVenueTemplates(projectDir string) []VenueTemplate {
-	out := BuiltinVenueTemplates()
-	dir := filepath.Join(projectDir, "templates")
+// GlobalVenueTemplatesDir 返回跨项目复用的全局期刊模板库目录。
+func GlobalVenueTemplatesDir() string {
+	return filepath.Join(paths.WorkspaceRoot(), "venue_templates_library")
+}
+
+func loadTemplatesFromDir(dir string) []VenueTemplate {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return out
+		return nil
 	}
+	var res []VenueTemplate
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
@@ -212,13 +216,61 @@ func ListVenueTemplates(projectDir string) []VenueTemplate {
 		}
 		var t VenueTemplate
 		if json.Unmarshal(raw, &t) == nil && strings.TrimSpace(t.ID) != "" {
+			res = append(res, t)
+		}
+	}
+	return res
+}
+
+// ListVenueTemplates 列出内置模板 + 全局模板库 + 当前项目动态构建并保存的模板（按 ID 去重）。
+func ListVenueTemplates(projectDir string) []VenueTemplate {
+	out := BuiltinVenueTemplates()
+	seen := make(map[string]bool, len(out)+8)
+	for _, t := range out {
+		seen[t.ID] = true
+	}
+	for _, dir := range []string{GlobalVenueTemplatesDir(), filepath.Join(projectDir, "templates")} {
+		for _, t := range loadTemplatesFromDir(dir) {
+			if seen[t.ID] {
+				continue
+			}
+			seen[t.ID] = true
 			out = append(out, t)
 		}
 	}
 	return out
 }
 
-// SaveVenueTemplate 把动态生成的期刊模板落盘到 projects/<slug>/templates/<id>.json。
+// FindVenueTemplateByName 在内置与全局/项目模板库中按期刊名匹配已有模板（避免重复生成）。
+func FindVenueTemplateByName(projectDir, venueName string) (VenueTemplate, bool) {
+	q := strings.ToLower(strings.TrimSpace(venueName))
+	if q == "" {
+		return VenueTemplate{}, false
+	}
+	all := ListVenueTemplates(projectDir)
+	// 先做精确名称/期刊匹配
+	for _, t := range all {
+		tv := strings.ToLower(strings.TrimSpace(t.Venue))
+		tn := strings.ToLower(strings.TrimSpace(t.Name))
+		if tv == q || tn == q {
+			return t, true
+		}
+	}
+	// 再做高置信子串匹配（至少 4 字符防止误命中）
+	if len(q) >= 4 {
+		for _, t := range all {
+			tv := strings.ToLower(strings.TrimSpace(t.Venue))
+			tn := strings.ToLower(strings.TrimSpace(t.Name))
+			if (tv != "" && (strings.Contains(q, tv) || strings.Contains(tv, q))) ||
+				(tn != "" && (strings.Contains(q, tn) || strings.Contains(tn, q))) {
+				return t, true
+			}
+		}
+	}
+	return VenueTemplate{}, false
+}
+
+// SaveVenueTemplate 把动态生成的期刊模板同时落盘到当前项目目录与全局模板库（供后续项目直接复用）。
 func SaveVenueTemplate(projectDir string, tmpl VenueTemplate) (VenueTemplate, error) {
 	if strings.TrimSpace(tmpl.Name) == "" {
 		return tmpl, fmt.Errorf("模板名称不能为空")
@@ -230,15 +282,22 @@ func SaveVenueTemplate(projectDir string, tmpl VenueTemplate) (VenueTemplate, er
 	if !strings.Contains(tmpl.HTMLTemplate, "{{BODY_HTML}}") {
 		tmpl.HTMLTemplate = defaultVenueHTMLTemplate(false, "Times New Roman, 'Noto Serif SC', serif", "10.5pt")
 	}
-	dir := filepath.Join(projectDir, "templates")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return tmpl, err
-	}
 	raw, err := json.MarshalIndent(tmpl, "", "  ")
 	if err != nil {
 		return tmpl, err
 	}
-	return tmpl, os.WriteFile(filepath.Join(dir, tmpl.ID+".json"), append(raw, '\n'), 0o644)
+	raw = append(raw, '\n')
+	// 写入全局模板库（缓存供下次复用）
+	gdir := GlobalVenueTemplatesDir()
+	if os.MkdirAll(gdir, 0o755) == nil {
+		_ = os.WriteFile(filepath.Join(gdir, tmpl.ID+".json"), raw, 0o644)
+	}
+	// 写入当前项目模板目录
+	dir := filepath.Join(projectDir, "templates")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return tmpl, err
+	}
+	return tmpl, os.WriteFile(filepath.Join(dir, tmpl.ID+".json"), raw, 0o644)
 }
 
 // BuildDynamicVenueTemplate 由大模型根据目标期刊/会议格式规范（可结合联网检索结果）实时构建 HTML+LaTeX 参数化模板。

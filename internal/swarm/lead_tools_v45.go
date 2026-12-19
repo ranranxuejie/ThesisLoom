@@ -97,6 +97,37 @@ func leadArchitectV45Tools(fn func(name, desc string, props map[string]any, req 
 			map[string]any{
 				"annotation_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional subset of annotation IDs; empty = process all open annotations."},
 			}, nil),
+		fn("ask_user_clarification",
+			"Before starting a new full-paper draft or major writing task when key publishing specs are not yet confirmed, present an interactive questionnaire (single-select or multi-select choices, each automatically offering a custom write-in input) to align with the user on language, target journal/conference venue (auto-triggers dynamic venue template library lookup/build), scope (default full paper), figure strategy, writing style/emphasis, and special constraints. Calling this tool gracefully pauses the current turn until the user submits.",
+			map[string]any{
+				"intro": map[string]any{"type": "string", "description": "Brief, confident summary of what you understood from the user's request/attachments, inviting them to confirm key choices below."},
+				"questions": map[string]any{
+					"type": "array",
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"id":                 map[string]any{"type": "string", "description": "Stable semantic id such as language, target_venue, scope, figure_strategy, style_focus, special_notes."},
+							"title":              map[string]any{"type": "string", "description": "Clear concise question title."},
+							"type":               map[string]any{"type": "string", "enum": []string{"single", "multi"}},
+							"default_values":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+							"custom_placeholder": map[string]any{"type": "string"},
+							"options": map[string]any{
+								"type": "array",
+								"items": map[string]any{
+									"type": "object",
+									"properties": map[string]any{
+										"value": map[string]any{"type": "string"},
+										"label": map[string]any{"type": "string"},
+										"desc":  map[string]any{"type": "string"},
+									},
+									"required": []string{"value", "label"},
+								},
+							},
+						},
+						"required": []string{"id", "title", "type", "options"},
+					},
+				},
+			}, []string{"intro", "questions"}),
 	}
 }
 
@@ -229,6 +260,48 @@ func (m *Manager) execV45LeadTool(
 			return true, string(out)
 		}
 		out, _ := json.Marshal(map[string]any{"ok": true, "processed": proc, "patches_proposed": patches})
+		return true, string(out)
+
+	case "ask_user_clarification":
+		intro := strArg("intro", "在正式动笔前，请先确认以下几项关键写作与投稿设定：")
+		var qs []ClarificationQuestion
+		if rawQ, ok := args["questions"]; ok {
+			b, _ := json.Marshal(rawQ)
+			_ = json.Unmarshal(b, &qs)
+		}
+		for i := range qs {
+			if strings.TrimSpace(qs[i].ID) == "" {
+				qs[i].ID = fmt.Sprintf("q_%d", i+1)
+			}
+			if qs[i].Type != "multi" {
+				qs[i].Type = "single"
+			}
+			qs[i].AllowCustom = true
+			if strings.TrimSpace(qs[i].CustomPlaceholder) == "" {
+				qs[i].CustomPlaceholder = "其他 / 手写补充要求…"
+			}
+		}
+		if len(qs) == 0 {
+			return true, `{"ok":false,"error":"questions must not be empty"}`
+		}
+		req := &ClarificationRequest{
+			ID:        shortID("clar"),
+			Intro:     intro,
+			Questions: qs,
+			Status:    "pending",
+			CreatedAt: nowISO(),
+			UpdatedAt: nowISO(),
+		}
+		_, _ = m.WithBlackboard(slug, func(bb *Blackboard) error {
+			bb.PendingClarification = req
+			return nil
+		})
+		m.Events.Publish(events.Event{
+			Project: slug, Type: "clarification_required", Agent: "LeadArchitect",
+			Message: intro,
+			Data:    map[string]any{"clarification": req},
+		})
+		out, _ := json.Marshal(map[string]any{"ok": true, "clarification_id": req.ID, "status": "pending", "intro": intro})
 		return true, string(out)
 	}
 	return false, ""

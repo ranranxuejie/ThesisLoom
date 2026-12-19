@@ -41,6 +41,7 @@ var toolTitles = map[string]string{
 	"update_paper_metadata":   "更新作者基金与出版声明",
 	"build_venue_template":    "AI 实时构建期刊排版模板",
 	"translate_manuscript":    "全篇上下文感知英中对照翻译",
+	"ask_user_clarification":  "整理并抛出关键确认问题",
 	"process_annotations":     "逐条审阅批注与自适应长上下文修订",
 }
 
@@ -178,6 +179,19 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		ID: planIntentID, Title: "制定全局研究与写作计划", Kind: "plan", Stage: string(bb.Mode),
 		Status: "running", Owner: "LeadArchitect",
 	}})
+
+	// 在首次调用模型前明确提示前台当前正在理解需求并准备关键确认问题
+	if len(bb.Sections) == 0 && (bb.PendingClarification == nil || bb.PendingClarification.Status == "") {
+		m.Events.Publish(events.Event{
+			Project: slug, Type: "tool_call", Agent: "LeadArchitect",
+			Message: "正在理解您的需求与附件，并准备关键确认问题…",
+		})
+	} else {
+		m.Events.Publish(events.Event{
+			Project: slug, Type: "tool_call", Agent: "LeadArchitect",
+			Message: "正在分析您的指令与上下文…",
+		})
+	}
 
 	wallLimit := appcfg.Load().MaxWallTimeSec
 	if wallLimit < float64(settings.LLMTimeoutSeconds)*2 {
@@ -332,6 +346,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		msgs = append(msgs, map[string]any{"role": "assistant", "content": resp.Content, "tool_calls": tcPayload})
 
 		stepHadProgress := false
+		pausedForClarification := false
 		for _, tc := range resp.ToolCalls {
 			callID := tc.ID
 			if callID == "" {
@@ -446,6 +461,18 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 			msgs = append(msgs, map[string]any{"role": "tool", "tool_call_id": tc.ID, "name": tc.Name, "content": res.Output})
 			toolEvents = append(toolEvents, map[string]any{"tool": tc.Name, "result": clipText(res.Output, 500)})
 
+			if tc.Name == "ask_user_clarification" && res.OK {
+				var cObj map[string]any
+				_ = json.Unmarshal([]byte(res.Output), &cObj)
+				if introStr, ok := cObj["intro"].(string); ok && strings.TrimSpace(introStr) != "" {
+					finalReply = introStr
+				} else {
+					finalReply = "我已理解您的需求，请先在下方确认以下关键设定，确认后立即为您开始生成："
+				}
+				pausedForClarification = true
+				break
+			}
+
 			if sameToolRun == 3 || sameToolRun == 6 {
 				reminder := fmt.Sprintf("[系统提醒] 你已连续 %d 次调用 `%s`。如果已有足够信息，请直接给出结论或改用 propose_section_patch；不要重复读取同一内容，重复调用会消耗预算并可能被护栏中断。", sameToolRun, tc.Name)
 				msgs = append(msgs, map[string]any{"role": "user", "content": reminder})
@@ -460,6 +487,9 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		out.Steps++
 		if bb2, e := LoadBlackboard(slug); e == nil && bb2 != nil {
 			bb = bb2
+		}
+		if pausedForClarification {
+			break
 		}
 	}
 

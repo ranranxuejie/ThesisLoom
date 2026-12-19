@@ -704,4 +704,19 @@ export function authLogout(): Promise<{ ok: boolean }> {
   return postJSON(`/api/auth/logout`, {});
 }
 
+export function submitClarification(
+  project: string,
+  answers: Record<string, { selected: string[]; custom: string }>,
+  runtime?: RuntimeModelSettings,
+): Promise<{ ok: boolean; venue?: string; template_status?: string; message?: string }> {
+  return postJSON(`/api/v4/clarification/submit`, { project, answers, runtime });
+}
+
+export function skipClarification(
+  project: string,
+  runtime?: RuntimeModelSettings,
+): Promise<{ ok: boolean; skipped?: boolean; message?: string }> {
+  return postJSON(`/api/v4/clarification/skip`, { project, runtime });
+}
+
 export type { AppSettings, Attachment, DocumentPayload, LibraryPaper, ManuscriptAnnotation, PaperMetadata, Standard, StandardMeta, TranslationMirror, VenueTemplate };

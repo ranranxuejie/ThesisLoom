@@ -147,6 +147,18 @@ export function StudioApp() {
     }
   }, []);
 
+  const updateRuntime = useCallback((patch: Partial<RuntimeModelSettings>) => {
+    setRuntime((prev) => {
+      const next: RuntimeModelSettings = { ...prev, ...patch };
+      try {
+        localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
   const applyRouting = useCallback(
     (routing: ModelRouting) => {
       setRuntime((prev) => {
@@ -188,6 +200,8 @@ export function StudioApp() {
     desktopShell,
     settings: state.settings,
     authUser: authState.public_mode && authState.authenticated ? authState.username : undefined,
+    publicMode: authState.public_mode,
+    onUpdateRuntime: updateRuntime,
     onLogout: () => {
       void authLogout()
         .catch(() => undefined)
