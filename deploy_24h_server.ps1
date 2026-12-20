@@ -48,6 +48,9 @@ try {
             Write-Log "Update detected: $localHead -> $remoteHead. Pulling..."
             $changedFiles = & git diff --name-only $localHead $remoteHead
             $ErrorActionPreference = "Continue"
+            # Discard local build artifacts in desktop_ui/dist so git pull never conflicts
+            & git checkout -- desktop_ui/dist *> $null
+            & git clean -fd desktop_ui/dist *> $null
             & git @gitArgs pull --ff-only origin $Branch *> $null
             $pullExit = $LASTEXITCODE
             $ErrorActionPreference = $prevEAP
