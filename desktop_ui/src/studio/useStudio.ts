@@ -277,7 +277,14 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
       switch (ev.type) {
         case "turn_started":
           setRunning(true);
-          setStreaming({ text: "", thinking: "", activity: "正在规划…", startedAt: Date.now() });
+          setStreaming((s) => ({
+            ...s,
+            text: "",
+            thinking: "",
+            activity: "正在理解需求并规划…",
+            pendingUser: s.pendingUser || String(ev.message || ""),
+            startedAt: s.startedAt || Date.now(),
+          }));
           setLiveToolCalls([]);
           break;
         case "chat_started":

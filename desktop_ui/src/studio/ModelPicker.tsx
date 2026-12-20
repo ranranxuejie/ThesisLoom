@@ -571,12 +571,19 @@ export function ModelPicker({
   const runConnTest = async () => {
     setErr("");
     setStatus("");
+    const localKeys = loadLocalProfileKeys();
+    const effectiveKey =
+      apiKey.trim() ||
+      (profileId ? localKeys[profileId] : "") ||
+      localKeys[trimUrl(effectiveBaseUrl)] ||
+      runtime.model_api_key ||
+      "";
     try {
       const res = await testModelConn({
         ...runtime,
         model_provider: provider === "deepseek" ? "deepseek" : "base_url",
-        base_url: trimUrl(baseUrl),
-        model_api_key: apiKey.trim() || runtime.model_api_key,
+        base_url: trimUrl(effectiveBaseUrl),
+        model_api_key: effectiveKey,
         model: lead.trim() || runtime.model,
         worker_model: worker.trim() || runtime.worker_model,
       });

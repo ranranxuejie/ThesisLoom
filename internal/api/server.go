@@ -17,6 +17,7 @@ import (
 	"thesisloom/internal/auth"
 	"thesisloom/internal/httpclient"
 	"thesisloom/internal/paths"
+	"thesisloom/internal/swarm"
 )
 
 func NewHandler() http.Handler {
@@ -386,14 +387,18 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 		}
 		writeJSON(w, code, res)
 	case "/api/models/list":
-		res := httpclient.FetchOpenAIModels(r.Context(), asStr(payload["base_url"]), asStr(payload["api_key"]))
+		baseU := asStr(payload["base_url"])
+		apiK := resolveTestAPIKey(baseU, asStr(payload["api_key"]))
+		res := httpclient.FetchOpenAIModels(r.Context(), baseU, apiK)
 		code := 200
 		if !asBool(res["ok"]) {
 			code = 400
 		}
 		writeJSON(w, code, res)
 	case "/api/models/test":
-		res := httpclient.TestLLMConnection(r.Context(), asStr(payload["base_url"]), asStr(payload["api_key"]), asStr(payload["model"]), firstStr(asStr(payload["provider"]), "base_url"))
+		baseU := asStr(payload["base_url"])
+		apiK := resolveTestAPIKey(baseU, asStr(payload["api_key"]))
+		res := httpclient.TestLLMConnection(r.Context(), baseU, apiK, asStr(payload["model"]), firstStr(asStr(payload["provider"]), "base_url"))
 		code := 200
 		if !asBool(res["ok"]) {
 			code = 400
@@ -405,6 +410,34 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func resolveTestAPIKey(baseURL, explicitKey string) string {
+	if k := strings.TrimSpace(explicitKey); k != "" {
+		return k
+	}
+	// 公网模式下严格不兜底宿主机环境变量或共享配置文件，避免泄露宿主密钥
+	if auth.IsPublicMode() {
+		return ""
+	}
+	norm := strings.TrimRight(strings.ToLower(strings.TrimSpace(baseURL)), "/")
+	activeID, profiles := swarm.DefaultManager.ListModelProfiles()
+	for _, p := range profiles {
+		if norm != "" && strings.TrimRight(strings.ToLower(strings.TrimSpace(p.BaseURL)), "/") == norm && strings.TrimSpace(p.APIKey) != "" {
+			return strings.TrimSpace(p.APIKey)
+		}
+	}
+	for _, p := range profiles {
+		if p.ID == activeID && strings.TrimSpace(p.APIKey) != "" {
+			return strings.TrimSpace(p.APIKey)
+		}
+	}
+	for _, envName := range []string{"TONGJI_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "MODEL_API_KEY"} {
+		if v := strings.TrimSpace(os.Getenv(envName)); v != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func serveFrontendStatic(w http.ResponseWriter, reqPath string) {

@@ -395,6 +395,16 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
     });
   }, []);
 
+  const userDisplayName = model.authUser || "我";
+  const userAvatarChar = userDisplayName.slice(0, 1).toUpperCase();
+  const lastMsg = messages[messages.length - 1];
+  const showPendingUser = Boolean(
+    streaming.pendingUser &&
+      !(lastMsg && lastMsg.role === "user" && lastMsg.content.trim() === streaming.pendingUser.trim()),
+  );
+  const pendingClarification =
+    bb?.pending_clarification?.status === "pending" && !streamingActive ? bb.pending_clarification : null;
+
   return (
     <section className="tsl-chat">
       <div className="tsl-chat-head">
@@ -508,10 +518,20 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
           {messages.map((m) => {
             if (m.role === "user") {
               return (
-                <div key={m.id} className="tsl-chat-msg tsl-chat-msg-user user">
+                <div key={m.id} className="tsl-chat-msg tsl-chat-msg-user user" style={{ alignItems: "flex-start", gap: 8 }}>
                   <div className="tsl-chat-bubble tsl-chat-bubble-user">
-                    <div className="tsl-chat-msg-time">{fmtClock(m.timestamp)}</div>
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 4 }}>
+                      <strong style={{ fontSize: 12, fontWeight: 600 }}>{userDisplayName}</strong>
+                      <span className="tsl-chat-msg-time" style={{ marginBottom: 0 }}>{fmtClock(m.timestamp)}</span>
+                    </div>
                     <div className="tsl-chat-text">{renderMarkdown(m.content)}</div>
+                  </div>
+                  <div
+                    className="tsl-chat-avatar"
+                    title={userDisplayName}
+                    style={{ background: "var(--ink)", color: "var(--surface)", fontWeight: 700, flexShrink: 0 }}
+                  >
+                    {userAvatarChar}
                   </div>
                 </div>
               );
@@ -555,11 +575,21 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
             );
           })}
 
-          {streaming.pendingUser && (
-            <div className="tsl-chat-msg tsl-chat-msg-user user">
+          {showPendingUser && (
+            <div className="tsl-chat-msg tsl-chat-msg-user user" style={{ alignItems: "flex-start", gap: 8 }}>
               <div className="tsl-chat-bubble tsl-chat-bubble-user tsl-chat-bubble-pending">
-                <div className="tsl-chat-msg-time">刚刚</div>
-                <div className="tsl-chat-text">{renderMarkdown(streaming.pendingUser)}</div>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 4 }}>
+                  <strong style={{ fontSize: 12, fontWeight: 600 }}>{userDisplayName}</strong>
+                  <span className="tsl-chat-msg-time" style={{ marginBottom: 0 }}>刚刚</span>
+                </div>
+                <div className="tsl-chat-text">{renderMarkdown(streaming.pendingUser || "")}</div>
+              </div>
+              <div
+                className="tsl-chat-avatar"
+                title={userDisplayName}
+                style={{ background: "var(--ink)", color: "var(--surface)", fontWeight: 700, flexShrink: 0 }}
+              >
+                {userAvatarChar}
               </div>
             </div>
           )}
@@ -589,17 +619,25 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
             </div>
           )}
 
-          {bb?.pending_clarification?.status === "pending" && !streamingActive && (
-            <ClarificationCard
-              project={current}
-              request={bb.pending_clarification}
-              runtime={runtime}
-              onSubmitted={() => void actions.refresh(current)}
-              onToast={actions.toast}
-            />
+          {pendingClarification && (
+            <div className="tsl-muted" style={{ fontSize: 12.5, padding: "4px 2px 8px" }}>
+              正在询问问题
+            </div>
           )}
         </div>
       </div>
+
+      {pendingClarification && (
+        <div style={{ padding: "0 18px 10px" }}>
+          <ClarificationCard
+            project={current}
+            request={pendingClarification}
+            runtime={runtime}
+            onSubmitted={() => void actions.refresh(current)}
+            onToast={actions.toast}
+          />
+        </div>
+      )}
 
       <Composer
         draft={draft}
