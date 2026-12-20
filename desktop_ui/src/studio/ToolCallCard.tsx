@@ -5,7 +5,7 @@ import type { ToolCallRecord, ToolCallStatus } from "./types";
 
 const STATUS: Record<ToolCallStatus, { glyph: string; chip: string; label: string }> = {
   running: { glyph: "", chip: "run", label: "运行中" },
-  done: { glyph: "✓", chip: "ok", label: "完成" },
+  done: { glyph: "✓", chip: "ok", label: "已完成" },
   failed: { glyph: "✕", chip: "err", label: "失败" },
   retried: { glyph: "↻", chip: "warn", label: "重试后成功" },
   intercepted: { glyph: "⊘", chip: "warn", label: "已拦截" },
@@ -49,6 +49,7 @@ function prettyArgs(raw: string): string {
 
 export function ToolCallCard({ call }: { call: ToolCallRecord }) {
   const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [mountedAt] = useState(() => Date.now());
   const [now, setNow] = useState(() => Date.now());
   const running = call.status === "running";
@@ -97,7 +98,23 @@ export function ToolCallCard({ call }: { call: ToolCallRecord }) {
       {expanded && (
         <div className="tsl-tool-body">
           <div className="tsl-tool-field">
-            <div className="tsl-tool-label">参数</div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <div className="tsl-tool-label">参数</div>
+              <button
+                type="button"
+                className="tsl-btn ghost"
+                style={{ height: 20, padding: "0 6px", fontSize: 11 }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigator.clipboard?.writeText(prettyArgs(call.args_preview)).then(() => {
+                    setCopied(true);
+                    window.setTimeout(() => setCopied(false), 1500);
+                  });
+                }}
+              >
+                {copied ? "已复制" : "复制"}
+              </button>
+            </div>
             <pre className="tsl-tool-pre">{prettyArgs(call.args_preview)}</pre>
           </div>
 
