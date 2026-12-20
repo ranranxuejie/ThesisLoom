@@ -94,7 +94,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         },
         {
           key: "cmd:upload",
-          glyph: "📎",
+          glyph: "↑",
           label: "添加参考附件",
           keywords: "上传 附件 文件 upload attach",
           run: onUpload,

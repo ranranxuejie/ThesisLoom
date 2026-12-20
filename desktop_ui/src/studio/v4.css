@@ -209,6 +209,7 @@ button.tsl-kpi {
   font-size: 16px;
   font-weight: 650;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
 
 .tsl-kpi-value.warn {

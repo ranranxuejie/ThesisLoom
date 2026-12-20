@@ -310,7 +310,7 @@ export function Composer(props: ComposerProps) {
           title="上传参考文件（支持文档/表格/BibTeX/图片，也可直接拖入或粘贴）"
           onClick={() => fileRef.current?.click()}
         >
-          <span aria-hidden>📎</span> 上传附件
+          ＋ 上传附件
         </button>
         <input
           ref={fileRef}

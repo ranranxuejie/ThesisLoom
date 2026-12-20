@@ -1,5 +1,5 @@
 // 应用外壳：顶部视图标签（唯一导航）+ 项目栏 + 中栏 + 右栏 + 三项状态栏。
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { StudioModel } from "./contract";
 import { ChatCenter } from "./ChatCenter";
 import { CommandPalette } from "./CommandPalette";
@@ -24,6 +24,8 @@ const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string }> = [
   { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+8）" },
 ];
 
+const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "attachments", "review", "publish"]);
+
 function fmtTokens(n: number): string {
   if (!n) return "0";
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
@@ -40,12 +42,32 @@ export function AppShell({
 }) {
   const { state, actions, runtime, theme, onToggleTheme, desktopShell, settings } = model;
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [sideCollapsed, setSideCollapsed] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 960,
-  );
-  const [consoleCollapsed, setConsoleCollapsed] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 1400,
-  );
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [newProjOpen, setNewProjOpen] = useState(false);
+  const [newProjDraft, setNewProjDraft] = useState("");
+  const moreRef = useRef<HTMLDivElement>(null);
+  const [sideCollapsed, setSideCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const saved = localStorage.getItem("thesisloom:side-collapsed");
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+    return window.innerWidth <= 960;
+  });
+  const [consoleCollapsed, setConsoleCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const saved = localStorage.getItem("thesisloom:console-collapsed");
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+    return window.innerWidth <= 1400;
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem("thesisloom:side-collapsed", sideCollapsed ? "1" : "0"); } catch { /* ignore */ }
+  }, [sideCollapsed]);
+
+  useEffect(() => {
+    try { localStorage.setItem("thesisloom:console-collapsed", consoleCollapsed ? "1" : "0"); } catch { /* ignore */ }
+  }, [consoleCollapsed]);
   const [toast, setToast] = useState("");
 
   // 字号：整体缩放界面（设置页可实时拖动）
@@ -78,7 +100,6 @@ export function AppShell({
 
   const bb = state.ws?.blackboard;
   const project = state.project || bb?.project_slug || "";
-  const mode = bb?.mode || "drafting";
   const title = bb?.title || "";
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending").length;
   const ctx = state.context;
@@ -91,9 +112,26 @@ export function AppShell({
   }, [state.error]);
 
   const onNewProject = useCallback(() => {
-    const nm = window.prompt("新建或打开项目名称（英文/数字/下划线）：");
-    if (nm) void actions.createProject(nm);
-  }, [actions]);
+    setNewProjDraft("");
+    setNewProjOpen(true);
+  }, []);
+
+  const submitNewProject = useCallback(() => {
+    const nm = newProjDraft.trim();
+    if (!nm) return;
+    setNewProjOpen(false);
+    setNewProjDraft("");
+    void actions.createProject(nm);
+  }, [newProjDraft, actions]);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [moreOpen]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -109,6 +147,8 @@ export function AppShell({
         setConsoleCollapsed((v) => !v);
       } else if (e.key === "Escape") {
         setPaletteOpen(false);
+        setMoreOpen(false);
+        setNewProjOpen(false);
       } else if (meta && /^[1-8]$/.test(e.key)) {
         e.preventDefault();
         const tab = VIEW_TABS[Number(e.key) - 1];
@@ -183,17 +223,6 @@ export function AppShell({
               <span className="tsl-crumb-title tsl-muted">未命名论文</span>
             </>
           )}
-          <select
-            className={`tsl-mode-select ${mode === "revision" ? "warn" : mode === "polish" ? "ok" : "run"}`}
-            value={mode}
-            aria-label="切换写作阶段"
-            title="点击切换当前论文阶段（初稿撰写 / 大修改稿 / 终稿润色）"
-            onChange={(e) => void actions.setMode(e.target.value as "drafting" | "revision" | "polish")}
-          >
-            <option value="drafting">初稿撰写</option>
-            <option value="revision">大修改稿</option>
-            <option value="polish">终稿润色</option>
-          </select>
         </div>
 
         <div className="tsl-topbar-right">
@@ -202,8 +231,20 @@ export function AppShell({
             onClick={() => setPaletteOpen(true)}
             title="命令面板 (Ctrl/⌘+K)"
             aria-label="打开命令面板"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 10,
+              borderRadius: 999,
+              padding: "3px 10px",
+              fontSize: 12,
+              background: "var(--bg-elevated)",
+              border: "1px solid var(--border)",
+              color: "var(--text-2)",
+            }}
           >
-            ⌘K
+            <span>搜索 / 命令…</span>
+            <kbd className="tsl-mono" style={{ fontSize: 11, opacity: 0.8 }}>⌘K</kbd>
           </button>
           <button
             className="tsl-btn ghost tsl-topbar-model"
@@ -247,7 +288,19 @@ export function AppShell({
 
         <main className="tsl-main">
           <div className="tsl-viewtabs" role="tablist" aria-label="主视图">
-            {VIEW_TABS.map((t) => (
+            {sideCollapsed && (
+              <button
+                type="button"
+                className="tsl-btn ghost icon"
+                style={{ marginRight: 6, width: 28, height: 28, flexShrink: 0 }}
+                title="展开左侧项目栏 (Ctrl/⌘+B)"
+                aria-label="展开左侧项目栏"
+                onClick={() => setSideCollapsed(false)}
+              >
+                ›
+              </button>
+            )}
+            {VIEW_TABS.filter((t) => PRIMARY_TAB_IDS.has(t.id)).map((t) => (
               <button
                 key={t.id}
                 role="tab"
@@ -277,6 +330,77 @@ export function AppShell({
                 )}
               </button>
             ))}
+            {(() => {
+              const secondaryTabs = VIEW_TABS.filter((t) => !PRIMARY_TAB_IDS.has(t.id));
+              const activeSec = secondaryTabs.find((t) => t.id === state.activeView);
+              return (
+                <div ref={moreRef} style={{ position: "relative" }}>
+                  <button
+                    type="button"
+                    role="button"
+                    aria-expanded={moreOpen}
+                    className={`tsl-viewtab ${activeSec ? "active" : ""}`}
+                    onClick={() => setMoreOpen((v) => !v)}
+                  >
+                    {activeSec ? `${activeSec.label} ⌄` : "更多 ⌄"}
+                  </button>
+                  {moreOpen && (
+                    <div
+                      role="menu"
+                      style={{
+                        position: "absolute",
+                        top: "calc(100% + 4px)",
+                        left: 0,
+                        zIndex: 120,
+                        minWidth: 160,
+                        padding: 4,
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 2,
+                        borderRadius: 12,
+                        border: "1px solid var(--border)",
+                        background: "var(--bg-elevated)",
+                        boxShadow: "var(--shadow-md)",
+                      }}
+                    >
+                      {secondaryTabs.map((t) => {
+                        const sel = state.activeView === t.id;
+                        return (
+                          <button
+                            key={t.id}
+                            type="button"
+                            role="menuitem"
+                            className="tsl-btn ghost"
+                            title={t.hint}
+                            style={{
+                              width: "100%",
+                              height: 32,
+                              padding: "0 12px",
+                              borderRadius: 8,
+                              justifyContent: "space-between",
+                              fontSize: 13,
+                              color: sel ? "var(--text-1)" : undefined,
+                              fontWeight: sel ? 600 : 400,
+                              background: sel
+                                ? "linear-gradient(var(--overlay-selected), var(--overlay-selected))"
+                                : undefined,
+                            }}
+                            onClick={() => {
+                              actions.setView(t.id);
+                              if (t.id === "standards") void actions.loadStandards();
+                              setMoreOpen(false);
+                            }}
+                          >
+                            <span>{t.label}</span>
+                            {sel && <span>✓</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             <div className="tsl-viewtabs-right">
               {consoleCollapsed && (
                 <button
@@ -377,12 +501,27 @@ export function AppShell({
             className="tsl-status-item tsl-mono"
             title="最近一次纯大模型推理生成吞吐率（仅计算模型输出 token / 模型响应耗时，不含工具执行时间）"
           >
-            ⚡ {(state.harness?.last_llm_tok_per_sec || 0).toFixed(1)} tok/s
+            {(state.harness?.last_llm_tok_per_sec || 0).toFixed(1)} tok/s
           </span>
         )}
-        <span className="tsl-status-item tsl-mono grow">
-          {state.ws ? "SSE 已连接" : "SSE 未连接"}
-          {bb?.trace_id ? ` · trace ${bb.trace_id.slice(0, 8)}` : ""}
+        <span className="tsl-status-item tsl-mono grow" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span>{state.ws ? "SSE 已连接" : "SSE 未连接"}</span>
+          {bb?.trace_id && (
+            <button
+              type="button"
+              className="tsl-btn ghost"
+              title={`点击复制完整 Trace ID：${bb.trace_id}`}
+              style={{ height: 20, padding: "0 5px", fontSize: 11, fontFamily: "var(--font-mono)" }}
+              onClick={() => {
+                navigator.clipboard?.writeText(bb.trace_id || "").then(
+                  () => actions.toast("已复制 Trace ID"),
+                  () => actions.toast("复制失败"),
+                );
+              }}
+            >
+              · trace {bb.trace_id.slice(0, 8)} ⧉
+            </button>
+          )}
         </span>
       </footer>
 
@@ -421,6 +560,62 @@ export function AppShell({
           actions.setView("attachments");
         }}
       />
+
+      {newProjOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "var(--overlay-scrim)",
+          }}
+          onClick={() => setNewProjOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="新建或打开项目"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 400,
+              maxWidth: "92vw",
+              padding: 20,
+              borderRadius: 16,
+              border: "1px solid var(--border-strong)",
+              background: "var(--bg-elevated)",
+              color: "var(--text-1)",
+              boxShadow: "var(--shadow-md)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+            }}
+          >
+            <strong style={{ fontSize: 15 }}>新建或打开项目</strong>
+            <input
+              className="tsl-input"
+              autoFocus
+              value={newProjDraft}
+              placeholder="输入项目名称（英文 / 数字 / 下划线）"
+              onChange={(e) => setNewProjDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") submitNewProject();
+                if (e.key === "Escape") setNewProjOpen(false);
+              }}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" className="tsl-btn ghost" onClick={() => setNewProjOpen(false)}>
+                取消
+              </button>
+              <button type="button" className="tsl-btn primary" disabled={!newProjDraft.trim()} onClick={submitNewProject}>
+                创建
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div className="tsl-toast" role="status">

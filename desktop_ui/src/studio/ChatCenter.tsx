@@ -142,8 +142,50 @@ function renderInline(text: string, keyBase: string): ReactNode[] {
   return nodes;
 }
 
-/** 极简 markdown 块渲染：### 标题、- 无序、1. 有序、空行分段，其余为段落。 */
-function renderMarkdown(src: string): ReactNode {
+/** 代码块组件：无行号，超过 12 行默认折叠，支持一键复制。 */
+function CodeBlock({
+  lang,
+  code,
+  onCopy,
+}: {
+  lang: string;
+  code: string;
+  onCopy: (text: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const lines = code.split("\n");
+  const collapsible = lines.length > 12;
+  const shown = collapsible && !expanded ? lines.slice(0, 12).join("\n") : code;
+  return (
+    <div className="tsl-codeblock">
+      <div className="tsl-codeblock-head">
+        <span className="tsl-mono">{lang || "text"}</span>
+        <button
+          type="button"
+          className="tsl-btn ghost tsl-codeblock-copy"
+          onClick={() => onCopy(code)}
+        >
+          ⧉ 复制
+        </button>
+      </div>
+      <pre className="tsl-codeblock-pre">
+        <code>{shown}</code>
+      </pre>
+      {collapsible && (
+        <button
+          type="button"
+          className="tsl-codeblock-toggle"
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? "收起代码" : `展开全部 (${lines.length} 行)`}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** 极简 markdown 块渲染：围栏代码块、标题、引用、表格、有序/无序列表与段落。 */
+function renderMarkdown(src: string, onCopy?: (text: string) => void): ReactNode {
   const out: ReactNode[] = [];
   let para: string[] = [];
   let items: string[] = [];
@@ -194,6 +236,29 @@ function renderMarkdown(src: string): ReactNode {
 
   for (let li = 0; li < lines.length; li += 1) {
     const line = lines[li].replace(/\s+$/, "");
+    // 围栏代码块：```lang ... ```
+    const fence = /^\s*```([\w.+-]*)\s*$/.exec(line);
+    if (fence) {
+      flushPara();
+      flushList();
+      const lang = fence[1] || "";
+      const codeLines: string[] = [];
+      let ci = li + 1;
+      while (ci < lines.length && !/^\s*```\s*$/.test(lines[ci])) {
+        codeLines.push(lines[ci]);
+        ci += 1;
+      }
+      out.push(
+        <CodeBlock
+          key={`cb${key++}`}
+          lang={lang}
+          code={codeLines.join("\n")}
+          onCopy={onCopy || (() => {})}
+        />,
+      );
+      li = ci;
+      continue;
+    }
     if (!line.trim()) {
       flushPara();
       flushList();
@@ -236,7 +301,7 @@ function renderMarkdown(src: string): ReactNode {
       li = ri - 1;
       continue;
     }
-    const head = /^###\s+(.*)$/.exec(line);
+    const head = /^#{1,4}\s+(.*)$/.exec(line);
     if (head) {
       flushPara();
       flushList();
@@ -244,6 +309,17 @@ function renderMarkdown(src: string): ReactNode {
         <h4 key={`h${key++}`} className="tsl-chat-h">
           {renderInline(head[1], `h${key}`)}
         </h4>,
+      );
+      continue;
+    }
+    const quote = /^>\s?(.*)$/.exec(line);
+    if (quote) {
+      flushPara();
+      flushList();
+      out.push(
+        <blockquote key={`q${key++}`} className="tsl-chat-quote">
+          {renderInline(quote[1], `q${key}`)}
+        </blockquote>,
       );
       continue;
     }
@@ -317,6 +393,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
 
   const [draft, setDraft] = useState("");
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -476,14 +553,15 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         onScroll={() => {
           const el = scrollRef.current;
           if (!el) return;
-          stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
+          stickRef.current = atBottom;
+          setShowScrollBottom(!atBottom && el.scrollHeight > el.clientHeight + 120);
         }}
       >
         {pendingPatches.length > 0 && (
           <div className="tsl-chat-banner">
             <i className="tsl-dot warn" aria-hidden="true" />
             <span className="tsl-chat-banner-text">{pendingPatches.length} 个修订补丁待确认</span>
-            <span className="tsl-muted tsl-chat-banner-sub">逐条对比 before/after 后再决定是否落盘</span>
             <button className="tsl-btn tsl-chat-banner-btn" onClick={() => onOpenView("canvas")}>
               去画布审阅
             </button>
@@ -507,7 +585,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
               </div>
               <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
                 <button className="tsl-btn primary" onClick={() => onOpenView("attachments")}>
-                  📎 上传实验材料 / 导入代码目录
+                  上传实验材料 / 导入代码目录
                 </button>
                 <button className="tsl-btn ghost" onClick={() => onOpenView("canvas")}>
                   查看论文画布
@@ -525,7 +603,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                       <strong style={{ fontSize: 12, fontWeight: 600 }}>{userDisplayName}</strong>
                       <span className="tsl-chat-msg-time" style={{ marginBottom: 0 }}>{fmtClock(m.timestamp)}</span>
                     </div>
-                    <div className="tsl-chat-text">{renderMarkdown(m.content)}</div>
+                    <div className="tsl-chat-text">{renderMarkdown(m.content, handleCopy)}</div>
                   </div>
                   <div
                     className="tsl-chat-avatar"
@@ -550,8 +628,8 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                 <div className="tsl-chat-body">
                   {m.thinking && <ThinkingBlock text={m.thinking} />}
                   {m.tool_calls && m.tool_calls.length > 0 && <ToolCallSummaryGroup calls={m.tool_calls} />}
-                  <div className="tsl-chat-text">{renderMarkdown(m.content)}</div>
-                  <div className="tsl-chat-foot">
+                  <div className="tsl-chat-text">{renderMarkdown(m.content, handleCopy)}</div>
+                  <div className={`tsl-chat-foot${m.id === lastAssistantId ? " is-last" : ""}`}>
                     <span className="tsl-chat-foot-time">{fmtClock(m.timestamp)}</span>
                     <button
                       className="tsl-btn ghost tsl-chat-foot-btn"
@@ -583,7 +661,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                   <strong style={{ fontSize: 12, fontWeight: 600 }}>{userDisplayName}</strong>
                   <span className="tsl-chat-msg-time" style={{ marginBottom: 0 }}>刚刚</span>
                 </div>
-                <div className="tsl-chat-text">{renderMarkdown(streaming.pendingUser || "")}</div>
+                <div className="tsl-chat-text">{renderMarkdown(streaming.pendingUser || "", handleCopy)}</div>
               </div>
               <div
                 className="tsl-chat-avatar"
@@ -614,7 +692,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                   {streaming.activity || "正在生成…"}
                 </div>
                 {streaming.thinking && <ThinkingBlock text={streaming.thinking} />}
-                {streaming.text && <div className="tsl-chat-text">{renderMarkdown(streaming.text)}</div>}
+                {streaming.text && <div className="tsl-chat-text">{renderMarkdown(streaming.text, handleCopy)}</div>}
                 <span className="tsl-chat-cursor" />
               </div>
             </div>
@@ -627,6 +705,24 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
           )}
         </div>
       </div>
+
+      {showScrollBottom && (
+        <div className="tsl-chat-tobottom-wrap">
+          <button
+            type="button"
+            className="tsl-chat-tobottom"
+            onClick={() => {
+              const el = scrollRef.current;
+              if (!el) return;
+              el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+              stickRef.current = true;
+              setShowScrollBottom(false);
+            }}
+          >
+            回到底部 ↓
+          </button>
+        </div>
+      )}
 
       {pendingClarification && (
         <div style={{ padding: "0 18px 10px" }}>

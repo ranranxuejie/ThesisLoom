@@ -135,11 +135,11 @@ export function LeftSidebar(props: LeftSidebarProps) {
 
   if (collapsed) {
     return (
-      <aside className="tsl-side is-collapsed">
-        <button className="tsl-side-expand" title="展开项目栏 (Ctrl/⌘+B)" onClick={onToggleCollapse}>
-          ›
-        </button>
-      </aside>
+      <aside
+        className="tsl-side is-collapsed"
+        aria-hidden="true"
+        style={{ width: 0, overflow: "hidden", border: "none", padding: 0 }}
+      />
     );
   }
 
@@ -257,7 +257,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
                             )}
                             <span className="tsl-side-projstack">
                               <span className="tsl-proj-name tsl-side-projname">
-                                {isPinned ? "📌 " : ""}{p.name}
+                                {p.name}
+                                {isPinned && <span className="tsl-muted" style={{ fontSize: 10.5, marginLeft: 5 }}>置顶</span>}
                               </span>
                               <span className="tsl-side-projsub">
                                 {rowBusy === "delete"

@@ -1,11 +1,12 @@
 // 右栏 · 计划面板：本轮 Agent 的执行计划时间线
+import { useState } from "react";
 import type { StudioModel } from "./contract";
 import type { PlanStepStatus } from "./types";
 
 const NODE_GLYPH: Record<PlanStepStatus, string> = {
   done: "✓",
   running: "",
-  pending: "◇",
+  pending: "○",
   failed: "✕",
   skipped: "—",
 };
@@ -28,6 +29,7 @@ function fmtRelative(iso?: string): string {
 }
 
 export function PlanPanel({ model }: { model: StudioModel }) {
+  const [expandedId, setExpandedId] = useState<string>("");
   const steps = [...model.state.plan].sort((a, b) => a.index - b.index);
   const total = steps.length;
   const done = steps.filter((s) => s.status === "done").length;
@@ -59,7 +61,7 @@ export function PlanPanel({ model }: { model: StudioModel }) {
         <div className="tsl-bar">
           <i className={running ? "run" : ""} style={{ width: `${Math.max(2, pct)}%` }} />
         </div>
-        <div className="tsl-plan-current">
+        <div className="tsl-plan-current" aria-live="polite">
           {running ? (
             <>
               <span>进行中</span>
@@ -72,20 +74,33 @@ export function PlanPanel({ model }: { model: StudioModel }) {
       </div>
 
       <div className="tsl-plan-list">
-        {steps.map((step) => (
-          <div key={step.id} className={`tsl-plan-step tsl-plan-step-${step.status}`}>
-            <span className="tsl-plan-node">
-              {step.status === "running" ? <i className="tsl-dot run" /> : NODE_GLYPH[step.status]}
-            </span>
-            <div className="tsl-plan-body">
-              <div className="tsl-plan-title-row">
-                <span className="tsl-plan-title">{step.title}</span>
-                {step.owner && <span className="tsl-chip">{step.owner}</span>}
+        {steps.map((step) => {
+          const hasDetail = Boolean(step.detail);
+          const isOpen = hasDetail && (expandedId ? expandedId === step.id : step.status === "running");
+          return (
+            <div
+              key={step.id}
+              className={`tsl-plan-step tsl-plan-step-${step.status}`}
+              style={hasDetail ? { cursor: "pointer" } : undefined}
+              onClick={
+                hasDetail
+                  ? () => setExpandedId((cur) => (cur === step.id ? "__none__" : step.id))
+                  : undefined
+              }
+            >
+              <span className="tsl-plan-node">
+                {step.status === "running" ? <i className="tsl-dot run" /> : NODE_GLYPH[step.status]}
+              </span>
+              <div className="tsl-plan-body">
+                <div className="tsl-plan-title-row">
+                  <span className="tsl-plan-title">{step.title}</span>
+                  {step.owner && <span className="tsl-chip">{step.owner}</span>}
+                </div>
+                {isOpen && <div className="tsl-plan-detail">{step.detail}</div>}
               </div>
-              {step.detail && <div className="tsl-plan-detail">{step.detail}</div>}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <div className="tsl-plan-foot">最近更新 · {fmtRelative(lastUpdated)}</div>
