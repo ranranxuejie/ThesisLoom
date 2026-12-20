@@ -102,6 +102,7 @@
 /* ---------------------------------------------------------------- 中栏容器 */
 
 .tsl-chat {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -170,8 +171,11 @@
 .tsl-chat-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px 16px 10px;
+  gap: 18px;
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 24px 16px;
 }
 
 /* 待审 Diff 横幅（浅黄底，随滚动吸顶） */
@@ -302,11 +306,11 @@
 }
 
 .tsl-chat-bubble {
-  max-width: 88%;
+  max-width: min(560px, 78%);
   min-width: 0;
-  padding: 6px 11px 8px;
+  padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: var(--tsl-radius) var(--tsl-radius) 3px var(--tsl-radius);
+  border-radius: 16px 16px 4px 16px;
   background: var(--surface-subtle);
 }
 
@@ -347,10 +351,19 @@
 }
 
 .tsl-chat-h {
-  margin: 8px 0 4px;
+  margin: 10px 0 4px;
   color: var(--ink);
   font-size: var(--tsl-fs-md);
   font-weight: 700;
+}
+
+.tsl-chat-quote {
+  margin: 6px 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--line-strong);
+  color: var(--muted);
+  font-size: var(--tsl-fs-chat);
+  line-height: 1.65;
 }
 
 .tsl-chat-listblock {
@@ -380,9 +393,49 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  min-height: 28px;
   color: var(--subtle);
   font-size: 10.5px;
   font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 120ms cubic-bezier(.2, 0, 0, 1);
+}
+
+.tsl-chat-msg-assistant:hover .tsl-chat-foot,
+.tsl-chat-msg-assistant:focus-within .tsl-chat-foot,
+.tsl-chat-foot.is-last {
+  opacity: 1;
+}
+
+.tsl-chat-tobottom-wrap {
+  display: flex;
+  justify-content: center;
+  height: 0;
+  position: relative;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.tsl-chat-tobottom {
+  position: relative;
+  top: -38px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 120ms cubic-bezier(.2, 0, 0, 1);
+}
+
+.tsl-chat-tobottom:hover {
+  background: var(--surface-subtle);
 }
 
 .tsl-chat-foot-time {

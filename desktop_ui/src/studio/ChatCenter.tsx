@@ -236,7 +236,7 @@ function renderMarkdown(src: string): ReactNode {
       li = ri - 1;
       continue;
     }
-    const head = /^###\s+(.*)$/.exec(line);
+    const head = /^#{1,4}\s+(.*)$/.exec(line);
     if (head) {
       flushPara();
       flushList();
@@ -244,6 +244,17 @@ function renderMarkdown(src: string): ReactNode {
         <h4 key={`h${key++}`} className="tsl-chat-h">
           {renderInline(head[1], `h${key}`)}
         </h4>,
+      );
+      continue;
+    }
+    const quote = /^>\s?(.*)$/.exec(line);
+    if (quote) {
+      flushPara();
+      flushList();
+      out.push(
+        <blockquote key={`q${key++}`} className="tsl-chat-quote">
+          {renderInline(quote[1], `q${key}`)}
+        </blockquote>,
       );
       continue;
     }
@@ -317,6 +328,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
 
   const [draft, setDraft] = useState("");
   const [inboxOpen, setInboxOpen] = useState(false);
+  const [showScrollBottom, setShowScrollBottom] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -476,13 +488,14 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         onScroll={() => {
           const el = scrollRef.current;
           if (!el) return;
-          stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
+          stickRef.current = atBottom;
+          setShowScrollBottom(!atBottom && el.scrollHeight > el.clientHeight + 120);
         }}
       >
         {pendingPatches.length > 0 && (
           <div className="tsl-chat-banner">
             <span className="tsl-chat-banner-text">{pendingPatches.length} 个修订补丁待确认</span>
-            <span className="tsl-muted tsl-chat-banner-sub">逐条对比 before/after 后再决定是否落盘</span>
             <button className="tsl-btn tsl-chat-banner-btn" onClick={() => onOpenView("canvas")}>
               去画布审阅
             </button>
@@ -506,7 +519,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
               </div>
               <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
                 <button className="tsl-btn primary" onClick={() => onOpenView("attachments")}>
-                  📎 上传实验材料 / 导入代码目录
+                  上传实验材料 / 导入代码目录
                 </button>
                 <button className="tsl-btn ghost" onClick={() => onOpenView("canvas")}>
                   查看论文画布
@@ -550,7 +563,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                   {m.thinking && <ThinkingBlock text={m.thinking} />}
                   {m.tool_calls && m.tool_calls.length > 0 && <ToolCallSummaryGroup calls={m.tool_calls} />}
                   <div className="tsl-chat-text">{renderMarkdown(m.content)}</div>
-                  <div className="tsl-chat-foot">
+                  <div className={`tsl-chat-foot${m.id === lastAssistantId ? " is-last" : ""}`}>
                     <span className="tsl-chat-foot-time">{fmtClock(m.timestamp)}</span>
                     <button
                       className="tsl-btn ghost tsl-chat-foot-btn"
@@ -626,6 +639,24 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
           )}
         </div>
       </div>
+
+      {showScrollBottom && (
+        <div className="tsl-chat-tobottom-wrap">
+          <button
+            type="button"
+            className="tsl-chat-tobottom"
+            onClick={() => {
+              const el = scrollRef.current;
+              if (!el) return;
+              el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+              stickRef.current = true;
+              setShowScrollBottom(false);
+            }}
+          >
+            回到底部 ↓
+          </button>
+        </div>
+      )}
 
       {pendingClarification && (
         <div style={{ padding: "0 18px 10px" }}>

@@ -670,8 +670,10 @@ body,
 }
 
 .tsl-proj.active {
+  position: relative;
   background: var(--surface);
   border-color: var(--line-strong);
+  border-left: 2px solid var(--ink);
   color: var(--ink);
   font-weight: 600;
   box-shadow: var(--shadow-sm);
@@ -742,8 +744,9 @@ body,
 .tsl-viewtabs {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 5px 10px;
+  gap: 8px;
+  padding: 0 12px;
+  height: 40px;
   border-bottom: 1px solid var(--line);
   background: var(--bg-elevated);
   flex-shrink: 0;
@@ -751,9 +754,13 @@ body,
 }
 
 .tsl-viewtab {
-  padding: 4px 9px;
-  border: 1px solid transparent;
-  border-radius: var(--tsl-radius-sm);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 0;
   background: transparent;
   color: var(--muted);
   font-family: inherit;
@@ -761,17 +768,28 @@ body,
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
+  transition: color 120ms cubic-bezier(.2, 0, 0, 1);
 }
 
 .tsl-viewtab:hover {
   color: var(--ink);
-  background: var(--surface-subtle);
+  background: transparent;
 }
 
 .tsl-viewtab.active {
   color: var(--ink);
-  background: var(--surface);
-  border-color: var(--line);
+  background: transparent;
+}
+
+.tsl-viewtab.active::after {
+  content: "";
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--ink);
 }
 
 .tsl-viewtabs-right {
@@ -844,6 +862,7 @@ body,
   background: var(--bg-elevated);
   color: var(--muted);
   font-size: var(--tsl-fs-xs);
+  font-variant-numeric: tabular-nums;
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   white-space: nowrap;

@@ -40,12 +40,28 @@ export function AppShell({
 }) {
   const { state, actions, runtime, theme, onToggleTheme, desktopShell, settings } = model;
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [sideCollapsed, setSideCollapsed] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 960,
-  );
-  const [consoleCollapsed, setConsoleCollapsed] = useState(
-    () => typeof window !== "undefined" && window.innerWidth <= 1400,
-  );
+  const [sideCollapsed, setSideCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const saved = localStorage.getItem("thesisloom:side-collapsed");
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+    return window.innerWidth <= 960;
+  });
+  const [consoleCollapsed, setConsoleCollapsed] = useState(() => {
+    if (typeof window === "undefined") return false;
+    const saved = localStorage.getItem("thesisloom:console-collapsed");
+    if (saved === "1") return true;
+    if (saved === "0") return false;
+    return window.innerWidth <= 1400;
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem("thesisloom:side-collapsed", sideCollapsed ? "1" : "0"); } catch { /* ignore */ }
+  }, [sideCollapsed]);
+
+  useEffect(() => {
+    try { localStorage.setItem("thesisloom:console-collapsed", consoleCollapsed ? "1" : "0"); } catch { /* ignore */ }
+  }, [consoleCollapsed]);
   const [toast, setToast] = useState("");
 
   // 字号：整体缩放界面（设置页可实时拖动）
@@ -78,7 +94,6 @@ export function AppShell({
 
   const bb = state.ws?.blackboard;
   const project = state.project || bb?.project_slug || "";
-  const mode = bb?.mode || "drafting";
   const title = bb?.title || "";
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending").length;
   const ctx = state.context;
@@ -183,17 +198,6 @@ export function AppShell({
               <span className="tsl-crumb-title tsl-muted">未命名论文</span>
             </>
           )}
-          <select
-            className={`tsl-mode-select ${mode === "revision" ? "warn" : mode === "polish" ? "ok" : "run"}`}
-            value={mode}
-            aria-label="切换写作阶段"
-            title="点击切换当前论文阶段（初稿撰写 / 大修改稿 / 终稿润色）"
-            onChange={(e) => void actions.setMode(e.target.value as "drafting" | "revision" | "polish")}
-          >
-            <option value="drafting">初稿撰写</option>
-            <option value="revision">大修改稿</option>
-            <option value="polish">终稿润色</option>
-          </select>
         </div>
 
         <div className="tsl-topbar-right">
@@ -247,6 +251,18 @@ export function AppShell({
 
         <main className="tsl-main">
           <div className="tsl-viewtabs" role="tablist" aria-label="主视图">
+            {sideCollapsed && (
+              <button
+                type="button"
+                className="tsl-btn ghost icon"
+                style={{ marginRight: 6, width: 28, height: 28, flexShrink: 0 }}
+                title="展开左侧项目栏 (Ctrl/⌘+B)"
+                aria-label="展开左侧项目栏"
+                onClick={() => setSideCollapsed(false)}
+              >
+                ›
+              </button>
+            )}
             {VIEW_TABS.map((t) => (
               <button
                 key={t.id}
@@ -377,7 +393,7 @@ export function AppShell({
             className="tsl-status-item tsl-mono"
             title="最近一次纯大模型推理生成吞吐率（仅计算模型输出 token / 模型响应耗时，不含工具执行时间）"
           >
-            ⚡ {(state.harness?.last_llm_tok_per_sec || 0).toFixed(1)} tok/s
+            {(state.harness?.last_llm_tok_per_sec || 0).toFixed(1)} tok/s
           </span>
         )}
         <span className="tsl-status-item tsl-mono grow">
