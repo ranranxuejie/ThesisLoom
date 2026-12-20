@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "check:colors": "node scripts/check-color-tokens.mjs",
+    "build": "npm run check:colors && tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
   },

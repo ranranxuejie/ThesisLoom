@@ -111,7 +111,9 @@ export function ContextPanel({ model }: { model: StudioModel }) {
               <span className="tsl-ctx-pressure-sep"> / </span>
               {fmtTokens(threshold)}
             </span>
-            <span className="tsl-ctx-pressure-hint">{hasThreshold ? "阈值" : "预算"}</span>
+            <span className="tsl-ctx-pressure-hint">
+              {pct >= 85 ? "超阈值" : pct >= 65 ? "偏高" : hasThreshold ? "阈值" : "预算"}
+            </span>
           </div>
           <div className="tsl-bar">
             <i className={tone} style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
@@ -230,7 +232,9 @@ export function ContextPanel({ model }: { model: StudioModel }) {
                 harness.loop_interceptions > 0 ? "tsl-ctx-cell-warn" : ""
               }`}
             >
-              <span className="tsl-ctx-cell-label">拦截</span>
+              <span className="tsl-ctx-cell-label">
+                拦截{harness.loop_interceptions > 0 ? " · 需关注" : ""}
+              </span>
               <span className="tsl-ctx-cell-value">{harness.loop_interceptions}</span>
             </div>
             <div className={`tsl-ctx-cell ${harness.circuit_trips > 0 ? "tsl-ctx-cell-err" : ""}`}>

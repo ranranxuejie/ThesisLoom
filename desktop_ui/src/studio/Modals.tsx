@@ -64,13 +64,13 @@ export function WritingProfileModal({ project, globalProfile, projectProfile, on
             <button className="studio-btn" onClick={addRule}>添加规则</button>
           </div>
           {(form.custom_rules || []).map((r, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, padding: "4px 8px", border: "1px solid var(--line)", borderRadius: 6 }}>
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12, padding: "4px 8px", border: "1px solid var(--border)", borderRadius: 6 }}>
               <span>{r}</span>
               <button className="studio-btn" onClick={() => setForm({ ...form, custom_rules: form.custom_rules.filter((_, idx) => idx !== i) })}>删除</button>
             </div>
           ))}
         </div>
-        <div style={{ padding: 12, borderTop: "1px solid var(--line)", display: "flex", justifyContent: "flex-end", gap: 8 }}>
+        <div style={{ padding: 12, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <button
             className="studio-btn primary"
             onClick={async () => {
@@ -147,7 +147,7 @@ export function SettingsModal({ runtime, onChange, onClose, onToast }: SettingsM
           <input className="studio-input" value={form.fast_model || ""} onChange={(e) => setForm({ ...form, fast_model: e.target.value })} placeholder="留空即与主模型一致" />
           {status && <div className="studio-muted">{status}</div>}
         </div>
-        <div style={{ padding: 12, borderTop: "1px solid var(--line)", display: "flex", justifyContent: "space-between", gap: 8 }}>
+        <div style={{ padding: 12, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "space-between", gap: 8 }}>
           <button
             className="studio-btn"
             onClick={async () => {

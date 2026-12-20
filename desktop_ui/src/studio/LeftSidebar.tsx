@@ -242,7 +242,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
                         return (
                           <button
                             className={`tsl-proj tsl-side-projbtn ${isCurrent ? "active" : ""}`}
-                            title={p.title ? `${p.name} — ${p.title}` : p.name}
+                            title={`${p.name}${p.title ? ` — ${p.title}` : ""}${p.running ? " · 运行中" : isCurrent ? " · 当前项目" : ""}`}
                             disabled={Boolean(rowBusy)}
                             style={rowBusy ? { opacity: 0.75, cursor: "wait" } : undefined}
                             onClick={() => {
@@ -264,9 +264,11 @@ export function LeftSidebar(props: LeftSidebarProps) {
                                   ? "正在删除…"
                                   : rowBusy === "open"
                                     ? "正在打开…"
-                                    : p.title
-                                      ? p.title
-                                      : relTime(p.updated_at)}
+                                    : p.running
+                                      ? `运行中 · ${p.title || relTime(p.updated_at)}`
+                                      : p.title
+                                        ? p.title
+                                        : relTime(p.updated_at)}
                               </span>
                             </span>
                           </button>
@@ -338,11 +340,11 @@ export function LeftSidebar(props: LeftSidebarProps) {
             display: "flex",
             flexDirection: "column",
             gap: 2,
-            background: "var(--surface)",
-            color: "var(--ink)",
-            border: "1px solid var(--line)",
+            background: "var(--bg-elevated)",
+            color: "var(--text-1)",
+            border: "1px solid var(--border)",
             borderRadius: 10,
-            boxShadow: "0 12px 32px rgba(0, 0, 0, 0.22)",
+            boxShadow: "var(--shadow-md)",
           }}
         >
           <button
@@ -365,7 +367,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
           >
             重命名
           </button>
-          <div style={{ height: 1, background: "var(--line)", margin: "4px 2px" }} />
+          <div style={{ height: 1, background: "var(--border)", margin: "4px 2px" }} />
           {confirmDel === menuAnchor.name ? (
             <button
               role="menuitem"
@@ -383,8 +385,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
           ) : (
             <button
               role="menuitem"
-              className="tsl-btn ghost"
-              style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%", color: "#c94a38" }}
+              className="tsl-btn danger"
+              style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
               onClick={() => setConfirmDel(menuAnchor.name)}
             >
               删除项目
@@ -396,14 +398,14 @@ export function LeftSidebar(props: LeftSidebarProps) {
       {model.authUser && (
         <div
           style={{
-            borderTop: "1px solid var(--line)",
+            borderTop: "1px solid var(--border)",
             padding: "10px 12px",
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
             gap: 8,
             flexShrink: 0,
-            background: "var(--surface)",
+            background: "var(--bg-base)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
@@ -412,8 +414,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
                 width: 24,
                 height: 24,
                 borderRadius: "50%",
-                background: "var(--ink)",
-                color: "var(--surface)",
+                background: "var(--text-1)",
+                color: "var(--ink-inverse)",
                 display: "inline-flex",
                 alignItems: "center",
                 justifyContent: "center",

@@ -433,7 +433,7 @@ export function StandardsView({ model }: { model: StudioModel }) {
             <span className="tsl-muted" style={{ fontSize: 12 }}>当前已输入 {styleSample.trim().length} 字</span>
           </div>
           {styleResult && (
-            <pre className="tsl-standard-modal-body" style={{ border: "1px solid var(--line)", borderRadius: 8, maxHeight: 300 }}>
+            <pre className="tsl-standard-modal-body" style={{ border: "1px solid var(--border)", borderRadius: 8, maxHeight: 300 }}>
               {styleResult}
             </pre>
           )}

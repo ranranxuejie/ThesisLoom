@@ -33,7 +33,7 @@ function loadSavedRuntime(): RuntimeModelSettings {
 
 export function StudioApp() {
   const [theme, setTheme] = useState<ThemeMode>(() =>
-    localStorage.getItem(THEME_KEY) === "mono-dark" ? "mono-dark" : "mono-light",
+    localStorage.getItem(THEME_KEY) === "mono-light" ? "mono-light" : "mono-dark",
   );
   const [runtime, setRuntime] = useState<RuntimeModelSettings>(loadSavedRuntime);
   const [toast, setToast] = useState("");
@@ -217,8 +217,8 @@ export function StudioApp() {
       <div className="tsl-splash">
         <img className="tsl-brand-icon" src="/thesisloom.png" alt="ThesisLoom" style={{ width: 40, height: 40, borderRadius: 9 }} />
         <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>ThesisLoom</div>
-        <div style={{ width: 240, height: 4, borderRadius: 999, background: "var(--line)", overflow: "hidden" }}>
-          <div style={{ width: "92%", height: "100%", borderRadius: 999, background: "var(--ink)", transition: "width 0.25s ease" }} />
+        <div style={{ width: 240, height: 4, borderRadius: 999, background: "var(--border)", overflow: "hidden" }}>
+          <div style={{ width: "92%", height: "100%", borderRadius: 999, background: "var(--accent-fill)", transition: "width 0.25s ease" }} />
         </div>
         <div className="tsl-muted" style={{ fontSize: 12.5 }}>
           正在校验会话凭证并装载工作区… <span className="tsl-mono">96%</span>

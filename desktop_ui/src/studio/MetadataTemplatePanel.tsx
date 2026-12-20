@@ -143,7 +143,7 @@ export function MetadataTemplatePanel({
         </div>
 
         {buildOpen && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
             <input
               className="tsl-input"
               placeholder="目标期刊/会议名称（如 Nature Communications / IEEE TMI / NeurIPS / 计算机学报）"
@@ -221,7 +221,7 @@ export function MetadataTemplatePanel({
         </div>
 
         {metaOpen && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
             <div className="tsl-v45-grid">
               <input className="tsl-input" placeholder="目标期刊 / 会议（如 IEEE TMI）" value={meta.target_venue || ""} onChange={(e) => setMeta({ ...meta, target_venue: e.target.value })} />
               <input className="tsl-input" placeholder="关键词（分号或逗号分隔）" value={kwText} onChange={(e) => setKwText(e.target.value)} />

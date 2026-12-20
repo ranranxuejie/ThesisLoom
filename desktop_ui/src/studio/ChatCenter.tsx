@@ -76,7 +76,7 @@ function ToolCallSummaryGroup({ calls }: { calls: NonNullable<ChatMessage["tool_
         <strong>已执行 {calls.length} 项操作</strong>
         <span className="tsl-muted">（{top}）</span>
         {durStr && <span className="tsl-mono tsl-muted">{durStr}</span>}
-        {failed > 0 && <span className="tsl-chip warn">{failed} 失败</span>}
+        {failed > 0 && <span className="tsl-chip err">{failed} 失败</span>}
         <span className="tsl-muted" style={{ marginLeft: "auto" }}>
           {open ? "收起" : "展开详情"}
         </span>
@@ -429,7 +429,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                 title="运行中插话收件箱（点击查看）"
                 onClick={() => setInboxOpen((v) => !v)}
               >
-                <i className="tsl-dot run" />
+                <i className={`tsl-dot ${busy ? "run" : "warn"}`} />
                 {queuedInbox.length} 条排队
                 <span className="tsl-chat-inbox-split">
                   steer {steerCount} / queue {queueCount}
@@ -481,6 +481,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
       >
         {pendingPatches.length > 0 && (
           <div className="tsl-chat-banner">
+            <i className="tsl-dot warn" aria-hidden="true" />
             <span className="tsl-chat-banner-text">{pendingPatches.length} 个修订补丁待确认</span>
             <span className="tsl-muted tsl-chat-banner-sub">逐条对比 before/after 后再决定是否落盘</span>
             <button className="tsl-btn tsl-chat-banner-btn" onClick={() => onOpenView("canvas")}>
@@ -529,7 +530,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                   <div
                     className="tsl-chat-avatar"
                     title={userDisplayName}
-                    style={{ background: "var(--ink)", color: "var(--surface)", fontWeight: 700, flexShrink: 0 }}
+                    style={{ background: "var(--text-1)", color: "var(--ink-inverse)", fontWeight: 700, flexShrink: 0 }}
                   >
                     {userAvatarChar}
                   </div>
@@ -587,7 +588,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
               <div
                 className="tsl-chat-avatar"
                 title={userDisplayName}
-                style={{ background: "var(--ink)", color: "var(--surface)", fontWeight: 700, flexShrink: 0 }}
+                style={{ background: "var(--text-1)", color: "var(--ink-inverse)", fontWeight: 700, flexShrink: 0 }}
               >
                 {userAvatarChar}
               </div>

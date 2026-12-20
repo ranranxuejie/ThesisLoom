@@ -100,7 +100,7 @@ export function FigureStudioCard({
       </div>
 
       {open && (
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
           <input className="tsl-input" placeholder="图 ID（如 fig1_main_comparison）" value={figId} onChange={(e) => setFigId(e.target.value)} />
           <select className="tsl-select" value={chartType} onChange={(e) => setChartType(e.target.value)}>
             {CHART_STYLES.map((c) => (

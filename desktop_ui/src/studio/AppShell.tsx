@@ -123,7 +123,7 @@ export function AppShell({
   }, [actions]);
 
   const running = state.running || Boolean(state.streaming.text) || Boolean(state.streaming.activity);
-  const statusTone = state.error ? "err" : running ? "run" : "ok";
+  const statusTone = state.error ? "err" : running ? "run" : "";
   const statusText = state.error ? "异常" : running ? "运行中" : "空闲";
 
   const handleRoutingSaved = useCallback(
@@ -210,7 +210,7 @@ export function AppShell({
             title={`${routingText} · 点击进入设置`}
             onClick={() => actions.setView("settings")}
           >
-            <i className="tsl-dot run" />
+            <i className={`tsl-dot ${running ? "run" : state.error ? "err" : ""}`} />
             {leadModel}
           </button>
           <button

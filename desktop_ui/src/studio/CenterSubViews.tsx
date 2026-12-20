@@ -147,7 +147,7 @@ export function EvidenceView({ bb, onRefresh, onToast }: EvidenceProps) {
           </div>
         </div>
         {addOpen && (
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
             <input className="tsl-input" placeholder="文献标题 *" value={paperForm.title} onChange={(e) => setPaperForm({ ...paperForm, title: e.target.value })} />
             <input className="tsl-input" placeholder="自定义 cite_key（可选，如 Xu2022Anomaly）" value={paperForm.cite_key} onChange={(e) => setPaperForm({ ...paperForm, cite_key: e.target.value })} />
             <input className="tsl-input" placeholder="作者（逗号分隔）" value={paperForm.authors} onChange={(e) => setPaperForm({ ...paperForm, authors: e.target.value })} />
@@ -207,7 +207,7 @@ export function EvidenceView({ bb, onRefresh, onToast }: EvidenceProps) {
                   {p.url && (
                     <>
                       {" · "}
-                      <a href={p.url} target="_blank" rel="noreferrer" style={{ color: "var(--tsl-run)" }}>
+                      <a href={p.url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>
                         原文链接 ↗
                       </a>
                     </>
@@ -297,7 +297,11 @@ export function ReviewView({ bb, runtime, onRefresh, onToast, onOpenView }: SubP
                 {i > 0 && <span className="tsl-v45-arrow">→</span>}
                 <button
                   className={`tsl-v45-step`}
-                  style={i === effectiveIdx ? { borderColor: "#1d5b9b", fontWeight: 650 } : undefined}
+                  style={
+                    i === effectiveIdx
+                      ? { borderColor: "var(--text-1)", background: "var(--overlay-selected)", fontWeight: 650 }
+                      : undefined
+                  }
                   onClick={() => setSelectedIdx(i)}
                 >
                   <span>第 {r.round} 轮</span>
@@ -336,7 +340,7 @@ export function ReviewView({ bb, runtime, onRefresh, onToast, onOpenView }: SubP
                 const pStatus = patchByComment.get(cm.id);
                 const sevTone = cm.severity === "major" ? "err" : cm.severity === "minor" ? "warn" : "";
                 return (
-                  <div key={cm.id} style={{ borderTop: "1px solid var(--line)", paddingTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+                  <div key={cm.id} style={{ borderTop: "1px solid var(--border)", paddingTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                       <span className={`tsl-chip ${sevTone}`}>{cm.severity} · {cm.section_id}</span>
                       {pStatus ? (
@@ -436,7 +440,7 @@ export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView }: Sub
           )}
         </div>
 
-        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--line)", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)", flexWrap: "wrap" }}>
           <span className="studio-muted" style={{ fontSize: 12 }}>LaTeX 期刊模板：</span>
           <select className="tsl-select" style={{ width: "auto", minWidth: 200 }} value={texTmpl} onChange={(e) => setTexTmpl(e.target.value)}>
             <option value="ieee">IEEEtran (Conference/Transactions)</option>

@@ -41,7 +41,7 @@ export function MaterialsModal({ project, bb, onClose, onSaved, onToast }: Props
             alignItems: "center",
             justifyContent: "space-between",
             padding: "12px 16px",
-            borderBottom: "1px solid var(--line)",
+            borderBottom: "1px solid var(--border)",
             flexShrink: 0,
           }}
         >
@@ -83,7 +83,7 @@ export function MaterialsModal({ project, bb, onClose, onSaved, onToast }: Props
             justifyContent: "flex-end",
             gap: 8,
             padding: "10px 16px",
-            borderTop: "1px solid var(--line)",
+            borderTop: "1px solid var(--border)",
             flexShrink: 0,
           }}
         >

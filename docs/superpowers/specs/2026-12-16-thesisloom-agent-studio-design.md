@@ -1,6 +1,7 @@
 # ThesisLoom Agent Studio 重构设计（v3.1）
 
 > 状态：已确认（2026-12-16）｜ 范围：`desktop_ui/src/studio` + `internal/swarm` + `internal/api/v3_handlers.go`
+> 配色更新（2026-12-20）：旧 `styles.css` / `theme-monochrome.css` 已删除，颜色统一由 [`docs/color-system.md`](../../color-system.md) 与 `desktop_ui/src/tokens.css` 管理；本文中关于「仅 run/ok/warn/err 状态色」的旧视觉描述以新规范为准。
 > 参考：Codex Desktop、Google Antigravity、DeepSeek Harness、Cursor 3、Claude Desktop、OpenHands、Warp 的公开界面说明；Anthropic《Building effective agents》《Effective context engineering》《Multi-agent research system》；Claude API compaction / memory tool / citations 文档。
 
 ## 1. 问题定义

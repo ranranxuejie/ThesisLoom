@@ -75,11 +75,11 @@ function deriveBlocks(model: StudioModel): DocumentBlock[] {
   return out;
 }
 
-function statusDot(status: string): string {
-  if (status === "revised") return "ok";
-  if (status === "drafted") return "run";
-  if (status === "drafting") return "warn";
-  return "";
+function statusMeta(status: string): { glyph: string; tone: string; label: string } {
+  if (status === "revised") return { glyph: "✓", tone: "ok", label: "已修订" };
+  if (status === "drafted") return { glyph: "✓", tone: "ok", label: "已成稿" };
+  if (status === "drafting") return { glyph: "…", tone: "warn", label: "待补全" };
+  return { glyph: "○", tone: "", label: "未开始" };
 }
 
 /** 单个正文块的编辑区：失焦/保存时写回。 */
@@ -609,6 +609,7 @@ export function CanvasView({ model }: { model: StudioModel }) {
                 {headings.map((b) => {
                   const wc = headingWords[b.id] || 0;
                   const pct = b.level === 1 && wc > 0 ? Math.min(100, Math.round((wc / maxSectionWords) * 100)) : 0;
+                  const sm = statusMeta(b.status);
                   return (
                     <button
                       key={b.id}
@@ -621,9 +622,11 @@ export function CanvasView({ model }: { model: StudioModel }) {
                         });
                         scrollTo(b.id);
                       }}
-                      title={`${b.title} · ${fmtWords(wc)}`}
+                      title={`${b.title} · ${fmtWords(wc)} · ${sm.label}`}
                     >
-                      <i className={`tsl-dot ${statusDot(b.status)}`} />
+                      <span className={`tsl-outline-state ${sm.tone}`} aria-hidden="true">
+                        {sm.glyph}
+                      </span>
                       <span className="tsl-outline-title-wrap">
                         <span className="tsl-outline-title">{b.title || "（无标题）"}</span>
                         {pct > 0 && (

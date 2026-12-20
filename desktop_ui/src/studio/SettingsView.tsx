@@ -25,7 +25,7 @@ const DEFAULTS: AppSettings = {
   temperature: 0.3,
   request_timeout: 300,
   font_scale: 1.05,
-  theme: "mono-light",
+  theme: "mono-dark",
   auto_remember: true,
   memory_inject_limit: 24,
   episodic_inject_top_n: 6,

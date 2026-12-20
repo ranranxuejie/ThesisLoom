@@ -148,6 +148,8 @@ export function TracePanel({ model }: { model: StudioModel }) {
                       {span.name}
                     </span>
                     <span className="tsl-trace-dur">{fmtDuration(span.duration_ms || 0)}</span>
+                    {isRunning && <span className="tsl-trace-state run">运行中</span>}
+                    {isError && <span className="tsl-trace-state err">✕ 失败</span>}
                   </div>
                   <div className="tsl-trace-bar-wrap">
                     <i

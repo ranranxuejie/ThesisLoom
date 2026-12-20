@@ -37,6 +37,15 @@ npm run tauri dev
 
 - http://127.0.0.1:18765
 
+### UI 配色（改组件前必读）
+
+全站配色唯一规范见 [`docs/color-system.md`](../docs/color-system.md)，唯一色值来源为 [`src/tokens.css`](src/tokens.css)。
+
+- 只允许「黑白灰 + 墨蓝强调色 + 失败例外红」；不要新增第二套状态色。
+- 组件 CSS / TSX 不允许写 hex、rgb、hsl 或 `color-mix()`；`npm run build` 会先执行 `npm run check:colors`。
+- 运行 `npm run check:colors` 可单独校验 token 值、magic hex 与 WCAG 对比度。
+- 默认暗色主题；`<html data-theme="mono-light">` 切换亮色，后端主题值仍为 `mono-dark` / `mono-light`。
+
 ## 4. MSI 构建方法（推荐）
 
 推荐从仓库根目录使用统一脚本构建，自动处理后端 sidecar + 前端打包：

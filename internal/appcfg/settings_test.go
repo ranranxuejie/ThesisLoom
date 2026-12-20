@@ -42,6 +42,24 @@ func TestDefaultSettingsIncludeV33Fields(t *testing.T) {
 	if d.MaxRunTokens != 4_000_000 || d.MaxRunCostUSD != 50 {
 		t.Fatalf("默认单轮预算应为 4000000 tokens / 50 USD，实际 %d / %v", d.MaxRunTokens, d.MaxRunCostUSD)
 	}
+	if d.Theme != "mono-dark" {
+		t.Fatalf("默认主题应为暗色 mono-dark，实际 %q", d.Theme)
+	}
+}
+
+func TestNormalizeKeepsExplicitLightThemeAndFallsBackToDark(t *testing.T) {
+	s := Default()
+	s.Theme = "mono-light"
+	s.Normalize()
+	if s.Theme != "mono-light" {
+		t.Fatalf("显式亮色主题应保留，实际 %q", s.Theme)
+	}
+
+	s.Theme = "unknown"
+	s.Normalize()
+	if s.Theme != "mono-dark" {
+		t.Fatalf("未知主题应回落暗色 mono-dark，实际 %q", s.Theme)
+	}
 }
 
 func TestLoadWithoutFileReturnsDefaults(t *testing.T) {

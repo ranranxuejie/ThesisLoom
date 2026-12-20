@@ -217,7 +217,8 @@ export function Composer(props: ComposerProps) {
   const canSend = !disabled && draft.trim().length > 0;
   const activeMode: InboxMode | undefined = running ? resolveMode(mods.ctrl, mods.shift) : undefined;
   const sendLabel = running ? MODE_LABEL[activeMode ?? "steer"] : "发送";
-  const sendClass = running && activeMode === "interrupt" ? "tsl-btn danger" : "tsl-btn primary";
+  const sendGlyph = running && activeMode === "interrupt" ? "■" : running && activeMode === "queue" ? "↳" : "↑";
+  const sendClass = `tsl-btn tsl-send-btn ${running && activeMode === "interrupt" ? "is-interrupt" : ""}`.trim();
   const sendTitle = running
     ? "Enter 插话（下一步生效）· Ctrl/⌘+Enter 排队（下一轮）· Ctrl/⌘+Shift+Enter 打断并发送"
     : "Enter 发送 · Shift+Enter 换行";
@@ -465,10 +466,11 @@ export function Composer(props: ComposerProps) {
             type="button"
             className={sendClass}
             disabled={!canSend}
+            aria-label={sendLabel}
             title={sendTitle}
             onClick={(e) => send(running ? resolveMode(e.ctrlKey || e.metaKey, e.shiftKey) : undefined)}
           >
-            {sendLabel}
+            <span aria-hidden="true">{sendGlyph}</span>
           </button>
         </div>
       </div>

@@ -271,6 +271,15 @@ v3.1 把桌面端重构为「三栏 + 状态栏」的 Agent 工作台，参考 C
 
 设计文档：`docs/superpowers/specs/2026-12-16-thesisloom-agent-studio-design.md`；页面导览：`docs/ui_page_guide.md`。
 
+### 配色规范（UI 开发必读）
+
+界面已统一为「黑白灰 + 单一墨蓝强调色 + 唯一安全例外红」。**新增或修改任何组件前先读 [`docs/color-system.md`](docs/color-system.md)**：
+
+- 唯一色值来源：`desktop_ui/src/tokens.css`；组件里禁止 magic hex / `color-mix()` / 第二套状态色。
+- 强调色只允许出现在：发送按钮、进度填充、运行中指示点、选中 Tab 下划线、焦点环、可点文本 / 链接。
+- 运行 `cd desktop_ui && npm run check:colors` 做 token、magic hex 与对比度守卫；`npm run build` 已自动前置该检查。
+- 默认主题为暗色；亮色主题与暗色共用同一套语义 token。
+
 ### 界面动效（克制版）
 
 只选了 6 个动效，全部控制在 140–260ms，且都服务于「有缓冲、有层次」而不是炫技：

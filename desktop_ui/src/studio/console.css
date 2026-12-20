@@ -15,8 +15,8 @@
   align-items: center;
   gap: 4px;
   padding: 5px 8px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-base);
   overflow: hidden;
   white-space: nowrap;
   flex-shrink: 0;
@@ -54,7 +54,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px 9px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
@@ -68,17 +68,17 @@
 .tsl-plan-head-title {
   font-size: var(--tsl-fs-md);
   font-weight: 700;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-plan-head-title .tsl-mono {
-  color: var(--muted);
+  color: var(--text-2);
   font-weight: 600;
 }
 
 .tsl-plan-pct {
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-plan-current {
@@ -87,7 +87,7 @@
   gap: 5px;
   min-width: 0;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-plan-current-title {
@@ -95,7 +95,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink);
+  color: var(--text-1);
   font-weight: 600;
 }
 
@@ -116,8 +116,8 @@
 }
 
 .tsl-plan-step-running {
-  background: var(--surface-subtle);
-  border-left-color: var(--ink);
+  background-image: linear-gradient(var(--overlay-selected), var(--overlay-selected));
+  border-left-color: var(--text-1);
 }
 
 .tsl-plan-node {
@@ -129,19 +129,19 @@
   margin-top: 1px;
   font-size: 10px;
   line-height: 1;
-  color: var(--subtle);
+  color: var(--text-3);
 }
 
 .tsl-plan-step-done .tsl-plan-node {
-  color: var(--tsl-ok);
+  color: var(--text-1);
 }
 
 .tsl-plan-step-running .tsl-plan-node {
-  color: var(--tsl-run);
+  color: var(--accent);
 }
 
 .tsl-plan-step-failed .tsl-plan-node {
-  color: var(--tsl-err);
+  color: var(--danger);
 }
 
 .tsl-plan-body {
@@ -165,16 +165,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--tsl-fs-md);
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-plan-step-pending .tsl-plan-title,
 .tsl-plan-step-skipped .tsl-plan-title {
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-plan-step-failed .tsl-plan-title {
-  color: var(--tsl-err);
+  color: var(--danger-ink);
 }
 
 .tsl-plan-title-row .tsl-chip {
@@ -184,7 +184,7 @@
 .tsl-plan-detail {
   font-size: var(--tsl-fs-xs);
   line-height: 1.45;
-  color: var(--muted);
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -193,9 +193,9 @@
 .tsl-plan-foot {
   margin-top: auto;
   padding: 8px 12px 2px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
   font-size: var(--tsl-fs-xs);
-  color: var(--subtle);
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -206,25 +206,25 @@
   align-items: center;
   gap: 8px;
   padding: 10px 12px 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
 .tsl-agent-head-title {
   font-size: var(--tsl-fs-md);
   font-weight: 700;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-agent-head-title .tsl-mono {
-  color: var(--muted);
+  color: var(--text-2);
   font-weight: 600;
 }
 
 .tsl-agent-head-meta {
   margin-left: auto;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-agent-list {
@@ -235,23 +235,23 @@
 }
 
 .tsl-agent-card {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--tsl-radius);
-  background: var(--surface);
+  background: var(--bg-surface);
   overflow: hidden;
 }
 
 .tsl-agent-card-running {
-  border-color: color-mix(in srgb, var(--tsl-run) 34%, var(--line));
+  border-color: var(--border-strong);
 }
 
 .tsl-agent-card-failed {
-  border-color: color-mix(in srgb, var(--tsl-err) 34%, var(--line));
+  border-color: var(--danger);
 }
 
 .tsl-agent-bar {
   height: 4px;
-  background: var(--line);
+  background: var(--border);
   overflow: hidden;
 }
 
@@ -259,30 +259,30 @@
   display: block;
   height: 100%;
   width: 100%;
-  background: var(--tsl-idle);
+  background: var(--text-3);
   opacity: 0.55;
 }
 
 .tsl-agent-card-running .tsl-agent-bar > i {
   width: 34%;
   opacity: 1;
-  background: var(--tsl-run);
+  background: var(--accent);
   animation: tsl-agent-slide 1.5s ease-in-out infinite;
 }
 
 .tsl-agent-card-failed .tsl-agent-bar > i {
   opacity: 1;
-  background: var(--tsl-err);
+  background: var(--danger);
 }
 
 .tsl-agent-card-done .tsl-agent-bar > i {
   opacity: 1;
-  background: var(--tsl-ok);
+  background: var(--text-2);
 }
 
 .tsl-agent-card-cancelled .tsl-agent-bar > i {
   opacity: 1;
-  background: var(--tsl-warn);
+  background: var(--text-3);
 }
 
 @keyframes tsl-agent-slide {
@@ -315,7 +315,7 @@
   white-space: nowrap;
   font-size: var(--tsl-fs-md);
   font-weight: 600;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-agent-row .tsl-chip {
@@ -326,25 +326,25 @@
   margin-left: auto;
   flex-shrink: 0;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-agent-card-running .tsl-agent-status {
-  color: var(--tsl-run);
+  color: var(--text-2);
 }
 
 .tsl-agent-card-failed .tsl-agent-status {
-  color: var(--tsl-err);
+  color: var(--danger-ink);
 }
 
 .tsl-agent-card-done .tsl-agent-status {
-  color: var(--tsl-ok);
+  color: var(--text-2);
 }
 
 .tsl-agent-tool {
   font-family: var(--font-mono);
   font-size: var(--tsl-fs-xs);
-  color: var(--ink-secondary);
+  color: var(--text-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -356,13 +356,13 @@
   flex-wrap: wrap;
   gap: 6px;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-agent-summary {
   font-size: var(--tsl-fs-sm);
   line-height: 1.45;
-  color: var(--muted);
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -371,7 +371,7 @@
 /* ---------------------------------------------------------------- 上下文 */
 
 .tsl-ctx-block {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 
 .tsl-ctx-block-body {
@@ -384,7 +384,7 @@
 .tsl-ctx-pressure-budget {
   font-size: var(--tsl-fs-xs);
   font-weight: 500;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-ctx-pressure-row {
@@ -401,19 +401,19 @@
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.02em;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-ctx-pressure-run {
-  color: var(--tsl-run);
+  color: var(--text-2);
 }
 
 .tsl-ctx-pressure-warn {
-  color: var(--tsl-warn);
+  color: var(--text-2);
 }
 
 .tsl-ctx-pressure-err {
-  color: var(--tsl-err);
+  color: var(--danger-ink);
 }
 
 .tsl-ctx-pressure-ratio {
@@ -422,18 +422,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--tsl-fs-sm);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-ctx-pressure-sep {
-  color: var(--subtle);
+  color: var(--text-3);
 }
 
 .tsl-ctx-pressure-hint {
   margin-left: auto;
   flex-shrink: 0;
   font-size: var(--tsl-fs-xs);
-  color: var(--subtle);
+  color: var(--text-2);
 }
 
 .tsl-ctx-pressure-chips {
@@ -452,14 +452,14 @@
   flex-wrap: wrap;
   gap: 10px;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-ctx-pressure-stat-value {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-ctx-breakdown {
@@ -480,18 +480,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-ctx-kv-value {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   text-align: right;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-ctx-flag-err {
-  color: var(--tsl-err);
+  color: var(--danger-ink);
+  border-bottom: 2px solid var(--danger);
 }
 
 .tsl-ctx-grid {
@@ -505,14 +506,14 @@
   flex-direction: column;
   gap: 1px;
   padding: 6px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--tsl-radius-sm);
-  background: var(--surface);
+  background: var(--bg-surface);
 }
 
 .tsl-ctx-cell-label {
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-ctx-cell-value {
@@ -520,31 +521,32 @@
   font-variant-numeric: tabular-nums;
   font-size: var(--tsl-fs-md);
   font-weight: 600;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-ctx-cell-warn {
-  border-color: color-mix(in srgb, var(--tsl-warn) 42%, var(--line));
-  background: var(--tsl-warn-soft);
+  border-color: var(--border-strong);
+  border-left: 2px solid var(--text-2);
+  background: var(--bg-surface);
 }
 
 .tsl-ctx-cell-warn .tsl-ctx-cell-value {
-  color: var(--tsl-warn);
+  color: var(--text-1);
 }
 
 .tsl-ctx-cell-err {
-  border-color: color-mix(in srgb, var(--tsl-err) 42%, var(--line));
-  background: var(--tsl-err-soft);
+  border-color: var(--danger);
+  background: var(--bg-surface);
 }
 
 .tsl-ctx-cell-err .tsl-ctx-cell-value {
-  color: var(--tsl-err);
+  color: var(--danger-ink);
 }
 
 .tsl-ctx-fold {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--tsl-radius-sm);
-  background: var(--surface-subtle);
+  background: var(--bg-surface);
   overflow: hidden;
 }
 
@@ -554,25 +556,25 @@
   cursor: pointer;
   font-size: var(--tsl-fs-xs);
   font-weight: 600;
-  color: var(--muted);
+  color: var(--text-2);
   user-select: none;
 }
 
 .tsl-ctx-fold-summary:hover {
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-ctx-fold-glyph {
   display: inline-block;
   margin-right: 5px;
-  color: var(--subtle);
+  color: var(--text-3);
 }
 
 .tsl-ctx-fold-body {
   padding: 0 9px 8px;
   font-size: var(--tsl-fs-sm);
   line-height: 1.55;
-  color: var(--ink-secondary);
+  color: var(--text-1);
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -589,7 +591,7 @@
   gap: 6px;
   min-width: 0;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-ctx-cite-name {
@@ -598,7 +600,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-secondary);
+  color: var(--text-1);
 }
 
 .tsl-ctx-cite-metrics {
@@ -611,7 +613,7 @@
 .tsl-ctx-cite-empty {
   font-size: var(--tsl-fs-sm);
   line-height: 1.55;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-ctx-foot {
@@ -623,7 +625,7 @@
 
 .tsl-ctx-foot-note {
   font-size: var(--tsl-fs-xs);
-  color: var(--subtle);
+  color: var(--text-2);
 }
 
 .tsl-ctx-refresh {
@@ -645,7 +647,7 @@
   gap: 6px;
   min-width: 0;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-ctx-handoff-title {
@@ -654,7 +656,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-secondary);
+  color: var(--text-1);
 }
 
 .tsl-ctx-handoff-metrics {
@@ -665,13 +667,13 @@
 }
 
 .tsl-ctx-handoff-todo {
-  color: var(--tsl-warn);
+  color: var(--text-2);
 }
 
 .tsl-ctx-handoff-empty {
   font-size: var(--tsl-fs-sm);
   line-height: 1.55;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 /* ---------------------------------------------------------------- 记忆 */
@@ -681,19 +683,19 @@
   align-items: baseline;
   gap: 6px;
   padding: 10px 12px 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
 .tsl-mem-head-title {
   font-size: var(--tsl-fs-md);
   font-weight: 700;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-mem-head-sub {
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -703,7 +705,7 @@
   margin-left: auto;
   flex-shrink: 0;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-mem-add {
@@ -721,9 +723,9 @@
   gap: 7px;
   margin: 8px 10px 2px;
   padding: 9px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--tsl-radius);
-  background: var(--surface);
+  background: var(--bg-surface);
 }
 
 .tsl-mem-form-row {
@@ -734,7 +736,7 @@
 
 .tsl-mem-form-hint {
   font-size: var(--tsl-fs-xs);
-  color: var(--subtle);
+  color: var(--text-2);
   line-height: 1.45;
 }
 
@@ -756,9 +758,9 @@
   flex-direction: column;
   gap: 5px;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--tsl-radius);
-  background: var(--surface);
+  background: var(--bg-surface);
 }
 
 .tsl-mem-card-top {
@@ -775,7 +777,7 @@
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-mem-del {
@@ -789,7 +791,7 @@
 .tsl-mem-text {
   font-size: var(--tsl-fs-sm);
   line-height: 1.55;
-  color: var(--ink);
+  color: var(--text-1);
   word-break: break-word;
 }
 
@@ -798,7 +800,7 @@
   align-items: center;
   gap: 8px;
   font-size: var(--tsl-fs-xs);
-  color: var(--subtle);
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -813,7 +815,7 @@
   flex-direction: column;
   gap: 2px;
   padding: 7px 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 
 .tsl-mem-epi-top {
@@ -825,21 +827,21 @@
 .tsl-mem-epi-time {
   margin-left: auto;
   font-size: var(--tsl-fs-xs);
-  color: var(--subtle);
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
 }
 
 .tsl-mem-epi-summary {
   font-size: var(--tsl-fs-sm);
   line-height: 1.5;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-mem-epi-feedback {
   font-size: var(--tsl-fs-xs);
   font-style: italic;
   line-height: 1.5;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 /* ---------------------------------------------------------------- 轨迹 */
@@ -849,7 +851,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 9px 12px 9px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
@@ -866,18 +868,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 2px 7px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--tsl-radius-sm);
-  background: var(--surface-subtle);
-  color: var(--ink);
+  background: var(--bg-elevated);
+  color: var(--text-1);
   font-family: var(--font-mono);
   font-size: var(--tsl-fs-sm);
   cursor: pointer;
 }
 
 .tsl-trace-id:hover {
-  border-color: var(--line-strong);
-  background: var(--surface);
+  border-color: var(--border-strong);
+  background-image: linear-gradient(var(--overlay-hover), var(--overlay-hover));
 }
 
 .tsl-trace-refresh {
@@ -896,7 +898,7 @@
   align-items: baseline;
   gap: 4px;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-trace-total-value {
@@ -904,7 +906,7 @@
   font-variant-numeric: tabular-nums;
   font-size: var(--tsl-fs-sm);
   font-weight: 600;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-trace-list {
@@ -922,12 +924,27 @@
 }
 
 .tsl-trace-row:hover {
-  background: var(--surface-subtle);
+  background-image: linear-gradient(var(--overlay-hover), var(--overlay-hover));
 }
 
 .tsl-trace-row-error {
-  border-left-color: var(--tsl-err);
-  background: var(--tsl-err-soft);
+  border-left-color: var(--danger);
+  background: var(--bg-surface);
+}
+
+.tsl-trace-state {
+  flex-shrink: 0;
+  font-size: var(--tsl-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tsl-trace-state.run {
+  color: var(--text-2);
+}
+
+.tsl-trace-state.err {
+  color: var(--danger-ink);
 }
 
 .tsl-trace-row-main {
@@ -940,10 +957,10 @@
 .tsl-trace-kind {
   flex-shrink: 0;
   padding: 0 5px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: var(--surface-subtle);
-  color: var(--muted);
+  background: var(--bg-elevated);
+  color: var(--text-2);
   font-size: 10px;
   font-weight: 700;
   line-height: 1.6;
@@ -951,40 +968,40 @@
 }
 
 .tsl-trace-kind-llm {
-  color: var(--tsl-run);
-  border-color: color-mix(in srgb, var(--tsl-run) 32%, var(--line));
-  background: var(--tsl-run-soft);
+  color: var(--text-2);
+  border-color: var(--border);
+  background: var(--bg-elevated);
 }
 
 .tsl-trace-kind-rag {
-  color: var(--ink-secondary);
-  border-color: var(--line-strong);
+  color: var(--text-2);
+  border-color: var(--border-strong);
 }
 
 .tsl-trace-kind-tool {
-  color: var(--ink-secondary);
+  color: var(--text-2);
 }
 
 .tsl-trace-kind-agent_loop {
-  color: var(--tsl-run);
-  border-color: color-mix(in srgb, var(--tsl-run) 32%, var(--line));
+  color: var(--text-2);
+  border-color: var(--border);
 }
 
 .tsl-trace-kind-verifier {
-  color: var(--tsl-ok);
-  border-color: color-mix(in srgb, var(--tsl-ok) 32%, var(--line));
-  background: var(--tsl-ok-soft);
+  color: var(--text-2);
+  border-color: var(--border);
+  background: var(--bg-elevated);
 }
 
 .tsl-trace-kind-guardrail {
-  color: var(--tsl-warn);
-  border-color: color-mix(in srgb, var(--tsl-warn) 32%, var(--line));
-  background: var(--tsl-warn-soft);
+  color: var(--text-2);
+  border-color: var(--border);
+  background: var(--bg-elevated);
 }
 
 .tsl-trace-kind-workflow {
-  color: var(--ink);
-  border-color: var(--line-strong);
+  color: var(--text-1);
+  border-color: var(--border-strong);
 }
 
 .tsl-trace-name {
@@ -994,7 +1011,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--tsl-fs-sm);
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-trace-dur {
@@ -1002,13 +1019,13 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-trace-bar-wrap {
   height: 3px;
   border-radius: 999px;
-  background: var(--line);
+  background: var(--border);
   overflow: hidden;
 }
 
@@ -1016,12 +1033,12 @@
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 15%, transparent);
+  background: var(--text-3);
   transition: width 0.2s ease;
 }
 
 .tsl-trace-bar-llm {
-  background: color-mix(in srgb, var(--tsl-run) 25%, transparent);
+  background: var(--text-2);
 }
 
 .tsl-trace-sub {
@@ -1031,13 +1048,13 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: var(--tsl-fs-xs);
-  color: var(--subtle);
+  color: var(--text-2);
 }
 
 .tsl-trace-foot {
   padding: 4px 12px 2px;
   font-size: var(--tsl-fs-xs);
-  color: var(--subtle);
+  color: var(--text-2);
 }
 
 /* ---------------------------------------------------------------- 任务板 */
@@ -1047,7 +1064,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px 8px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   flex-shrink: 0;
 }
 
@@ -1060,11 +1077,11 @@
 .tsl-board-head-title {
   font-size: var(--tsl-fs-md);
   font-weight: 700;
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-board-head-title .tsl-mono {
-  color: var(--muted);
+  color: var(--text-2);
   font-weight: 600;
 }
 
@@ -1091,31 +1108,31 @@
   flex-direction: column;
   gap: 4px;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-left-width: 2px;
   border-radius: var(--tsl-radius);
-  background: var(--surface);
+  background: var(--bg-surface);
 }
 
 .tsl-board-card-running {
-  border-left-color: var(--tsl-run);
-  background: var(--tsl-run-soft);
+  border-left-color: var(--text-1);
+  background-image: linear-gradient(var(--overlay-selected), var(--overlay-selected));
 }
 
 .tsl-board-card-failed {
-  border-left-color: var(--tsl-err);
+  border-left-color: var(--danger);
 }
 
 .tsl-board-card-blocked {
-  border-left-color: var(--tsl-warn);
+  border-left-color: var(--text-2);
 }
 
 .tsl-board-card-done {
-  border-left-color: var(--tsl-ok);
+  border-left-color: var(--text-2);
 }
 
 .tsl-board-card-cancelled {
-  border-left-color: var(--line-strong);
+  border-left-color: var(--border-strong);
 }
 
 .tsl-board-card-dim {
@@ -1140,7 +1157,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--tsl-fs-md);
-  color: var(--ink);
+  color: var(--text-1);
 }
 
 .tsl-board-row .tsl-chip {
@@ -1153,7 +1170,7 @@
   flex-wrap: wrap;
   gap: 6px;
   font-size: var(--tsl-fs-xs);
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .tsl-board-owner {
@@ -1161,11 +1178,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ink-secondary);
+  color: var(--text-1);
 }
 
 .tsl-board-rev {
-  color: var(--subtle);
+  color: var(--text-2);
 }
 
 .tsl-board-scope {
@@ -1175,17 +1192,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 5px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: var(--surface-subtle);
-  color: var(--muted);
+  background: var(--bg-elevated);
+  color: var(--text-2);
   font-size: 10px;
   line-height: 1.7;
 }
 
 .tsl-board-deps {
   font-size: var(--tsl-fs-xs);
-  color: var(--tsl-warn);
+  color: var(--text-2);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
   text-overflow: ellipsis;

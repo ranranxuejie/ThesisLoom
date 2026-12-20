@@ -75,7 +75,7 @@ func Default() Settings {
 		RetainRatio:    0.20,
 
 		FontScale: 1.05,
-		Theme:     "mono-light",
+		Theme:     "mono-dark",
 
 		AutoRemember:       true,
 		MemoryInjectLimit:  24,
@@ -167,8 +167,8 @@ func (s *Settings) Normalize() {
 	if s.FontScale > 1.8 {
 		s.FontScale = 1.8
 	}
-	if s.Theme != "mono-dark" {
-		s.Theme = "mono-light"
+	if s.Theme != "mono-dark" && s.Theme != "mono-light" {
+		s.Theme = d.Theme
 	}
 	if s.MemoryInjectLimit < 1 {
 		s.MemoryInjectLimit = d.MemoryInjectLimit

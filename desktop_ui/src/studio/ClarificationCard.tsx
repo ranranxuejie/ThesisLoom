@@ -149,9 +149,9 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
     <div
       style={{
         borderRadius: 16,
-        border: "1px solid var(--line)",
-        background: "var(--surface)",
-        boxShadow: "0 8px 28px rgba(0, 0, 0, 0.08)",
+        border: "1px solid var(--border)",
+        background: "var(--bg-surface)",
+        boxShadow: "var(--shadow-md)",
         padding: "14px 16px 12px",
         display: "flex",
         flexDirection: "column",
@@ -161,13 +161,13 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
       {/* Header: Question title + < step of total > */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 6 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-          <strong style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>{q.title}</strong>
+          <strong style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-1)" }}>{q.title}</strong>
           {q.type === "multi" && (
             <span className="tsl-chip" style={{ fontSize: 10.5, padding: "1px 6px" }}>多选</span>
           )}
         </div>
         {questions.length > 1 && (
-          <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0, fontSize: 12, color: "var(--ink-muted)" }}>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0, fontSize: 12, color: "var(--text-2)" }}>
             <button
               type="button"
               className="tsl-btn ghost"
@@ -215,8 +215,8 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
                 padding: "9px 12px",
                 borderRadius: 10,
                 cursor: busy ? "wait" : "pointer",
-                background: isSelected || isFocused ? "var(--surface-subtle, rgba(127,127,127,0.10))" : "transparent",
-                color: "var(--ink)",
+                background: isSelected || isFocused ? "var(--overlay-selected)" : "transparent",
+                color: "var(--text-1)",
                 fontSize: 13.5,
                 fontWeight: isSelected ? 600 : 400,
                 transition: "background 0.12s ease",
@@ -241,7 +241,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
                     style={{
                       border: "none",
                       background: "transparent",
-                      color: "var(--ink-muted)",
+                      color: "var(--text-2)",
                       cursor: "pointer",
                       fontSize: 12,
                       padding: "0 2px",
@@ -251,8 +251,8 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
                   </button>
                 )}
               </div>
-              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0, fontSize: 11.5, color: "var(--ink-muted)" }}>
-                {q.type === "multi" && isSelected && <span style={{ color: "var(--ink)", fontWeight: 700 }}>✓</span>}
+              <div style={{ display: "inline-flex", alignItems: "center", gap: 6, flexShrink: 0, fontSize: 11.5, color: "var(--text-2)" }}>
+                {q.type === "multi" && isSelected && <span style={{ color: "var(--text-1)", fontWeight: 700 }}>✓</span>}
                 {isFocused && <span style={{ opacity: 0.65 }}>↑ ↓</span>}
               </div>
             </div>
@@ -277,7 +277,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
             gap: 10,
             padding: "8px 12px",
             borderRadius: 10,
-            background: focusedRow === opts.length ? "var(--surface-subtle, rgba(127,127,127,0.10))" : "transparent",
+            background: focusedRow === opts.length ? "var(--overlay-selected)" : "transparent",
           }}
         >
           <span className="tsl-mono" style={{ opacity: 0.45, fontSize: 12.5, minWidth: 18 }}>
@@ -295,7 +295,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
               border: "none",
               outline: "none",
               background: "transparent",
-              color: "var(--ink)",
+              color: "var(--text-1)",
               fontSize: 13.5,
             }}
           />
@@ -312,7 +312,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
           style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, padding: "5px 10px" }}
         >
           <span>忽略</span>
-          <kbd style={{ fontSize: 10.5, padding: "1px 5px", borderRadius: 4, border: "1px solid var(--line)", opacity: 0.75 }}>ESC</kbd>
+          <kbd style={{ fontSize: 10.5, padding: "1px 5px", borderRadius: 4, border: "1px solid var(--border)", opacity: 0.75 }}>ESC</kbd>
         </button>
         {isLast ? (
           <button

@@ -37,33 +37,18 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
-    <style>
-      .tsl-boot-splash {
-        position: fixed; inset: 0; display: flex; flex-direction: column;
-        align-items: center; justify-content: center; gap: 14px;
-        background: #fafaf9; color: #18181b;
-        font-family: "Plus Jakarta Sans", "Noto Sans SC", system-ui, sans-serif;
-      }
-      @media (prefers-color-scheme: dark) {
-        .tsl-boot-splash { background: #111113; color: #f4f4f5; }
-      }
-      .tsl-boot-bar-wrap {
-        width: 240px; height: 4px; border-radius: 999px;
-        background: rgba(127, 127, 127, 0.2); overflow: hidden;
-      }
-      .tsl-boot-bar-fill {
-        height: 100%; width: 6%; border-radius: 999px;
-        background: currentColor; transition: width 0.22s ease-out;
-      }
-      .tsl-boot-meta {
-        display: flex; align-items: center; gap: 8px;
-        font-size: 12.5px; opacity: 0.78; min-height: 18px;
-      }
-      .tsl-boot-pct {
-        font-family: "JetBrains Mono", ui-monospace, monospace;
-        font-size: 12px; font-weight: 600; opacity: 0.9;
-      }
-    </style>
+    <script>
+      // 首屏前恢复用户已保存的亮色主题，避免启动兜底从暗色闪一下
+      (function () {
+        try {
+          if (localStorage.getItem("thesisloom:theme-mode") === "mono-light") {
+            document.documentElement.setAttribute("data-theme", "mono-light");
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="stylesheet" href="/src/tokens.css" />
+    <link rel="stylesheet" href="/src/base.css" />
   </head>
   <body>
     <div id="root">

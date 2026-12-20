@@ -210,7 +210,7 @@ export function AnnotationDrawer({
                   </button>
                   <span className={`tsl-chip ${st.tone}`}>{st.label}</span>
                 </div>
-                <div style={{ fontSize: 12.5, lineHeight: 1.55, color: "var(--ink)" }}>{a.comment}</div>
+                <div style={{ fontSize: 12.5, lineHeight: 1.55, color: "var(--text-1)" }}>{a.comment}</div>
                 {a.context_depth && (
                   <div className="tsl-ann-ctx-badge">
                     回看深度：{DEPTH_ZH[a.context_depth] || a.context_depth}
@@ -218,7 +218,7 @@ export function AnnotationDrawer({
                   </div>
                 )}
                 {a.ai_reply && (
-                  <div className="tsl-muted" style={{ fontSize: 12, lineHeight: 1.5, background: "var(--surface-subtle)", padding: "6px 8px", borderRadius: 6 }}>
+                  <div className="tsl-muted" style={{ fontSize: 12, lineHeight: 1.5, background: "var(--bg-elevated)", padding: "6px 8px", borderRadius: 6 }}>
                     AI 修订：{a.ai_reply}
                   </div>
                 )}

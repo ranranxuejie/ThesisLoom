@@ -31,7 +31,7 @@ export function LoginModal({ onSuccess }: { onSuccess: (username: string) => voi
   return (
     <div
       className="tsl-modal-backdrop"
-      style={{ zIndex: 200, background: "rgba(9, 9, 11, 0.58)", backdropFilter: "blur(6px)" }}
+      style={{ zIndex: 200, background: "var(--overlay-scrim)", backdropFilter: "blur(6px)" }}
     >
       <div
         className="tsl-modal tsl-login-card"
@@ -42,11 +42,11 @@ export function LoginModal({ onSuccess }: { onSuccess: (username: string) => voi
           display: "flex",
           flexDirection: "column",
           gap: 14,
-          background: "var(--surface)",
-          color: "var(--ink)",
-          border: "1px solid var(--line)",
+          background: "var(--bg-elevated)",
+          color: "var(--text-1)",
+          border: "1px solid var(--border)",
           borderRadius: 14,
-          boxShadow: "0 24px 64px rgba(0, 0, 0, 0.32)",
+          boxShadow: "var(--shadow-md)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -95,7 +95,11 @@ export function LoginModal({ onSuccess }: { onSuccess: (username: string) => voi
           />
         </div>
 
-        {err && <div style={{ color: "#c94a38", fontSize: 12.5 }}>{err}</div>}
+        {err && (
+          <div style={{ color: "var(--danger-ink)", borderLeft: "2px solid var(--danger)", paddingLeft: 8, fontSize: 12.5 }}>
+            {err}
+          </div>
+        )}
 
         <button className="tsl-btn primary" disabled={busy} onClick={() => void submit()} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
           {busy && <span className="tsl-spinner sm" />}
