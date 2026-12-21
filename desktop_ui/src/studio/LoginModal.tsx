@@ -112,7 +112,7 @@ export function LoginModal({ onSuccess }: { onSuccess: (username: string) => voi
       </form>
 
       <p className="tsl-public-auth-foot">
-        公网模式采用 BYOK：在浏览器本地配置自己的模型 API Key。新账号会自动获得一份可编辑的示例项目。
+        公网模式采用 BYOK：在浏览器本地配置自己的模型 API Key。新账号会自动获得一份只读示例项目，可复制为我的项目后编辑。
       </p>
     </PublicEntry>
   );

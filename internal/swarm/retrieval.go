@@ -206,6 +206,13 @@ func (m *Manager) verifySectionCitations(slug string, bb *Blackboard, sectionID,
 
 // VerifyAllCitations 重新核验所有已撰写章节的引用（画布「重新核验」按钮与导出前调用）。
 func (m *Manager) VerifyAllCitations(slug string) []CitationReport {
+	// 重新核验时顺便重建声明图，避免旧版切句器留下的碎片声明继续污染指标。
+	if _, err := m.WithBlackboard(slug, func(cur *Blackboard) error {
+		rebuildClaimsAndAudit(cur)
+		return nil
+	}); err != nil {
+		return nil
+	}
 	bb, err := LoadBlackboard(slug)
 	if err != nil || bb == nil {
 		return nil

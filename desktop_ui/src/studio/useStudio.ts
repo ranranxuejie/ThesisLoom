@@ -52,6 +52,7 @@ import type {
   MemoryRule,
   PaperMode,
   PlanStep,
+  ProjectPreset,
   ProjectSummary,
   RuntimeModelSettings,
   SectionHandoff,
@@ -539,13 +540,13 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           setLoadingWorkspace(false);
         }
       },
-      async createProject(name: string) {
+      async createProject(name: string, preset?: ProjectPreset) {
         const n = name.trim();
         if (!n) return;
         setBusyProject({ action: "copy", name: n });
         setLoadingWorkspace(true);
         try {
-          await openStudioProject(n);
+          await openStudioProject(n, preset);
           setProject(n);
           projectRef.current = n;
           setUploading([]);

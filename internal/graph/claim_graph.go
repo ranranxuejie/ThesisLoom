@@ -3,6 +3,7 @@ package graph
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -11,13 +12,18 @@ import (
 )
 
 type ClaimNode struct {
-	ID          string   `json:"id"`
-	SectionID   string   `json:"section_id"`
-	Statement   string   `json:"statement"`
-	ClaimType   string   `json:"claim_type"` // experimental | literature | general
-	Status      string   `json:"status"`     // verified | weak | unverified
-	Citations   []string `json:"citations,omitempty"`
-	EvidenceIDs []string `json:"evidence_ids,omitempty"`
+	ID        string `json:"id"`
+	SectionID string `json:"section_id"`
+	Statement string `json:"statement"`
+	ClaimType string `json:"claim_type"` // experimental | literature | general
+	Status    string `json:"status"`     // verified | weak | unverified
+	// EvidenceLevel records what the system actually established:
+	// citation_resolved = cite key matched a library card; material_overlap =
+	// numbers appear in supplied materials; unresolved = no matching source;
+	// unchecked = not evaluated yet. It does not imply semantic entailment.
+	EvidenceLevel string   `json:"evidence_level,omitempty"`
+	Citations     []string `json:"citations,omitempty"`
+	EvidenceIDs   []string `json:"evidence_ids,omitempty"`
 }
 
 type EvidenceNode struct {
@@ -36,7 +42,6 @@ type ClaimGraph struct {
 
 var (
 	citeBracketRe = regexp.MustCompile(`(?i)(?:\\cite\{([^}]+)\}|\[(?:cite:)?([a-zA-Z0-9_,\s-]+)\])`)
-	sentenceSplit = regexp.MustCompile(`[。！？.!?\n]+`)
 )
 
 func VerifySectionClaims(sectionID, content, rawMaterials string, cards []research.PaperCard) ([]ClaimNode, []EvidenceNode) {
@@ -71,11 +76,13 @@ func VerifySectionClaims(sectionID, content, rawMaterials string, cards []resear
 			claimType = "experimental"
 		}
 		status := "unverified"
+		level := "unchecked"
 		var evIDs []string
 
 		if claimType == "experimental" {
 			if overlapWithRaw(sent, rawMaterials) {
 				status = "verified"
+				level = "material_overlap"
 				evID := fmt.Sprintf("ev_raw_%s", cid)
 				if !evSeen[evID] {
 					evSeen[evID] = true
@@ -84,12 +91,13 @@ func VerifySectionClaims(sectionID, content, rawMaterials string, cards []resear
 						CiteKey:    "raw_materials",
 						PaperTitle: "User Experimental Results",
 						Excerpt:    truncateStr(sent, 160),
-						Relation:   "SUPPORTS",
+						Relation:   "MATERIAL_OVERLAP",
 					})
 				}
 				evIDs = append(evIDs, evID)
 			} else {
 				status = "weak"
+				level = "unresolved"
 			}
 		}
 		for _, ck := range cites {
@@ -99,6 +107,7 @@ func VerifySectionClaims(sectionID, content, rawMaterials string, cards []resear
 			}
 			if ok {
 				status = "verified"
+				level = "citation_resolved"
 				evID := "ev_" + card.CiteKey
 				if !evSeen[evID] {
 					evSeen[evID] = true
@@ -107,15 +116,18 @@ func VerifySectionClaims(sectionID, content, rawMaterials string, cards []resear
 						CiteKey:    card.CiteKey,
 						PaperTitle: card.Title,
 						Excerpt:    truncateStr(card.KeyFindings, 200),
-						Relation:   "SUPPORTS",
+						Relation:   "SOURCE_BOUND",
 					})
 				}
 				evIDs = append(evIDs, evID)
 			}
 		}
+		if len(cites) > 0 && level != "citation_resolved" {
+			level = "unresolved"
+		}
 		claims = append(claims, ClaimNode{
 			ID: cid, SectionID: sectionID, Statement: truncateStr(sent, 240),
-			ClaimType: claimType, Status: status, Citations: cites, EvidenceIDs: evIDs,
+			ClaimType: claimType, Status: status, EvidenceLevel: level, Citations: cites, EvidenceIDs: evIDs,
 		})
 	}
 	return claims, evidences
@@ -125,7 +137,21 @@ func RebuildGraph(sections map[string]string, rawMaterials string, cards []resea
 	var allClaims []ClaimNode
 	var allEvidences []EvidenceNode
 	seenEv := make(map[string]bool)
-	for secID, text := range sections {
+	sectionIDs := make([]string, 0, len(sections))
+	for secID := range sections {
+		sectionIDs = append(sectionIDs, secID)
+	}
+	// Claim IDs are used by the UI and tests; keep them deterministic even
+	// though sections arrive as a map.
+	sort.SliceStable(sectionIDs, func(i, j int) bool {
+		ri, rj := sectionOrderRank(sectionIDs[i]), sectionOrderRank(sectionIDs[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return sectionIDs[i] < sectionIDs[j]
+	})
+	for _, secID := range sectionIDs {
+		text := sections[secID]
 		cs, evs := VerifySectionClaims(secID, text, rawMaterials, cards)
 		allClaims = append(allClaims, cs...)
 		for _, ev := range evs {
@@ -139,6 +165,27 @@ func RebuildGraph(sections map[string]string, rawMaterials string, cards []resea
 		Claims:    allClaims,
 		Evidences: allEvidences,
 		UpdatedAt: time.Now().Format("2006-01-02T15:04:05Z07:00"),
+	}
+}
+
+func sectionOrderRank(id string) int {
+	switch strings.ToLower(strings.TrimSpace(id)) {
+	case "abstract", "摘要":
+		return 0
+	case "intro", "introduction", "引言":
+		return 1
+	case "related", "related_work", "相关工作":
+		return 2
+	case "method", "methods", "方法":
+		return 3
+	case "experiments", "experiment", "实验":
+		return 4
+	case "discussion", "讨论":
+		return 5
+	case "conclusion", "结论":
+		return 6
+	default:
+		return 50
 	}
 }
 

@@ -263,6 +263,7 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
 				return
 			}
+			writeProjectPreset(scoped, asStr(payload["preset"]))
 			writeJSON(w, 200, map[string]any{
 				"ok":           true,
 				"project_name": auth.DisplaySlug(user, scoped),
@@ -274,6 +275,7 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 			writeJSON(w, 400, map[string]any{"ok": false, "message": err.Error()})
 			return
 		}
+		writeProjectPreset(name, asStr(payload["preset"]))
 		writeJSON(w, 200, map[string]any{"ok": true, "project_name": name, "project_root": paths.GetActiveProjectRoot()})
 	case "/api/project/trash":
 		pn := strings.TrimSpace(asStr(payload["project_name"]))

@@ -7,8 +7,8 @@ export const PUBLIC_FAQ = [
     a: "ThesisLoom 不是一次性吐出全文。它把材料、引用、批注、审稿和导出放在同一个工作台里，写作过程可观察，修改可以逐条确认。",
   },
   {
-    q: "支持哪些材料和导出格式？",
-    a: "支持上传 PDF、Word、PPT、Excel、Markdown、LaTeX、BibTeX；支持导出 Word、LaTeX、PDF、Markdown、BibTeX 与 Rebuttal。实际可选格式以当前模板和导出界面为准。",
+      q: "支持哪些材料和导出格式？",
+      a: "支持上传 PDF、Word、PPT、Excel、Markdown、LaTeX、BibTeX；支持导出 Markdown、BibTeX，以及标为 Beta 的 Word、LaTeX、HTML 预览与 Rebuttal；服务端 PDF 暂不可用。实际可选格式以导出界面为准。",
   },
   {
     q: "公网模式的 API Key 如何配置？",
@@ -61,7 +61,7 @@ export function PublicEntry({ children }: { children: ReactNode }) {
               <article>
                 <span className="tsl-public-index">C</span>
                 <h3>按期刊交付</h3>
-                <p>动态期刊模板，导出 Word、LaTeX、PDF、Markdown、BibTeX、Rebuttal 等格式。</p>
+                <p>动态期刊模板；Markdown 稳定导出，Word、LaTeX、HTML 预览等格式以 Beta 提供并明确标注限制。</p>
               </article>
             </div>
           </section>

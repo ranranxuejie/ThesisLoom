@@ -131,11 +131,15 @@ func bootstrapBlackboard(slug string) *Blackboard {
 	inputsDir := filepath.Join(projDir, "inputs")
 	title := ""
 	rawMat := ""
+	preset := ""
 	if b, err := os.ReadFile(filepath.Join(inputsDir, "inputs.json")); err == nil {
 		var m map[string]any
 		if json.Unmarshal(b, &m) == nil {
 			if t, _ := m["topic"].(string); strings.TrimSpace(t) != "" {
 				title = strings.TrimSpace(t)
+			}
+			if p, _ := m["paper_preset"].(string); strings.TrimSpace(p) != "" {
+				preset = strings.TrimSpace(p)
 			}
 		}
 	}
@@ -153,13 +157,14 @@ func bootstrapBlackboard(slug string) *Blackboard {
 		Mode:             ModeDrafting,
 		RawMaterials:     strings.TrimSpace(rawMat),
 		ProfileOverride:  profile.WritingProfile{TerminologyGlossary: map[string]string{}},
-		Sections:         defaultSections(),
+		Sections:         defaultSectionsForPreset(preset),
 		ClaimGraph:       graph.ClaimGraph{UpdatedAt: nowISO()},
 		ConstraintLedger: ctxeng.NewConstraintLedger(),
 		ContextState:     ContextMetrics{BudgetTokens: 24000},
 		UpdatedAt:        nowISO(),
 	}
 	ensureBlackboardDefaults(bb)
+	applyPresetToBlackboard(bb, preset)
 	return bb
 }
 

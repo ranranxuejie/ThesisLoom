@@ -13,6 +13,7 @@ import type {
   MemoryRule,
   PaperMode,
   PlanStep,
+  ProjectPreset,
   ProjectSummary,
   RuntimeModelSettings,
   SectionHandoff,
@@ -78,7 +79,7 @@ export interface StudioActions {
   retryLast: () => Promise<void>;
   cancel: () => void;
   switchProject: (name: string) => Promise<void>;
-  createProject: (name: string) => Promise<void>;
+  createProject: (name: string, preset?: ProjectPreset) => Promise<void>;
   copyDemoProject: (name: string) => Promise<boolean>;
   deleteProject: (name: string) => Promise<void>;
   setMode: (mode: PaperMode) => Promise<void>;

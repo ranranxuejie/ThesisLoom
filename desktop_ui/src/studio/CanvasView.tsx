@@ -466,10 +466,10 @@ export function CanvasView({ model }: { model: StudioModel }) {
             </button>
           ) : groundingPct < 100 ? (
             <button className="tsl-chip warn" title="部分引用未能完全落地，点击查看详情" onClick={() => actions.setView("evidence")}>
-              引用落地 {groundingPct}%
+               引文可解析 {groundingPct}%
             </button>
           ) : (
-            <span className="tsl-chip ok">引用落地 100%</span>
+            <span className="tsl-chip ok">引文可解析 100%</span>
           )}
           {pendingPatches.length > 0 && (
             <button

@@ -528,7 +528,7 @@ export function PaperPreview({
         <div className="tsl-pp-cite-popover" role="dialog" aria-label="文献引用详情">
           <div className="tsl-pp-cite-pop-head">
             <span className={`tsl-chip ${selectedCard ? "ok" : "warn"}`}>
-              [{activeCite}] {selectedCard ? "已核验文献" : "未在文献库中找到"}
+              [{activeCite}] {selectedCard ? "文献库条目" : "未在文献库中找到"}
             </span>
             <button type="button" className="tsl-btn ghost tsl-doc-tool" onClick={() => setActiveCite(null)}>
               ✕

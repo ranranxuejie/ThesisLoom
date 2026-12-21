@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { renameProject } from "./api";
 import type { LeftSidebarProps } from "./contract";
-import type { ProjectSummary } from "./types";
+import type { ProjectPreset, ProjectSummary } from "./types";
 
 const PIN_KEY = "thesisloom:pinned-projects";
 function loadPinned(): string[] {
@@ -41,6 +41,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const [renameBusy, setRenameBusy] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newPreset, setNewPreset] = useState<ProjectPreset>("zh_thesis");
   const busyProject = state.busyProject;
 
   useEffect(() => {
@@ -103,7 +104,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
     if (!name) return;
     setCreating(false);
     setNewName("");
-    void actions.createProject(name);
+    void actions.createProject(name, newPreset);
   };
 
   const submitRename = async (oldName: string) => {
@@ -133,6 +134,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
   const onNew = () => {
     setCreating((v) => !v);
     setNewName("");
+    setNewPreset("zh_thesis");
   };
 
   if (collapsed) {
@@ -186,22 +188,36 @@ export function LeftSidebar(props: LeftSidebarProps) {
         </div>
 
         {creating && (
-          <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
-            <input
-              className="tsl-input"
-              style={{ flex: 1, fontSize: 12, padding: "4px 6px" }}
-              placeholder="输入项目名（英文/数字/下划线）"
-              value={newName}
-              autoFocus
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitCreate();
-                if (e.key === "Escape") setCreating(false);
-              }}
-            />
-            <button className="tsl-btn primary" style={{ padding: "4px 8px", fontSize: 12 }} onClick={submitCreate}>
-              创建
-            </button>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 8 }}>
+            <div style={{ display: "flex", gap: 4 }}>
+              <input
+                className="tsl-input"
+                style={{ flex: 1, fontSize: 12, padding: "4px 6px" }}
+                placeholder="输入项目名（英文/数字/下划线）"
+                value={newName}
+                autoFocus
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitCreate();
+                  if (e.key === "Escape") setCreating(false);
+                }}
+              />
+              <button className="tsl-btn primary" style={{ padding: "4px 8px", fontSize: 12 }} onClick={submitCreate}>
+                创建
+              </button>
+            </div>
+            <select
+              className="tsl-select"
+              aria-label="论文预设"
+              style={{ fontSize: 12, padding: "4px 6px" }}
+              value={newPreset}
+              onChange={(e) => setNewPreset(e.target.value as ProjectPreset)}
+            >
+              <option value="zh_thesis">中文学位论文</option>
+              <option value="zh_journal">中文期刊论文</option>
+              <option value="en_ieee">IEEE 英文论文</option>
+              <option value="blank">空白项目</option>
+            </select>
           </div>
         )}
 
@@ -329,7 +345,7 @@ export function LeftSidebar(props: LeftSidebarProps) {
             <span className={`tsl-kpi-value ${grounding !== null && grounding < 100 ? "warn" : "ok"}`}>
               {grounding === null ? "—" : `${grounding}%`}
             </span>
-            <span className="tsl-kpi-label">引用落地</span>
+            <span className="tsl-kpi-label">引文可解析</span>
           </button>
         </div>
       </div>

@@ -12,6 +12,7 @@ import {
   type ModelRoutingPayload,
   type PaperMetadata,
   type PaperMode,
+  type ProjectPreset,
   type RuntimeModelSettings,
   type Standard,
   type StandardMeta,
@@ -86,8 +87,11 @@ export function fetchWorkspace(project?: string): Promise<StudioWorkspacePayload
   return getJSON(`/api/v3/workspace${project ? `?${q(project)}` : ""}`);
 }
 
-export function openStudioProject(projectName: string) {
-  return postJSON<{ ok: boolean; project_name: string }>(`/api/project/open`, { project_name: projectName });
+export function openStudioProject(projectName: string, preset?: ProjectPreset) {
+  return postJSON<{ ok: boolean; project_name: string }>(`/api/project/open`, {
+    project_name: projectName,
+    ...(preset ? { preset } : {}),
+  });
 }
 
 export function trashStudioProject(projectName: string) {

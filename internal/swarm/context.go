@@ -402,7 +402,8 @@ func (m *Manager) buildLeadContext(
 	projectMemory := m.renderProjectMemory(slug)
 	episodicBlock := renderEpisodicBlock(bb, userText, settings.EpisodicInjectTopN)
 	attBlock, _ := attach.NewStore(slug).ContextBlock(bb.ActiveAttachments, userText, settings.AttachmentTokens)
-	standardsBlock, _ := standards.NewStore().RenderPromptBlock(settings.StandardsTokens)
+	standardCategories := standardCategoriesForText(bb.Mode, userText)
+	standardsBlock, _ := standards.NewStore().RenderPromptBlockForCategories(settings.StandardsTokens, standardCategories...)
 
 	secs := m.buildPromptSections(bb, eff, bb.Mode, ledger, memoryBlock, projectMemory, episodicBlock, attBlock, standardsBlock, evidence, leadToolNames())
 	rebuild := bb.PromptCommit == nil || len(bb.PromptCommit.Sections) == 0 || len(bb.PromptLog) > maxPromptLogMessages

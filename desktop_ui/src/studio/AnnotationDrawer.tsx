@@ -293,7 +293,7 @@ export function AnnotationDrawer({
               <div className="tsl-doc-diff-head">
                 <strong>{r.section_id}</strong>
                 <span className={`tsl-chip ${r.passed ? "ok" : "warn"}`}>
-                  {r.total_citations === 0 ? "无引用" : `落地率 ${(r.grounding_rate * 100).toFixed(1)}%`}
+                  {r.total_citations === 0 ? "无引用" : `引文可解析率 ${(r.grounding_rate * 100).toFixed(1)}%`}
                 </span>
               </div>
               <div className="tsl-muted">

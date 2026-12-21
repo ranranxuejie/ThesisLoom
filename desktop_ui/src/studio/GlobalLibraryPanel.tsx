@@ -100,7 +100,7 @@ export function GlobalLibraryPanel({
       </div>
 
       {papers.length === 0 ? (
-        <div className="studio-muted">全局文献库暂无条目。点击上方「沉淀本项目文献」即可把当前项目已核验文献长期保存。</div>
+        <div className="studio-muted">全局文献库暂无条目。点击上方「沉淀本项目文献」即可把当前项目已绑定文献长期保存。</div>
       ) : (
         papers.map((p) => (
           <div key={p.cite_key} className="studio-card">

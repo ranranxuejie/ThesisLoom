@@ -293,13 +293,27 @@ func stripHTMLToText(html string) string {
 
 // RenderPromptBlock 把启用的规范渲染成提示块；按总预算动态分配，避免长规范在预算充裕时被腰斩。
 func (s *Store) RenderPromptBlock(budgetTokens int) (string, []string) {
+	return s.renderPromptBlock(budgetTokens, nil)
+}
+
+// RenderPromptBlockForCategories 只注入与当前任务相关的规范类别。
+// 例如普通对话/撰写不必每轮携带完整的改稿审稿框架，审稿时再加载 revision。
+func (s *Store) RenderPromptBlockForCategories(budgetTokens int, categories ...string) (string, []string) {
+	return s.renderPromptBlock(budgetTokens, categories)
+}
+
+func (s *Store) renderPromptBlock(budgetTokens int, categories []string) (string, []string) {
 	if budgetTokens <= 0 {
 		budgetTokens = 6000
+	}
+	allowed := make(map[string]bool, len(categories))
+	for _, category := range categories {
+		allowed[strings.TrimSpace(category)] = true
 	}
 	items := s.List()
 	var enabled []Standard
 	for _, it := range items {
-		if it.Enabled {
+		if it.Enabled && (len(allowed) == 0 || allowed[it.Category]) {
 			enabled = append(enabled, it)
 		}
 	}

@@ -11,7 +11,7 @@ import { AttachmentsView } from "./AttachmentsView";
 import { SettingsView } from "./SettingsView";
 import { StandardsView } from "./StandardsView";
 import { shellAction } from "./shell";
-import type { ModelRouting, StudioView } from "./types";
+import type { ModelRouting, ProjectPreset, StudioView } from "./types";
 
 const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string }> = [
   { id: "chat", label: "对话", hint: "对话与人机协作主界面（Ctrl+1）" },
@@ -45,6 +45,7 @@ export function AppShell({
   const [moreOpen, setMoreOpen] = useState(false);
   const [newProjOpen, setNewProjOpen] = useState(false);
   const [newProjDraft, setNewProjDraft] = useState("");
+  const [newProjPreset, setNewProjPreset] = useState<ProjectPreset>("zh_thesis");
   const [copyOpen, setCopyOpen] = useState(false);
   const [copyName, setCopyName] = useState("my_paper");
   const [copyBusy, setCopyBusy] = useState(false);
@@ -117,6 +118,7 @@ export function AppShell({
 
   const onNewProject = useCallback(() => {
     setNewProjDraft("");
+    setNewProjPreset("zh_thesis");
     setNewProjOpen(true);
   }, []);
 
@@ -125,8 +127,8 @@ export function AppShell({
     if (!nm) return;
     setNewProjOpen(false);
     setNewProjDraft("");
-    void actions.createProject(nm);
-  }, [newProjDraft, actions]);
+    void actions.createProject(nm, newProjPreset);
+  }, [newProjDraft, newProjPreset, actions]);
 
   const submitCopyProject = useCallback(async () => {
     const name = copyName.trim();
@@ -659,6 +661,20 @@ export function AppShell({
                 if (e.key === "Escape") setNewProjOpen(false);
               }}
             />
+            <label className="studio-muted" style={{ fontSize: 12 }}>
+              论文预设
+              <select
+                className="tsl-select"
+                style={{ width: "100%", marginTop: 6 }}
+                value={newProjPreset}
+                onChange={(e) => setNewProjPreset(e.target.value as ProjectPreset)}
+              >
+                <option value="zh_thesis">中文学位论文（中文骨架 + GB/T 7714）</option>
+                <option value="zh_journal">中文期刊论文（中文骨架 + GB/T 7714）</option>
+                <option value="en_ieee">IEEE 英文论文（英文 IMRaD）</option>
+                <option value="blank">空白项目（自行搭建结构）</option>
+              </select>
+            </label>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <button type="button" className="tsl-btn ghost" onClick={() => setNewProjOpen(false)}>
                 取消

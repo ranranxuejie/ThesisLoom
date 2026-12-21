@@ -202,7 +202,8 @@ func (m *Manager) BuildWriterPack(slug string, goal string, attachmentIDs []stri
 	if block, _ := attach.NewStore(slug).ContextBlock(ids, goal, settings.AttachmentTokens); block != "" {
 		pack.Attachments = block
 	}
-	if block, _ := standards.NewStore().RenderPromptBlock(settings.StandardsTokens); block != "" {
+	standardCategories := standardCategoriesForText(bb.Mode, goal)
+	if block, _ := standards.NewStore().RenderPromptBlockForCategories(settings.StandardsTokens, standardCategories...); block != "" {
 		pack.Standards = block
 	}
 	var memParts []string

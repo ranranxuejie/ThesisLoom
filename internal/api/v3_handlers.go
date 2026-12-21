@@ -59,6 +59,11 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 		user := auth.UsernameFromRequest(r)
 		origin := projectOrigin(slug)
 		readonly := auth.IsPublicMode() && origin == "demo"
+		// These are internal prompt-assembly artifacts, never rendered by the
+		// client. Sending them made every workspace poll much larger and leaked
+		// the full system prompt to every browser.
+		bb.PromptLog = nil
+		bb.PromptCommit = nil
 		writeJSON(w, 200, map[string]any{
 			"ok":                true,
 			"project":           auth.DisplaySlug(user, slug),

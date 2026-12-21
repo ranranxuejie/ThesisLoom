@@ -3,7 +3,7 @@ import { addManualPaper, exportDownloadUrl, runSectionCopilot, triggerStudioActi
 import { GlobalLibraryPanel } from "./GlobalLibraryPanel";
 import { MetadataTemplatePanel } from "./MetadataTemplatePanel";
 import type { Readiness } from "./readiness";
-import type { Blackboard, RuntimeModelSettings, StudioView } from "./types";
+import type { Blackboard, ClaimNode, RuntimeModelSettings, StudioView } from "./types";
 
 interface SubProps {
   bb: Blackboard;
@@ -21,11 +21,19 @@ interface EvidenceProps {
   onOpenView?: (view: StudioView) => void;
 }
 
-const CLAIM_STATUS_META: Record<string, { label: string; tone: string }> = {
-  verified: { label: "已核验", tone: "ok" },
-  weak: { label: "证据较弱", tone: "warn" },
-  unverified: { label: "未核验", tone: "err" },
+const CLAIM_LEVEL_META: Record<string, { label: string; tone: string }> = {
+  citation_resolved: { label: "引文已解析", tone: "ok" },
+  material_overlap: { label: "数值已见材料", tone: "ok" },
+  unresolved: { label: "未找到来源", tone: "warn" },
+  unchecked: { label: "未检查", tone: "" },
 };
+
+function claimEvidenceLevel(c: ClaimNode): string {
+  if (c.evidence_level) return c.evidence_level;
+  if (c.status === "verified") return c.claim_type === "experimental" ? "material_overlap" : "citation_resolved";
+  if (c.status === "weak") return "unresolved";
+  return "unchecked";
+}
 
 const CLAIM_TYPE_ZH: Record<string, string> = {
   experimental: "实验",
@@ -76,9 +84,9 @@ export function EvidenceView({ bb, onRefresh, onToast }: EvidenceProps) {
     ? cards.filter((p) => `${p.title} ${p.authors} ${p.cite_key} ${p.venue}`.toLowerCase().includes(q))
     : cards;
 
-  const verifiedCount = claims.filter((c) => c.status === "verified").length;
-  const weakCount = claims.filter((c) => c.status === "weak").length;
-  const unverifiedCount = claims.filter((c) => c.status === "unverified").length;
+  const boundCount = claims.filter((c) => ["citation_resolved", "material_overlap"].includes(claimEvidenceLevel(c))).length;
+  const unresolvedCount = claims.filter((c) => claimEvidenceLevel(c) === "unresolved").length;
+  const uncheckedCount = claims.filter((c) => claimEvidenceLevel(c) === "unchecked").length;
 
   const handleVerify = async () => {
     setVerifying(true);
@@ -134,9 +142,14 @@ export function EvidenceView({ bb, onRefresh, onToast }: EvidenceProps) {
               证据与参考文献库（{cards.length} 篇文献 · {claims.length} 条声明 · {evidences.length} 条绑定证据）
             </strong>
             <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-              <span className="tsl-chip ok">已核验 {verifiedCount}</span>
-              {weakCount > 0 && <span className="tsl-chip warn">证据较弱 {weakCount}</span>}
-              {unverifiedCount > 0 && <span className="tsl-chip err">未核验 {unverifiedCount}</span>}
+              <span
+                className="tsl-chip ok"
+                title="仅表示引用标识能匹配到文献库条目，或数值能在材料中找到；不代表语义蕴含已核验。"
+              >
+                已绑定来源 {boundCount}
+              </span>
+              {unresolvedCount > 0 && <span className="tsl-chip warn">未找到来源 {unresolvedCount}</span>}
+              {uncheckedCount > 0 && <span className="tsl-chip">未检查 {uncheckedCount}</span>}
             </div>
           </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -226,7 +239,8 @@ export function EvidenceView({ bb, onRefresh, onToast }: EvidenceProps) {
         <div key={`panel-claims-${tab}`} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           {activeClaims.length === 0 && <div className="studio-muted">该分类下暂未检测到声明。</div>}
           {activeClaims.map((c, idx) => {
-            const st = CLAIM_STATUS_META[c.status] || { label: c.status, tone: "" };
+            const level = claimEvidenceLevel(c);
+            const st = CLAIM_LEVEL_META[level] || { label: level, tone: "" };
             return (
               <div key={`claim-${idx}-${c.id}`} className="studio-card">
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>

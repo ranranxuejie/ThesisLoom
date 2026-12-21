@@ -3,40 +3,96 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ThesisLoom</title>
-    <meta name="description" content="ThesisLoom is an AI-native academic paper writing and peer-review workbench. Draft evidence-grounded STEM manuscripts from code and experimental data, translate English-Chinese side by side, annotate inline, generate publication figures, and export journal-ready papers." />
-    <meta name="keywords" content="ThesisLoom, AI academic writing, scientific paper copilot, research paper assistant, bilingual thesis editor, AI peer review, LaTeX paper generator, academic figure generation, BYOK" />
+    <title>ThesisLoom — AI 论文写作、审稿与科研绘图工作台</title>
+    <meta name="description" content="ThesisLoom 是面向科研人员的 AI 论文写作工作台：从代码、实验数据和文献出发，完成分节起草、中英对照翻译、划词批注、多智能体审稿、引用核验、出版级科研绘图与期刊格式导出。公网模式支持 BYOK 自带模型密钥。" />
+    <meta name="keywords" content="AI 论文写作, AI 学术写作, 论文写作工具, 英文论文翻译, 中英对照翻译, AI 论文润色, 论文审稿助手, 引用核验, 科研绘图, LaTeX 论文模板, Word 论文导出, BYOK" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
     <link rel="canonical" href="https://thesisloom.me/" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:site_name" content="ThesisLoom" />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://thesisloom.me/" />
-    <meta property="og:title" content="ThesisLoom — AI Academic Paper Writing & Peer-Review Workbench" />
-    <meta property="og:description" content="Evidence-grounded academic manuscript drafting, bilingual English-Chinese canvas, interactive inline annotations, multi-agent peer review, and publication-grade figure generation." />
+    <meta property="og:title" content="ThesisLoom — AI 论文写作、审稿与科研绘图工作台" />
+    <meta property="og:description" content="从实验证据到投稿稿件：AI 论文写作、中英对照、划词批注、多智能体审稿、引用核验与期刊格式导出。" />
+    <meta property="og:image" content="https://thesisloom.me/thesisloom.png" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="ThesisLoom — AI Academic Paper Writing Workbench" />
-    <meta name="twitter:description" content="Turn experimental data and code into journal-ready manuscripts with bilingual review, inline annotations, and multi-agent peer review." />
+    <meta name="twitter:title" content="ThesisLoom — AI 论文写作、审稿与科研绘图工作台" />
+    <meta name="twitter:description" content="从实验证据到投稿稿件：AI 论文写作、中英对照、划词批注、多智能体审稿、引用核验与期刊格式导出。" />
+    <meta name="twitter:image" content="https://thesisloom.me/thesisloom.png" />
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "SoftwareApplication",
-        "name": "ThesisLoom",
-        "url": "https://thesisloom.me/",
-        "applicationCategory": "EducationalApplication",
-        "operatingSystem": "Web, Windows",
-        "description": "AI-native academic paper writing and peer-review workbench supporting evidence-grounded drafting from code and experimental data, bilingual English-Chinese parallel translation, interactive inline annotations, publication figure generation, and BYOK privacy.",
-        "featureList": [
-          "Evidence-grounded academic manuscript drafting",
-          "Context-aware English-Chinese bilingual paper canvas",
-          "Interactive inline annotations with long-context AI revision",
-          "Multi-agent peer review and citation verification",
-          "Publication-grade Python scientific figure generation",
-          "Privacy-first BYOK multi-user workspace"
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://thesisloom.me/#software",
+            "name": "ThesisLoom",
+            "url": "https://thesisloom.me/",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Web, Windows",
+            "inLanguage": "zh-CN",
+            "sameAs": [
+              "https://github.com/ranranxuejie/ThesisLoom"
+            ],
+            "description": "ThesisLoom 是面向科研人员的 AI 论文写作工作台：从代码、实验数据和文献出发，完成分节起草、中英对照翻译、划词批注、多智能体审稿、引用核验、出版级科研绘图与期刊格式导出。",
+            "featureList": [
+              "从代码、实验数据与文献生成可溯源的结构化论文初稿",
+              "上下文感知的英中双语对照论文画布",
+              "划词批注、逐条 Diff 与长上下文修订",
+              "多智能体审稿、引用核验与数值一致性检查",
+              "出版级 Python 科研绘图",
+              "动态期刊模板与 Word、LaTeX、PDF、Markdown、BibTeX、Rebuttal 导出",
+              "公网多用户模式下的 BYOK 与账号项目隔离"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://thesisloom.me/#website",
+            "url": "https://thesisloom.me/",
+            "name": "ThesisLoom",
+            "inLanguage": "zh-CN",
+            "about": {
+              "@id": "https://thesisloom.me/#software"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://thesisloom.me/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "ThesisLoom 和直接用聊天机器人写论文有什么区别？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "ThesisLoom 不是一次性吐出全文。它把材料、引用、批注、审稿和导出放在同一个工作台里，写作过程可观察，修改可以逐条确认。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "支持哪些材料和导出格式？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "支持上传 PDF、Word、PPT、Excel、Markdown、LaTeX、BibTeX；支持导出 Word、LaTeX、PDF、Markdown、BibTeX 与 Rebuttal。实际可选格式以当前模板和导出界面为准。"
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "公网模式的 API Key 如何配置？",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "公网模式采用 BYOK（自带模型密钥）。你在模型设置中配置自己的 API Key，密钥保存在浏览器本地，项目按账号隔离。"
+                }
+              }
+            ]
+          }
         ]
       }
     </script>
     <link rel="icon" type="image/png" href="/thesisloom.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <script>
       // 首屏前恢复用户已保存的亮色主题，避免启动兜底从暗色闪一下
       (function () {
@@ -46,9 +102,10 @@
           }
         } catch (e) {}
       })();
-    </script>
-    <script type="module" crossorigin src="/assets/index-_WkYJaLM.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-C8ywPzWp.css">
+    </script>
+
+    <script type="module" crossorigin src="/assets/index-C2NQHLb4.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DbjjnO6r.css">
   </head>
   <body>
     <div id="root">
@@ -91,6 +148,13 @@
           if (nextIdx !== idx && msgEl) { idx = nextIdx; msgEl.textContent = msgs[idx]; }
         }, 220);
       })();
-    </script>
+    </script>
+    <noscript>
+      <main class="tsl-noscript">
+        <h1>ThesisLoom — AI 论文写作工作台</h1>
+        <p>ThesisLoom 面向科研人员，从代码、实验数据和文献出发，支持分节起草、中英对照、划词批注、多智能体审稿、引用核验、出版级科研绘图与期刊格式导出。</p>
+        <p>请启用 JavaScript 登录工作台，或查看 <a href="https://thesisloom.me/llms.txt">ThesisLoom 产品说明</a>。</p>
+      </main>
+    </noscript>
   </body>
 </html>

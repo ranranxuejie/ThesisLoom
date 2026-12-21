@@ -267,7 +267,7 @@ export function ContextPanel({ model }: { model: StudioModel }) {
               <div className="tsl-ctx-kv">
                 <span className="tsl-ctx-kv-label">核验章节</span>
                 <span className="tsl-ctx-kv-value">{reports.length}</span>
-                <span className="tsl-ctx-kv-label">平均落地率</span>
+                <span className="tsl-ctx-kv-label">平均引文可解析率</span>
                 <span className="tsl-ctx-kv-value">{(avgGrounding * 100).toFixed(1)}%</span>
                 <span className="tsl-ctx-kv-label">幽灵引用</span>
                 <span className={`tsl-ctx-kv-value ${ghostTotal > 0 ? "tsl-ctx-flag-err" : ""}`}>

@@ -2,6 +2,7 @@
 // 与 internal/swarm/types.go 一一对应，改动需两边同步。
 
 export type PaperMode = "drafting" | "revision" | "polish";
+export type ProjectPreset = "zh_thesis" | "zh_journal" | "en_ieee" | "blank";
 export type ThemeMode = "mono-light" | "mono-dark";
 export type StudioView =
   | "chat"
@@ -105,6 +106,7 @@ export interface ClaimNode {
   statement: string;
   claim_type: string;
   status: "verified" | "weak" | "unverified";
+  evidence_level?: "citation_resolved" | "material_overlap" | "unresolved" | "unchecked" | string;
   citations?: string[];
   evidence_ids?: string[];
 }
