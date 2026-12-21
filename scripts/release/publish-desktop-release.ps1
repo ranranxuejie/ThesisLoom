@@ -65,51 +65,53 @@ if ($LASTEXITCODE -ne 0 -or $origin -notmatch "github\.com") {
     Fail "git remote 'origin' must point to GitHub."
 }
 
-$npmCmd = Get-Command "npm.cmd" -ErrorAction SilentlyContinue
-if (-not $npmCmd) {
-    $npmCmd = Get-Command "npm" -ErrorAction SilentlyContinue
-}
-if (-not $npmCmd) {
-    Fail "Required command not found: npm"
-}
-$npm = $npmCmd.Source
-
-$go = Get-Command "go" -ErrorAction SilentlyContinue
-if (-not $go) {
-    Fail "Required command not found: go"
-}
-
-$sourcePaths = @(
-    "desktop_ui/src",
-    "desktop_ui/public",
-    "desktop_ui/index.html",
-    "desktop_ui/package.json",
-    "desktop_ui/package-lock.json",
-    "desktop_ui/vite.config.ts",
-    "desktop_ui/tsconfig.json",
-    "desktop_ui/scripts",
-    "cmd",
-    "internal",
-    "launcher/Program.cs",
-    "launcher/ShellForm.cs",
-    "launcher/webview2",
-    "scripts/build_go_exe.ps1",
-    "assets.go",
-    "go.mod",
-    "go.sum",
-    "Thesisloom.ico"
-)
-
-$dirtySource = @(& $git status --porcelain --untracked-files=all -- @sourcePaths 2>$null)
-if ($LASTEXITCODE -ne 0) {
-    Fail "Could not inspect git status."
-}
-if ($dirtySource.Count -gt 0) {
-    if (-not $AllowDirtySource) {
-        Write-Host ($dirtySource -join "`n")
-        Fail "Build inputs are dirty. Commit or stash them, or pass -AllowDirtySource."
+if (-not $SkipBuild) {
+    $npmCmd = Get-Command "npm.cmd" -ErrorAction SilentlyContinue
+    if (-not $npmCmd) {
+        $npmCmd = Get-Command "npm" -ErrorAction SilentlyContinue
     }
-    Write-Warning "Building from a dirty source tree because -AllowDirtySource was supplied."
+    if (-not $npmCmd) {
+        Fail "Required command not found: npm"
+    }
+    $npm = $npmCmd.Source
+
+    $go = Get-Command "go" -ErrorAction SilentlyContinue
+    if (-not $go) {
+        Fail "Required command not found: go"
+    }
+
+    $sourcePaths = @(
+        "desktop_ui/src",
+        "desktop_ui/public",
+        "desktop_ui/index.html",
+        "desktop_ui/package.json",
+        "desktop_ui/package-lock.json",
+        "desktop_ui/vite.config.ts",
+        "desktop_ui/tsconfig.json",
+        "desktop_ui/scripts",
+        "cmd",
+        "internal",
+        "launcher/Program.cs",
+        "launcher/ShellForm.cs",
+        "launcher/webview2",
+        "scripts/build_go_exe.ps1",
+        "assets.go",
+        "go.mod",
+        "go.sum",
+        "Thesisloom.ico"
+    )
+
+    $dirtySource = @(& $git status --porcelain --untracked-files=all -- @sourcePaths 2>$null)
+    if ($LASTEXITCODE -ne 0) {
+        Fail "Could not inspect git status."
+    }
+    if ($dirtySource.Count -gt 0) {
+        if (-not $AllowDirtySource) {
+            Write-Host ($dirtySource -join "`n")
+            Fail "Build inputs are dirty. Commit or stash them, or pass -AllowDirtySource."
+        }
+        Write-Warning "Building from a dirty source tree because -AllowDirtySource was supplied."
+    }
 }
 
 if ($SkipBuild -and $UseExistingFrontend) {

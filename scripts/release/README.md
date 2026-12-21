@@ -74,6 +74,8 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release\publis
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\release\publish-desktop-release.ps1 -Tag v4.7.0 -SkipBuild
 ```
 
+`-SkipBuild` 不需要 npm / Go 工具链，也不要求构建源码干净；它只检查现有 EXE、运行 smoke-check 并上传。
+
 ## 参数
 
 | 参数 | 说明 |
