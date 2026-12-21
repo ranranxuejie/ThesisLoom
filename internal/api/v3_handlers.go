@@ -57,9 +57,13 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 			inputsCfg = map[string]any{}
 		}
 		user := auth.UsernameFromRequest(r)
+		origin := projectOrigin(slug)
+		readonly := auth.IsPublicMode() && origin == "demo"
 		writeJSON(w, 200, map[string]any{
 			"ok":                true,
 			"project":           auth.DisplaySlug(user, slug),
+			"project_origin":    origin,
+			"readonly":          readonly,
 			"projects":          listProjectSummariesFor(r),
 			"running":           swarm.DefaultManager.IsRunning(slug),
 			"blackboard":        bb,
@@ -131,6 +135,9 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 		inputs := readProjectRuntimeInputsMap(slug)
 		routing := swarm.DefaultManager.EffectiveModelRouting(slug, swarm.RuntimeOverrides{})
 		apiKey := asStr(inputs["model_api_key"])
+		if auth.IsPublicMode() {
+			apiKey = ""
+		}
 		writeJSON(w, 200, map[string]any{
 			"ok":      true,
 			"project": slug,
@@ -147,34 +154,17 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 
 	case "/api/v3/models":
 		// 拉取可用模型列表；失败也返回 200 + ok:false + message，方便前端直接展示错误
-		inputs := readProjectRuntimeInputsMap(slug)
-		baseURL := firstStr(strings.TrimSpace(q.Get("base_url")), asStr(inputs["base_url"]))
-		if llm.IsForbiddenBaseURL(baseURL) {
-			writeJSON(w, 200, map[string]any{
-				"ok": false, "models": []string{},
-				"message": "已移除内置测试代理，请填写真实的 OpenAI 兼容端点（如 " + llm.DefaultOpenAICompatBaseURL + "）",
+		if strings.TrimSpace(q.Get("api_key")) != "" {
+			writeJSON(w, 400, map[string]any{
+				"ok": false, "models": []string{}, "code": "API_KEY_IN_QUERY",
+				"message": "请勿在 URL 中传递 API Key，请改用 POST /api/v3/models 的 JSON 请求体",
 			})
 			return true
 		}
-		apiKey := strings.TrimSpace(q.Get("api_key"))
-		// 前端回传的可能是掩码（sk-...abcd），此时改用 inputs.json 里的真实密钥
-		if apiKey == "" || strings.Contains(apiKey, "...") {
-			apiKey = strings.TrimSpace(asStr(inputs["model_api_key"]))
-		}
+		inputs := readProjectRuntimeInputsMap(slug)
+		baseURL := firstStr(strings.TrimSpace(q.Get("base_url")), asStr(inputs["base_url"]))
 		refresh := strings.TrimSpace(q.Get("refresh")) == "1" || strings.EqualFold(strings.TrimSpace(q.Get("refresh")), "true")
-		res := httpclient.FetchOpenAIModelsWithCache(r.Context(), baseURL, apiKey, refresh)
-		models := []string{}
-		if raw, ok := res["models"].([]string); ok && raw != nil {
-			models = raw
-		}
-		okFlag, _ := res["ok"].(bool)
-		cachedFlag, _ := res["cached"].(bool)
-		writeJSON(w, 200, map[string]any{
-			"ok":      okFlag,
-			"models":  models,
-			"cached":  cachedFlag,
-			"message": asStr(res["message"]),
-		})
+		writeJSON(w, 200, fetchModelListPayload(r, slug, baseURL, "", refresh))
 		return true
 
 	case "/api/v3/model-profiles":
@@ -261,21 +251,56 @@ func readProjectRuntimeInputsMap(slug string) map[string]any {
 	return m
 }
 
+// fetchModelListPayload is shared by the legacy GET endpoint and the
+// body-based POST endpoint. A key in the URL is never accepted; in public
+// mode the key must come from the request body (browser localStorage), while
+// local/self-hosted mode may still fall back to the project's saved key.
+func fetchModelListPayload(r *http.Request, slug, baseURL, apiKey string, refresh bool) map[string]any {
+	baseURL = strings.TrimSpace(baseURL)
+	if llm.IsForbiddenBaseURL(baseURL) {
+		return map[string]any{
+			"ok": false, "models": []string{},
+			"message": "已移除内置测试代理，请填写真实的 OpenAI 兼容端点（如 " + llm.DefaultOpenAICompatBaseURL + "）",
+		}
+	}
+	apiKey = strings.TrimSpace(apiKey)
+	if apiKey == "" || strings.Contains(apiKey, "...") {
+		if !auth.IsPublicMode() {
+			apiKey = strings.TrimSpace(asStr(readProjectRuntimeInputsMap(slug)["model_api_key"]))
+		} else {
+			apiKey = ""
+		}
+	}
+	res := httpclient.FetchOpenAIModelsWithCache(r.Context(), baseURL, apiKey, refresh)
+	models := []string{}
+	if raw, ok := res["models"].([]string); ok && raw != nil {
+		models = raw
+	}
+	okFlag, _ := res["ok"].(bool)
+	cachedFlag, _ := res["cached"].(bool)
+	return map[string]any{
+		"ok":      okFlag,
+		"models":  models,
+		"cached":  cachedFlag,
+		"message": asStr(res["message"]),
+	}
+}
+
 func extractRuntimeOverrides(payload map[string]any) swarm.RuntimeOverrides {
 	raw, _ := payload["runtime"].(map[string]any)
 	if raw == nil {
 		raw = payload
 	}
 	return swarm.RuntimeOverrides{
-		Provider:    asStr(raw["model_provider"]),
-		BaseURL:     asStr(raw["base_url"]),
-		APIKey:      asStr(raw["model_api_key"]),
-		Model:       asStr(raw["model"]),
+		Provider:      asStr(raw["model_provider"]),
+		BaseURL:       asStr(raw["base_url"]),
+		APIKey:        asStr(raw["model_api_key"]),
+		Model:         asStr(raw["model"]),
 		WorkerModel:   asStr(raw["worker_model"]),
 		ReviewerModel: asStr(raw["reviewer_model"]),
-		FastModel:   asStr(raw["fast_model"]),
-		EmbedModel:  asStr(raw["embed_model"]),
-		RerankModel: asStr(raw["rerank_model"]),
+		FastModel:     asStr(raw["fast_model"]),
+		EmbedModel:    asStr(raw["embed_model"]),
+		RerankModel:   asStr(raw["rerank_model"]),
 	}
 }
 
@@ -287,6 +312,15 @@ func handleV3POST(w http.ResponseWriter, r *http.Request, p string, payload map[
 	ov := extractRuntimeOverrides(payload)
 
 	switch p {
+	case "/api/v3/models":
+		// Key 只允许走 JSON body，避免进入 URL、代理日志或浏览器历史。
+		inputs := readProjectRuntimeInputsMap(slug)
+		baseURL := firstStr(strings.TrimSpace(asStr(payload["base_url"])), asStr(inputs["base_url"]))
+		refresh := asBool(payload["refresh"]) || strings.TrimSpace(asStr(payload["refresh"])) == "1" ||
+			strings.EqualFold(strings.TrimSpace(asStr(payload["refresh"])), "true")
+		writeJSON(w, 200, fetchModelListPayload(r, slug, baseURL, asStr(payload["api_key"]), refresh))
+		return true
+
 	case "/api/v3/chat":
 		msg := strings.TrimSpace(asStr(payload["message"]))
 		if msg == "" {
@@ -403,6 +437,10 @@ func handleV3POST(w http.ResponseWriter, r *http.Request, p string, payload map[
 func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, payload map[string]any, ov swarm.RuntimeOverrides) bool {
 	switch p {
 	case "/api/v3/model-routing":
+		if auth.IsPublicMode() {
+			writeJSON(w, 403, map[string]any{"ok": false, "code": "LOCAL_ONLY", "message": "公网模式不保存模型配置，请在当前浏览器中配置并携带 API Key。"})
+			return true
+		}
 		// 写入项目 inputs.json（保留其它键，密钥为空表示不覆盖）并同步全局写作配置
 		inputs := readProjectRuntimeInputsMap(slug)
 		provider := strings.TrimSpace(asStr(payload["model_provider"]))
@@ -475,11 +513,11 @@ func handleV3POSTMore(w http.ResponseWriter, r *http.Request, slug, p string, pa
 
 	case "/api/v3/model-profiles":
 		saved, err := swarm.DefaultManager.UpsertModelProfile(swarm.ModelProfile{
-			ID:          strings.TrimSpace(asStr(payload["id"])),
-			Name:        strings.TrimSpace(asStr(payload["name"])),
-			Provider:    strings.TrimSpace(asStr(payload["provider"])),
-			BaseURL:     strings.TrimSpace(asStr(payload["base_url"])),
-			APIKey:      strings.TrimSpace(asStr(payload["api_key"])),
+			ID:            strings.TrimSpace(asStr(payload["id"])),
+			Name:          strings.TrimSpace(asStr(payload["name"])),
+			Provider:      strings.TrimSpace(asStr(payload["provider"])),
+			BaseURL:       strings.TrimSpace(asStr(payload["base_url"])),
+			APIKey:        strings.TrimSpace(asStr(payload["api_key"])),
 			LeadModel:     strings.TrimSpace(asStr(payload["lead_model"])),
 			WorkerModel:   strings.TrimSpace(asStr(payload["worker_model"])),
 			ReviewerModel: strings.TrimSpace(asStr(payload["reviewer_model"])),
@@ -740,6 +778,10 @@ func listProjectSummariesFor(r *http.Request) []map[string]any {
 		safe := paths.SafeProjectName(name)
 		disp := auth.DisplaySlug(user, name)
 		row := map[string]any{"name": disp}
+		if origin := projectOrigin(safe); origin != "" {
+			row["origin"] = origin
+			row["readonly"] = auth.IsPublicMode() && origin == "demo"
+		}
 		bbPath := filepath.Join(paths.ProjectsDir(), safe, "v3_blackboard.json")
 		if st, err := os.Stat(bbPath); err == nil {
 			row["updated_at"] = st.ModTime().Format(time.RFC3339)

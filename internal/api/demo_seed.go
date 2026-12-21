@@ -36,14 +36,16 @@ func EnsureDemoProjectForUser(username string) {
 
 	projectsDir := paths.ProjectsDir()
 	_ = os.MkdirAll(projectsDir, 0o755)
+	scopedSlug := auth.ScopedSlug(u, demoProjectBaseSlug)
+	dstDir := filepath.Join(projectsDir, scopedSlug)
 	markerPath := filepath.Join(projectsDir, ".demo_seeded_"+paths.SafeProjectName(u))
 	if _, err := os.Stat(markerPath); err == nil {
+		writeProjectOrigin(dstDir, "demo")
 		return
 	}
 
-	scopedSlug := auth.ScopedSlug(u, demoProjectBaseSlug)
-	dstDir := filepath.Join(projectsDir, scopedSlug)
 	if _, err := os.Stat(dstDir); err == nil {
+		writeProjectOrigin(dstDir, "demo")
 		_ = os.WriteFile(markerPath, []byte("ok\n"), 0o644)
 		return
 	}
@@ -53,6 +55,7 @@ func EnsureDemoProjectForUser(username string) {
 		return
 	}
 	rewriteDemoProjectSlug(filepath.Join(dstDir, "v3_blackboard.json"), scopedSlug)
+	writeProjectOrigin(dstDir, "demo")
 	_ = os.WriteFile(markerPath, []byte("ok\n"), 0o644)
 }
 

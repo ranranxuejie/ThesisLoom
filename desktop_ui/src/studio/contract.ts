@@ -24,6 +24,7 @@ import type {
   ToolCallRecord,
   TracesPayload,
 } from "./types";
+import type { Readiness } from "./readiness";
 
 export interface StreamingState {
   /** 当前正在流式输出的 assistant 文本 */
@@ -66,7 +67,7 @@ export interface StudioDerived {
   standards: Standard[];
   uploading: string[];
   uploadProgress?: Record<string, number>;
-  busyProject?: { action: "open" | "create" | "delete"; name: string } | null;
+  busyProject?: { action: "open" | "create" | "copy" | "delete"; name: string } | null;
   loadingWorkspace?: boolean;
 }
 
@@ -78,6 +79,7 @@ export interface StudioActions {
   cancel: () => void;
   switchProject: (name: string) => Promise<void>;
   createProject: (name: string) => Promise<void>;
+  copyDemoProject: (name: string) => Promise<boolean>;
   deleteProject: (name: string) => Promise<void>;
   setMode: (mode: PaperMode) => Promise<void>;
   decidePatch: (patchId: string, decision: "accept" | "reject") => Promise<void>;
@@ -122,6 +124,7 @@ export interface StudioModel {
   settings: AppSettings;
   authUser?: string;
   publicMode?: boolean;
+  readiness: Readiness;
   onLogout?: () => void;
   onUpdateRuntime?: (patch: Partial<RuntimeModelSettings>) => void;
 }

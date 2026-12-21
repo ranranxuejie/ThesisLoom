@@ -369,21 +369,23 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
         </div>
       )}
 
-      <div className="tsl-settings-row" style={{ marginBottom: 12, gap: 8 }}>
-        <input
-          className="tsl-input"
-          style={{ flex: 1 }}
-          placeholder="输入本地代码仓库或实验结果目录路径（如 /path/to/experiments_or_code），一键扫描导入…"
-          value={dirPath}
-          onChange={(e) => setDirPath(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void importDir();
-          }}
-        />
-        <button className="tsl-btn" disabled={importingDir || !dirPath.trim()} onClick={() => void importDir()}>
-          {importingDir ? "扫描导入中…" : "导入目录"}
-        </button>
-      </div>
+      {!model.publicMode && (
+        <div className="tsl-settings-row" style={{ marginBottom: 12, gap: 8 }}>
+          <input
+            className="tsl-input"
+            style={{ flex: 1 }}
+            placeholder="输入本地代码仓库或实验结果目录路径（如 /path/to/experiments_or_code），一键扫描导入…"
+            value={dirPath}
+            onChange={(e) => setDirPath(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void importDir();
+            }}
+          />
+          <button className="tsl-btn" disabled={importingDir || !dirPath.trim()} onClick={() => void importDir()}>
+            {importingDir ? "扫描导入中…" : "导入目录"}
+          </button>
+        </div>
+      )}
 
       <div
         className={`tsl-drop-zone ${dragging ? "is-dragging" : ""}`}

@@ -532,6 +532,8 @@ export interface ProjectSummary {
   section_count?: number;
   word_count?: number;
   running?: boolean;
+  origin?: string;
+  readonly?: boolean;
 }
 
 export interface StudioWorkspacePayload {
@@ -547,6 +549,8 @@ export interface StudioWorkspacePayload {
   trace_id?: string;
   model_routing?: ModelRouting;
   model_usage?: ModelUsage[];
+  project_origin?: string;
+  readonly?: boolean;
   /** v4：附件库、文档树、全局设置、写作规范元信息 */
   attachments?: Attachment[];
   document?: DocumentPayload;

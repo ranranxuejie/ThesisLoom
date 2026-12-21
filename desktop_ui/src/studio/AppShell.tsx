@@ -45,6 +45,9 @@ export function AppShell({
   const [moreOpen, setMoreOpen] = useState(false);
   const [newProjOpen, setNewProjOpen] = useState(false);
   const [newProjDraft, setNewProjDraft] = useState("");
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [copyName, setCopyName] = useState("my_paper");
+  const [copyBusy, setCopyBusy] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const [sideCollapsed, setSideCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -101,6 +104,7 @@ export function AppShell({
   const bb = state.ws?.blackboard;
   const project = state.project || bb?.project_slug || "";
   const title = bb?.title || "";
+  const readonly = Boolean(state.ws?.readonly);
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending").length;
   const ctx = state.context;
 
@@ -123,6 +127,18 @@ export function AppShell({
     setNewProjDraft("");
     void actions.createProject(nm);
   }, [newProjDraft, actions]);
+
+  const submitCopyProject = useCallback(async () => {
+    const name = copyName.trim();
+    if (!name || copyBusy) return;
+    setCopyBusy(true);
+    const ok = await actions.copyDemoProject(name);
+    setCopyBusy(false);
+    if (ok) {
+      setCopyOpen(false);
+      setCopyName("my_paper");
+    }
+  }, [actions, copyBusy, copyName]);
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -248,11 +264,15 @@ export function AppShell({
           </button>
           <button
             className="tsl-btn ghost tsl-topbar-model"
-            title={`${routingText} · 点击进入设置`}
+            title={`${model.readiness.model.ready ? routingText : model.readiness.model.reason} · 点击进入设置`}
             onClick={() => actions.setView("settings")}
           >
-            <i className={`tsl-dot ${running ? "run" : state.error ? "err" : ""}`} />
-            {leadModel}
+            <i
+              className={`tsl-dot ${
+                !model.readiness.model.ready ? "warn" : running ? "run" : state.error ? "err" : ""
+              }`}
+            />
+            {model.readiness.model.ready ? leadModel : "模型未就绪"}
           </button>
           <button
             className="tsl-btn ghost icon"
@@ -416,16 +436,49 @@ export function AppShell({
             </div>
           </div>
 
+          {readonly && (
+            <div
+              role="status"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                flexWrap: "wrap",
+                gap: 10,
+                padding: "8px 16px",
+                borderBottom: "1px solid var(--border)",
+                background: "var(--bg-elevated)",
+                color: "var(--text-2)",
+                fontSize: 12.5,
+              }}
+            >
+              <span className="tsl-chip warn">示例项目 · 只读</span>
+              <span>虚构数据的演示稿，用于体验完整工作流；编辑前请先复制为你的项目。</span>
+              <button
+                type="button"
+                className="tsl-btn primary"
+                style={{ marginLeft: "auto", padding: "4px 10px", fontSize: 12 }}
+                onClick={() => {
+                  setCopyName("my_paper");
+                  setCopyOpen(true);
+                }}
+              >
+                复制为我的项目
+              </button>
+            </div>
+          )}
+
           <div key={state.activeView} className="tsl-viewpane" style={{ position: "relative" }}>
             {state.loadingWorkspace && bb && (
               <div className="tsl-loading-pill">
                 <span className="tsl-spinner sm" />
                 <span>
-                  {state.busyProject?.action === "create"
-                    ? `正在创建项目 ${state.busyProject.name}…`
-                    : state.busyProject?.action === "open"
-                      ? `正在打开 ${state.busyProject.name}…`
-                      : "正在加载工作区…"}
+                  {state.busyProject?.action === "copy"
+                    ? `正在复制示例项目 ${state.busyProject.name}…`
+                    : state.busyProject?.action === "create"
+                      ? `正在创建项目 ${state.busyProject.name}…`
+                      : state.busyProject?.action === "open"
+                        ? `正在打开 ${state.busyProject.name}…`
+                        : "正在加载工作区…"}
                 </span>
               </div>
             )}
@@ -452,6 +505,7 @@ export function AppShell({
               <PublishView
                 bb={bb}
                 runtime={runtime}
+                readiness={model.readiness}
                 onRefresh={() => void actions.refresh()}
                 onToast={actions.toast}
                 onOpenView={actions.setView}
@@ -611,6 +665,78 @@ export function AppShell({
               </button>
               <button type="button" className="tsl-btn primary" disabled={!newProjDraft.trim()} onClick={submitNewProject}>
                 创建
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {copyOpen && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "var(--overlay-scrim)",
+          }}
+          onClick={() => {
+            if (!copyBusy) setCopyOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="复制示例项目"
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: 400,
+              maxWidth: "92vw",
+              padding: 20,
+              borderRadius: 16,
+              border: "1px solid var(--border-strong)",
+              background: "var(--bg-elevated)",
+              color: "var(--text-1)",
+              boxShadow: "var(--shadow-md)",
+              display: "flex",
+              flexDirection: "column",
+              gap: 12,
+            }}
+          >
+            <strong style={{ fontSize: 15 }}>复制为我的项目</strong>
+            <div className="studio-muted" style={{ fontSize: 12.5 }}>
+              将示例稿完整复制为一个可编辑项目；示例原稿保持只读。
+            </div>
+            <input
+              className="tsl-input"
+              autoFocus
+              value={copyName}
+              placeholder="输入新项目名称（英文 / 数字 / 下划线）"
+              disabled={copyBusy}
+              onChange={(e) => setCopyName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void submitCopyProject();
+                if (e.key === "Escape" && !copyBusy) setCopyOpen(false);
+              }}
+            />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button
+                type="button"
+                className="tsl-btn ghost"
+                disabled={copyBusy}
+                onClick={() => setCopyOpen(false)}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="tsl-btn primary"
+                disabled={!copyName.trim() || copyBusy}
+                onClick={() => void submitCopyProject()}
+              >
+                {copyBusy ? "复制中…" : "复制并打开"}
               </button>
             </div>
           </div>

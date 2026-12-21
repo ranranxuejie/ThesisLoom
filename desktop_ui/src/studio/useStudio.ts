@@ -4,6 +4,7 @@ import {
   cancelStudioRun,
   clearChatHistory,
   connectStudioStream,
+  copyDemoProject as apiCopyDemoProject,
   deleteAttachment as apiDeleteAttachment,
   deleteDocumentBlock,
   deleteStandard as apiDeleteStandard,
@@ -36,6 +37,7 @@ import {
   uploadAttachment,
   writeDocument as apiWriteDocument,
 } from "./api";
+import { computeReadiness } from "./readiness";
 import type {
   AppSettings,
   Attachment,
@@ -61,6 +63,7 @@ import type {
   ToolCallRecord,
   TracesPayload,
 } from "./types";
+import { readLastProject, readProjectFromUrl, readViewFromUrl, writeUrlState } from "./urlState";
 import type { StudioActions, StudioDerived, StreamingState } from "./contract";
 
 const EMPTY_CONTEXT: ContextMetrics = {
@@ -142,7 +145,7 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
   const [handoffs, setHandoffs] = useState<Record<string, SectionHandoff>>({});
   const [traces, setTraces] = useState<TracesPayload | null>(null);
   const [events, setEvents] = useState<StudioEvent[]>([]);
-  const [activeView, setView] = useState<StudioView>("chat");
+  const [activeView, setView] = useState<StudioView>(() => readViewFromUrl());
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>("plan");
   const [error, setError] = useState("");
   // v4：全局设置 / 附件库 / 文档树 / 写作规范
@@ -153,12 +156,14 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
   const [standards, setStandards] = useState<Standard[]>([]);
   const [uploading, setUploading] = useState<string[]>([]);
   const [uploadProgress, setUploadProgress] = useState<Record<string, number>>({});
-  const [busyProject, setBusyProject] = useState<{ action: "open" | "create" | "delete"; name: string } | null>(null);
+  const [busyProject, setBusyProject] = useState<{ action: "open" | "create" | "copy" | "delete"; name: string } | null>(null);
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   const projectRef = useRef(project);
   projectRef.current = project;
+  const wsRef = useRef<StudioWorkspacePayload | null>(ws);
+  wsRef.current = ws;
   const runningRef = useRef(running);
   runningRef.current = running;
 
@@ -219,7 +224,11 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
     async (targetProject?: string) => {
       if (isPreview) return;
       try {
-        const data = await fetchWorkspace(targetProject ?? projectRef.current);
+        let target = targetProject ?? projectRef.current;
+        if (!target && targetProject === undefined) {
+          target = readProjectFromUrl() || readLastProject();
+        }
+        const data = await fetchWorkspace(target);
         applyWorkspace(data);
         setError("");
       } catch (e) {
@@ -267,6 +276,12 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // 当前项目与视图是同一个可分享状态：写入 URL，同时记住最近项目用于空 URL 回退。
+  useEffect(() => {
+    if (isPreview || !project) return;
+    writeUrlState(project, activeView);
+  }, [project, activeView, isPreview]);
 
   // SSE
   useEffect(() => {
@@ -435,6 +450,11 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           onToast("预览模式：已模拟发送");
           return;
         }
+        const ready = computeReadiness(wsRef.current, runtimeRef.current);
+        if (!ready.send.ready) {
+          onToast(ready.send.reason || "当前无法发送");
+          return;
+        }
         // 附件选择先落到项目，保证本轮上下文与 UI 一致
         try {
           if (attachmentIds.length > 0) {
@@ -522,7 +542,7 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
       async createProject(name: string) {
         const n = name.trim();
         if (!n) return;
-        setBusyProject({ action: "create", name: n });
+        setBusyProject({ action: "copy", name: n });
         setLoadingWorkspace(true);
         try {
           await openStudioProject(n);
@@ -533,6 +553,34 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           onToast(`已创建并切换到项目 ${n}`);
         } catch (e) {
           onToast(String(e));
+        } finally {
+          setBusyProject(null);
+          setLoadingWorkspace(false);
+        }
+      },
+      async copyDemoProject(name: string) {
+        const n = name.trim();
+        if (!n) return false;
+        setBusyProject({ action: "create", name: n });
+        setLoadingWorkspace(true);
+        try {
+          const res = await apiCopyDemoProject(projectRef.current, n);
+          if (!res.ok || !res.project_name) {
+            onToast(res.message || "复制示例项目失败");
+            return false;
+          }
+          await openStudioProject(res.project_name);
+          setProject(res.project_name);
+          projectRef.current = res.project_name;
+          setUploading([]);
+          setStreaming(EMPTY_STREAM);
+          setView("chat");
+          await refresh(res.project_name);
+          onToast(`已复制为我的项目「${res.project_name}」`);
+          return true;
+        } catch (e) {
+          onToast(`复制示例项目失败：${String(e)}`);
+          return false;
         } finally {
           setBusyProject(null);
           setLoadingWorkspace(false);

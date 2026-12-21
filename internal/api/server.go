@@ -21,6 +21,9 @@ import (
 )
 
 func NewHandler() http.Handler {
+	if auth.IsPublicMode() {
+		scrubPublicModeSecrets()
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", handleAll)
 	return corsMiddleware(gzipMiddleware(mux))
@@ -111,6 +114,9 @@ func decodeJSONBody(r *http.Request) (map[string]any, error) {
 func handleAll(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Path
 	if _, ok := requirePublicAuth(w, r); !ok {
+		return
+	}
+	if rejectPublicModeLocalOnly(w, r) {
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -231,6 +237,9 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 	if handleAuthPOST(w, r, p, payload) {
 		return
 	}
+	if rejectDemoReadOnly(w, r, p, payload) {
+		return
+	}
 	if handleV4POST(w, r, p, payload) {
 		return
 	}
@@ -238,6 +247,8 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 		return
 	}
 	switch p {
+	case "/api/project/copy":
+		handleCopyDemoProject(w, r, payload)
 	case "/api/project/open":
 		pn := strings.TrimSpace(asStr(payload["project_name"]))
 		if pn == "" {
@@ -349,7 +360,7 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 		}
 		writeJSON(w, code, res)
 	case "/api/inputs":
-		res := WriteInputsPayload(asStr(payload["content"]))
+		res := WriteInputsPayload(stripPublicModeInputSecrets(asStr(payload["content"])))
 		code := 200
 		if !asBool(res["ok"]) {
 			code = 400
@@ -388,7 +399,7 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 		writeJSON(w, code, res)
 	case "/api/models/list":
 		baseU := asStr(payload["base_url"])
-		apiK := resolveTestAPIKey(baseU, asStr(payload["api_key"]))
+		apiK := resolveTestAPIKey(baseU, firstStr(asStr(payload["api_key"]), asStr(payload["model_api_key"])))
 		res := httpclient.FetchOpenAIModels(r.Context(), baseU, apiK)
 		code := 200
 		if !asBool(res["ok"]) {
@@ -397,7 +408,7 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 		writeJSON(w, code, res)
 	case "/api/models/test":
 		baseU := asStr(payload["base_url"])
-		apiK := resolveTestAPIKey(baseU, asStr(payload["api_key"]))
+		apiK := resolveTestAPIKey(baseU, firstStr(asStr(payload["api_key"]), asStr(payload["model_api_key"])))
 		res := httpclient.TestLLMConnection(r.Context(), baseU, apiK, asStr(payload["model"]), firstStr(asStr(payload["provider"]), "base_url"))
 		code := 200
 		if !asBool(res["ok"]) {

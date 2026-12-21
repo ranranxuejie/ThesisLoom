@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { addManualPaper, exportDownloadUrl, runSectionCopilot, triggerStudioAction, verifyCitations } from "./api";
 import { GlobalLibraryPanel } from "./GlobalLibraryPanel";
 import { MetadataTemplatePanel } from "./MetadataTemplatePanel";
+import type { Readiness } from "./readiness";
 import type { Blackboard, RuntimeModelSettings, StudioView } from "./types";
 
 interface SubProps {
@@ -10,6 +11,7 @@ interface SubProps {
   onRefresh: () => void;
   onToast: (msg: string) => void;
   onOpenView?: (view: StudioView) => void;
+  readiness?: Readiness;
 }
 
 interface EvidenceProps {
@@ -389,13 +391,12 @@ export function ReviewView({ bb, runtime, onRefresh, onToast, onOpenView }: SubP
   );
 }
 
-export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView }: SubProps) {
+export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView, readiness }: SubProps) {
   const [texTmpl, setTexTmpl] = useState("ieee");
 
   const sections = bb.sections || [];
   const words = sections.reduce((n, s) => n + (s.word_count || 0), 0);
   const abstractSec = sections.find((s) => s.id === "abstract" || /摘要|abstract/i.test(s.title || ""));
-  const reviewCount = (bb.review_rounds || []).length;
   const meta = bb.metadata;
   const authorCount = (meta?.authors || []).filter((a) => a.name?.trim()).length;
   const keywords = (meta?.keywords || []).filter((k) => k?.trim());
@@ -407,6 +408,13 @@ export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView }: Sub
       meta?.ethics_statement?.trim(),
   );
   const figCount = (bb.figures || []).length;
+  const exportState = readiness?.export;
+  const formats = exportState?.formats || [];
+  const stableFormats = formats.filter((f) => f.level === "stable" && f.available);
+  const betaFormats = formats.filter((f) => f.level === "beta" && f.available);
+  const unavailableFormats = formats.filter((f) => f.level === "unavailable");
+  const formatHref = (id: string) =>
+    id === "tex" ? exportDownloadUrl(bb.project_slug, "tex", texTmpl) : exportDownloadUrl(bb.project_slug, id);
 
   return (
     <div className="studio-scroll">
@@ -421,37 +429,81 @@ export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView }: Sub
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 10 }}>
-          <a
-            className="tsl-btn primary"
-            href={exportDownloadUrl(bb.project_slug, "pdf")}
-            download
-            onClick={() => onToast("正在渲染 IEEE 双栏排版 PDF（含 LaTeX 公式），请稍候…")}
-          >
-            渲染 IEEE 双栏 PDF
-          </a>
-          <a className="tsl-btn" href={exportDownloadUrl(bb.project_slug, "ieee_html")} target="_blank" rel="noreferrer">
-            预览 IEEE 双栏排版 ↗
-          </a>
-          <a className="tsl-btn" href={exportDownloadUrl(bb.project_slug, "docx")} download>导出 Word (.docx)</a>
-          <a className="tsl-btn" href={exportDownloadUrl(bb.project_slug, "md")} download>导出 Markdown (.md)</a>
-          <a className="tsl-btn" href={exportDownloadUrl(bb.project_slug, "bib")} download>导出 BibTeX (.bib)</a>
-          {reviewCount > 0 && (
-            <a className="tsl-btn" href={exportDownloadUrl(bb.project_slug, "rebuttal")} download>导出 Rebuttal</a>
+          {stableFormats.map((f) => (
+            <a key={f.id} className="tsl-btn primary" href={formatHref(f.id)} download title={f.note || f.label}>
+              {f.label}
+            </a>
+          ))}
+          {stableFormats.length === 0 && (
+            <span className="tsl-chip warn">先完成正文，再导出稳定格式</span>
           )}
+          {unavailableFormats.map((f) => (
+            <span
+              key={f.id}
+              className="tsl-btn"
+              aria-disabled="true"
+              title={f.note}
+              style={{ opacity: 0.55, cursor: "not-allowed" }}
+            >
+              {f.label} · 暂不可用
+            </span>
+          ))}
         </div>
 
-        <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)", flexWrap: "wrap" }}>
-          <span className="studio-muted" style={{ fontSize: 12 }}>LaTeX 期刊模板：</span>
-          <select className="tsl-select" style={{ width: "auto", minWidth: 200 }} value={texTmpl} onChange={(e) => setTexTmpl(e.target.value)}>
-            <option value="ieee">IEEEtran (Conference/Transactions)</option>
-            <option value="acm">ACM sigconf</option>
-            <option value="chinese_thesis">中文学位论文 (ctexart)</option>
-            <option value="generic">Generic Article</option>
-          </select>
-          <a className="tsl-btn" href={exportDownloadUrl(bb.project_slug, "tex", texTmpl)} download>
-            导出 LaTeX (.tex)
-          </a>
-        </div>
+        {exportState?.blockers?.length ? (
+          <div className="studio-muted" style={{ fontSize: 12, marginTop: 8 }}>
+            导出前建议补齐：{exportState.blockers.join("、")}
+          </div>
+        ) : null}
+
+        {betaFormats.length > 0 && (
+          <details style={{ marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+            <summary style={{ cursor: "pointer", fontSize: 12.5 }}>
+              实验性导出（Beta，需核对成品）
+            </summary>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
+              {betaFormats.map((f) => {
+                const preview = f.id === "ieee_html";
+                return (
+                  <a
+                    key={f.id}
+                    className="tsl-btn"
+                    href={formatHref(f.id)}
+                    download={preview ? undefined : true}
+                    target={preview ? "_blank" : undefined}
+                    rel={preview ? "noreferrer" : undefined}
+                    title={f.note || f.label}
+                  >
+                    {f.label} <span className="tsl-chip warn" style={{ marginLeft: 4 }}>Beta</span>
+                  </a>
+                );
+              })}
+            </div>
+            {betaFormats.some((f) => f.note) && (
+              <div className="studio-muted" style={{ fontSize: 12, marginTop: 8, lineHeight: 1.7 }}>
+                {betaFormats.filter((f) => f.note).map((f) => (
+                  <div key={f.id}>{f.label}：{f.note}</div>
+                ))}
+              </div>
+            )}
+            {betaFormats.some((f) => f.id === "tex") && (
+              <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 10, flexWrap: "wrap" }}>
+                <span className="studio-muted" style={{ fontSize: 12 }}>LaTeX 期刊模板：</span>
+                <select
+                  className="tsl-select"
+                  style={{ width: "auto", minWidth: 200 }}
+                  value={texTmpl}
+                  onChange={(e) => setTexTmpl(e.target.value)}
+                >
+                  <option value="ieee">IEEEtran (Conference/Transactions)</option>
+                  <option value="acm">ACM sigconf</option>
+                  <option value="chinese_thesis">中文学位论文 (ctexart)</option>
+                  <option value="generic">Generic Article</option>
+                </select>
+              </div>
+            )}
+          </details>
+        )}
       </div>
 
       <div className="studio-card">

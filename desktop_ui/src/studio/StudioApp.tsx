@@ -4,6 +4,7 @@ import { AppShell } from "./AppShell";
 import type { StudioModel } from "./contract";
 import { LoginModal } from "./LoginModal";
 import { MaterialsModal } from "./MaterialsModal";
+import { computeReadiness } from "./readiness";
 import { inShell, installShellHotkeys, notifyShellTheme, onShellState } from "./shell";
 import type { ModelRouting, RuntimeModelSettings, ThemeMode } from "./types";
 import { useStudio } from "./useStudio";
@@ -190,6 +191,7 @@ export function StudioApp() {
     state,
     actions,
     runtime,
+    readiness: computeReadiness(state.ws, runtime),
     theme,
     onToggleTheme: () => {
       const next: ThemeMode = theme === "mono-light" ? "mono-dark" : "mono-light";

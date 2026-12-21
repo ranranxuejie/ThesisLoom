@@ -26,6 +26,29 @@ export interface ModelPickerProps {
 }
 
 const LOCAL_KEYS_STORAGE = "thesisloom:profile-keys";
+const LOCAL_PROFILES_STORAGE = "thesisloom:local-profiles";
+
+function loadLocalProfiles(): { ok: boolean; active_id: string; profiles: ModelProfile[] } {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LOCAL_PROFILES_STORAGE) || "{}");
+    const profiles = Array.isArray(raw?.profiles) ? (raw.profiles as ModelProfile[]) : [];
+    return { ok: true, active_id: typeof raw?.active_id === "string" ? raw.active_id : "", profiles };
+  } catch {
+    return { ok: true, active_id: "", profiles: [] };
+  }
+}
+
+function saveLocalProfiles(profiles: ModelProfile[], activeId: string) {
+  try {
+    localStorage.setItem(LOCAL_PROFILES_STORAGE, JSON.stringify({ active_id: activeId, profiles }));
+  } catch {
+    /* ignore */
+  }
+}
+
+function newLocalProfileId(): string {
+  return `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
 
 function loadLocalProfileKeys(): Record<string, string> {
   try {
@@ -42,6 +65,16 @@ function saveLocalProfileKey(idOrUrl: string, key: string) {
   try {
     const cur = loadLocalProfileKeys();
     cur[idOrUrl] = k;
+    localStorage.setItem(LOCAL_KEYS_STORAGE, JSON.stringify(cur));
+  } catch {
+    /* ignore */
+  }
+}
+
+function removeLocalProfileKeys(ids: string[]) {
+  try {
+    const cur = loadLocalProfileKeys();
+    for (const id of ids) delete cur[id];
     localStorage.setItem(LOCAL_KEYS_STORAGE, JSON.stringify(cur));
   } catch {
     /* ignore */
@@ -181,8 +214,15 @@ export function ModelPicker({
     setWorker(route?.routing?.worker_model || runtime.worker_model || "");
     setReviewer(route?.routing?.reviewer_model || runtime.reviewer_model || "");
     setFast(route?.routing?.fast_model || runtime.fast_model || "");
-    setMasked(route?.provider?.api_key_masked || "");
-    setHasKey(Boolean(route?.provider?.has_key));
+    if (publicMode) {
+      const localKeys = loadLocalProfileKeys();
+      const localKey = runtime.model_api_key || localKeys[trimUrl(bu)] || "";
+      setMasked(localKey ? maskKey(localKey) : "");
+      setHasKey(Boolean(localKey));
+    } else {
+      setMasked(route?.provider?.api_key_masked || "");
+      setHasKey(Boolean(route?.provider?.has_key));
+    }
     setApiKey("");
     setErr("");
     setStatus("");
@@ -211,7 +251,7 @@ export function ModelPicker({
     setUsageRows(usage || []);
     setBusy("routing");
     const [profRes, routeRes] = await Promise.allSettled([
-      fetchModelProfiles(),
+      publicMode ? Promise.resolve(loadLocalProfiles()) : fetchModelProfiles(),
       project ? fetchModelRouting(project) : Promise.resolve(null),
     ]);
     let route: ModelRoutingPayload | null = null;
@@ -261,7 +301,7 @@ export function ModelPicker({
       seedFromRuntime(route);
     }
     setBusy("");
-  }, [project, runtime, usage]);
+  }, [project, runtime, usage, publicMode]);
 
   // inline 模式下挂载即自动加载配置列表
   useEffect(() => {
@@ -389,36 +429,63 @@ export function ModelPicker({
       if (profileId) saveLocalProfileKey(profileId, enteredKey);
     }
 
-    const res = await saveModelProfile({
-      id: profileId || undefined,
-      name: nm,
-      provider,
-      base_url: effectiveBaseUrl,
-      // 公网模式下 API Key 严格只保存在浏览器本地，绝不写入服务端共享文件
-      api_key: publicMode ? undefined : enteredKey || undefined,
-      lead_model: lead.trim(),
-      worker_model: worker.trim(),
-      reviewer_model: reviewer.trim() || undefined,
-      fast_model: fast.trim() || undefined,
-    });
-    let list = res.profiles || [];
-    let saved = list.find((p) =>
-      profileId ? p.id === profileId : p.name === nm && normalizeProvider(p.provider) === provider,
-    );
-    if (!saved) {
-      // 后端未回传可定位的配置时兜底刷新一次
-      try {
-        const fresh = await fetchModelProfiles();
-        list = fresh.profiles || [];
-        setActiveId(fresh.active_id || "");
-        saved = list.find((p) => (profileId ? p.id === profileId : p.name === nm));
-      } catch {
-        /* ignore */
+    let list = profiles;
+    let saved: ModelProfile | null = null;
+    let savedId = "";
+    if (publicMode) {
+      // 公网模式不调用服务端配置档接口：名称/路由/模型保存在浏览器，
+      // Key 仍在 thesisloom:profile-keys 中，避免跨用户共享或服务端落盘。
+      savedId = profileId || newLocalProfileId();
+      const localProfile: ModelProfile = {
+        id: savedId,
+        name: nm,
+        provider,
+        base_url: effectiveBaseUrl,
+        api_key_masked: "",
+        lead_model: lead.trim(),
+        worker_model: worker.trim(),
+        reviewer_model: reviewer.trim() || undefined,
+        fast_model: fast.trim() || undefined,
+        updated_at: new Date().toISOString(),
+      };
+      saved = localProfile;
+      list = profiles.some((p) => p.id === savedId)
+        ? profiles.map((p) => (p.id === savedId ? localProfile : p))
+        : [...profiles, localProfile];
+      if (enteredKey) saveLocalProfileKey(savedId, enteredKey);
+      saveLocalProfiles(list, activeId || savedId);
+      if (!activeId) setActiveId(savedId);
+    } else {
+      const res = await saveModelProfile({
+        id: profileId || undefined,
+        name: nm,
+        provider,
+        base_url: effectiveBaseUrl,
+        api_key: enteredKey || undefined,
+        lead_model: lead.trim(),
+        worker_model: worker.trim(),
+        reviewer_model: reviewer.trim() || undefined,
+        fast_model: fast.trim() || undefined,
+      });
+      list = res.profiles || [];
+      saved = list.find((p) =>
+        profileId ? p.id === profileId : p.name === nm && normalizeProvider(p.provider) === provider,
+      ) || null;
+      if (!saved) {
+        // 后端未回传可定位的配置时兜底刷新一次
+        try {
+          const fresh = await fetchModelProfiles();
+          list = fresh.profiles || [];
+          setActiveId(fresh.active_id || "");
+          saved = list.find((p) => (profileId ? p.id === profileId : p.name === nm)) || null;
+        } catch {
+          /* ignore */
+        }
       }
-    }
-    const savedId = saved?.id || profileId || "";
-    if (enteredKey && savedId) {
-      saveLocalProfileKey(savedId, enteredKey);
+      savedId = saved?.id || profileId || "";
+      if (enteredKey && savedId) {
+        saveLocalProfileKey(savedId, enteredKey);
+      }
     }
     // 立即同步到 StudioApp 的 runtime 与 localStorage，保证对话与审稿立即可用
     onUpdateRuntime?.({
@@ -452,12 +519,18 @@ export function ModelPicker({
   };
 
   const applyProfile = async (id: string, p?: ModelProfile | null) => {
-    const target = p || profiles.find((x) => x.id === id) || null;
+    const target = publicMode
+      ? loadLocalProfiles().profiles.find((x) => x.id === id) || p || profiles.find((x) => x.id === id) || null
+      : p || profiles.find((x) => x.id === id) || null;
     if (target) {
       const prov = normalizeProvider(target.provider);
       const bu = sanitizeBaseUrl(target.base_url, prov);
       const localKeys = loadLocalProfileKeys();
-      const lk = localKeys[target.id] || localKeys[trimUrl(bu)] || "";
+      const lk =
+        localKeys[target.id] ||
+        localKeys[trimUrl(bu)] ||
+        (trimUrl(runtime.base_url) === trimUrl(bu) ? runtime.model_api_key : "") ||
+        "";
       onUpdateRuntime?.({
         model_provider: prov === "deepseek" ? "deepseek" : "base_url",
         base_url: bu,
@@ -467,6 +540,21 @@ export function ModelPicker({
         reviewer_model: target.reviewer_model || reviewer.trim(),
         fast_model: target.fast_model || fast.trim(),
       });
+    }
+    if (publicMode) {
+      if (!target) {
+        setErr("配置不存在，请重新选择");
+        return false;
+      }
+      const stored = loadLocalProfiles();
+      const nextList = stored.profiles.some((x) => x.id === target.id)
+        ? stored.profiles
+        : [...stored.profiles, target];
+      saveLocalProfiles(nextList, target.id);
+      setActiveId(target.id);
+      setProfiles(nextList);
+      onSaved(fallbackRouting(target));
+      return true;
     }
     if (!project) {
       setErr("请先选择项目后再应用配置");
@@ -507,7 +595,7 @@ export function ModelPicker({
     try {
       const id = await saveForm();
       if (!id) return;
-      if (await applyProfile(id, profiles.find((x) => x.id === id) || null)) {
+      if (await applyProfile(id, null)) {
         onToast(`已保存并应用配置「${name.trim()}」`);
         setOpen(false);
         onClose();
@@ -528,6 +616,23 @@ export function ModelPicker({
     setStatus("");
     setBusy("delete");
     try {
+      if (publicMode) {
+        const list = profiles.filter((x) => x.id !== p.id);
+        const nextActive = activeId === p.id ? list[0]?.id || "" : activeId;
+        saveLocalProfiles(list, nextActive);
+        const keysToRemove = [p.id];
+        if (!list.some((x) => trimUrl(x.base_url) === trimUrl(p.base_url))) {
+          keysToRemove.push(trimUrl(p.base_url));
+        }
+        removeLocalProfileKeys(keysToRemove);
+        setProfiles(list);
+        setActiveId(nextActive);
+        const next = list.find((x) => x.id === nextActive) || list[0] || null;
+        if (next) fillFromProfile(next);
+        else seedFromRuntime(routeInfo);
+        onToast(`已删除配置「${p.name}」`);
+        return;
+      }
       await deleteModelProfile(p.id);
       const fresh = await fetchModelProfiles();
       const list = fresh.profiles || [];

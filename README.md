@@ -26,12 +26,13 @@ ThesisLoom（v4.7）是一个 AI 原生的全流程科研论文协作工作台�
 
 ### 5. 出版元数据、动态期刊模板与导出核查
 - **对话式采集出版信息**：在对话中提及的作者、机构、通讯邮箱、关键词、基金、致谢、利益冲突、数据可用性声明会自动调用 `update_paper_metadata` 结构化落盘；每轮初稿完成后也会主动提醒补充。
-- **纯净导出视图**：仅聚焦导出格式与期刊模板（IEEE 双栏 PDF / HTML 预览 / Word `.docx` / LaTeX `.tex` / Markdown / BibTeX / Rebuttal），并提供**导出前关键信息核查**（标题、摘要字数、关键词、章节结构与作者/声明完整度）。
+- **纯净导出视图**：按能力分级展示导出格式——Markdown 为稳定格式，HTML 预览 / Word / LaTeX / BibTeX 标为 Beta，服务端 PDF 暂不可用；同时提供**导出前关键信息核查**（标题、摘要字数、关键词、章节结构与作者/声明完整度）。
 
 ### 6. 公网多用户模式（BYOK）与内置示例项目
 - 启用 `THESISLOOM_PUBLIC_MODE=1` 后，开启账号登录/注册、会话隔离与项目目录隔离（`u_<username>__<project>`），配合全局 `gzip` 压缩降低公网传输延迟。
 - **严格 BYOK（自带 API Key）**：访客的 API Key 仅保存在各自浏览器的 `localStorage`（`thesisloom:profile-keys` / `thesisloom:v3-runtime`），绝不落盘服务端共享配置，也绝不回落至宿主机环境变量。
-- **新用户自动发放示例项目**：首次注册/登录自动拷贝一份脱敏的 **OmniPhys-MoE** 完整演示项目（7 章约 4 万字 + 5 幅真实 Python 绘制的结果图，标题、摘要、实验章节及图注均明确标注为**虚构示例数据**），用户可自由编辑、翻译、批注或删除。
+- 公网模式禁用服务器目录导入（`import-dir`）与服务端模型配置档；模型配置元数据保存在浏览器 `thesisloom:local-profiles`，启动时自动清理历史 `model_profiles.json` / `inputs.json` 中的 Key。
+- **新用户自动发放示例项目**：首次注册/登录自动拷贝一份脱敏的 **OmniPhys-MoE** 完整演示项目（7 章约 4 万字 + 5 幅真实 Python 绘制的结果图，标题、摘要、实验章节及图注均明确标注为**虚构示例数据**）。公网模式下示例只读，可在顶部“复制为我的项目”后自由编辑、翻译、批注或删除。
 
 ### 7. 统一配色系统与 Agent IDE 交互规范
 - 界面统一为「黑白灰 + 单一墨蓝强调色 + 唯一安全例外红」，唯一色值来源为 `desktop_ui/src/tokens.css`（详见 [`docs/color-system.md`](docs/color-system.md)）。

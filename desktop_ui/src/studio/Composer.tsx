@@ -13,6 +13,7 @@ export interface ComposerProps {
   /** 运行中（state.running 或流式活跃）：Enter 走插话，不抢跑 */
   running?: boolean;
   disabled: boolean;
+  disabledNote?: string;
   modelName: string;
   placeholder?: string;
   textareaRef?: RefObject<HTMLTextAreaElement>;
@@ -71,6 +72,7 @@ export function Composer(props: ComposerProps) {
     onCancel,
     running = false,
     disabled,
+    disabledNote,
     modelName,
     placeholder,
     textareaRef,
@@ -475,7 +477,11 @@ export function Composer(props: ComposerProps) {
         </div>
       </div>
 
-      {disabled && <div className="tsl-composer-note">未选择项目：请先在左栏选择或新建项目</div>}
+      {disabled && (
+        <div className="tsl-composer-note">
+          {disabledNote || "未选择项目：请先在左栏选择或新建项目"}
+        </div>
+      )}
     </div>
   );
 }

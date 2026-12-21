@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"thesisloom/internal/auth"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/paths"
 	"thesisloom/internal/profile"
@@ -126,7 +127,9 @@ func (m *Manager) UpsertModelProfile(p ModelProfile) (ModelProfile, error) {
 	}
 
 	apiKey := strings.TrimSpace(p.APIKey)
-	if apiKey == "" && idx >= 0 {
+	if auth.IsPublicMode() {
+		apiKey = ""
+	} else if apiKey == "" && idx >= 0 {
 		// 前端只会回显掩码，空密钥代表「不修改」
 		apiKey = f.Profiles[idx].APIKey
 	}
@@ -207,7 +210,11 @@ func (m *Manager) ActivateModelProfile(project, id string) (ModelRouting, error)
 	// 运行时统一走 OpenAI 兼容通道（DeepSeek 官方同样是 OpenAI 兼容接口）
 	inputs["model_provider"] = "base_url"
 	inputs["base_url"] = target.BaseURL
-	inputs["model_api_key"] = target.APIKey
+	if auth.IsPublicMode() {
+		delete(inputs, "model_api_key")
+	} else {
+		inputs["model_api_key"] = target.APIKey
+	}
 	inputs["lead_model"] = target.LeadModel
 	inputs["model"] = target.LeadModel
 	inputs["worker_model"] = target.WorkerModel
@@ -233,6 +240,44 @@ func (m *Manager) ActivateModelProfile(project, id string) (ModelRouting, error)
 		return ModelRouting{}, err
 	}
 	return m.EffectiveModelRouting(slug, RuntimeOverrides{}), nil
+}
+
+// ClearModelProfileSecrets removes persisted API keys from the global profile
+// file. Public mode calls it at startup so legacy deployments stop serving
+// previously stored credentials after a restart. Local/self-hosted mode keeps
+// its existing behavior and does not call this function.
+func ClearModelProfileSecrets() error {
+	p := ModelProfilesPath()
+	if _, err := os.Stat(p); err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	txt, err := paths.ReadFileText(p)
+	if err != nil {
+		return err
+	}
+	f := modelProfilesFile{Profiles: []ModelProfile{}}
+	if err := json.Unmarshal([]byte(txt), &f); err != nil {
+		// A corrupt file cannot be safely inspected. Overwrite it rather than
+		// leaving potentially credential-bearing bytes in public mode.
+		return saveModelProfilesFile(f)
+	}
+	if f.Profiles == nil {
+		f.Profiles = []ModelProfile{}
+	}
+	changed := false
+	for i := range f.Profiles {
+		if f.Profiles[i].APIKey != "" {
+			f.Profiles[i].APIKey = ""
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return saveModelProfilesFile(f)
 }
 
 // profileHostName 用 base_url 的 host 作为默认配置名。

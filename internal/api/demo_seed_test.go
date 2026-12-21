@@ -56,6 +56,47 @@ func TestEnsureDemoProjectForNewUser(t *testing.T) {
 	if got["project_slug"] != scoped {
 		t.Fatalf("project_slug=%v, want %s", got["project_slug"], scoped)
 	}
+	if projectOrigin(scoped) != "demo" {
+		t.Fatalf("seeded demo project must carry origin=demo, got %q", projectOrigin(scoped))
+	}
+	if _, err := os.Stat(filepath.Join(tmp, "projects", scoped, projectMetaFileName)); err != nil {
+		t.Fatalf("expected demo origin metadata: %v", err)
+	}
+
+	cookies := rec.Result().Cookies()
+	doPost := func(path, payload string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(payload))
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+		w := httptest.NewRecorder()
+		handleAll(w, r)
+		return w
+	}
+	wsReq := httptest.NewRequest(http.MethodGet, "/api/v3/workspace?project=demo_omniphys_moe", nil)
+	for _, c := range cookies {
+		wsReq.AddCookie(c)
+	}
+	wsRec := httptest.NewRecorder()
+	handleAll(wsRec, wsReq)
+	if wsRec.Code != http.StatusOK ||
+		!strings.Contains(wsRec.Body.String(), `"project_origin":"demo"`) ||
+		!strings.Contains(wsRec.Body.String(), `"readonly":true`) {
+		t.Fatalf("workspace must expose demo origin/readonly: %d %s", wsRec.Code, wsRec.Body.String())
+	}
+	if w := doPost("/api/v3/materials", `{"project":"demo_omniphys_moe","title":"tamper","raw_materials":"x"}`); w.Code != http.StatusForbidden || !strings.Contains(w.Body.String(), `"code":"DEMO_READ_ONLY"`) {
+		t.Fatalf("demo project must be read-only: %d %s", w.Code, w.Body.String())
+	}
+	if w := doPost("/api/project/copy", `{"source_project":"demo_omniphys_moe","new_name":"my_paper"}`); w.Code != http.StatusOK {
+		t.Fatalf("copy demo failed: %d %s", w.Code, w.Body.String())
+	}
+	targetScoped := auth.ScopedSlug("alice", "my_paper")
+	if projectOrigin(targetScoped) != "user" {
+		t.Fatalf("copied project must not be read-only demo, origin=%q", projectOrigin(targetScoped))
+	}
+	if w := doPost("/api/v3/materials", `{"project":"my_paper","title":"My Paper","raw_materials":"x"}`); w.Code != http.StatusOK {
+		t.Fatalf("copied project should be editable: %d %s", w.Code, w.Body.String())
+	}
 
 	// If alice deletes the demo project, calling EnsureDemoProjectForUser again must not resurrect it
 	if err := os.RemoveAll(filepath.Join(tmp, "projects", scoped)); err != nil {
@@ -67,16 +108,6 @@ func TestEnsureDemoProjectForNewUser(t *testing.T) {
 	}
 
 	// Verify create / rename / delete via HTTP in public mode
-	cookies := rec.Result().Cookies()
-	doPost := func(path, payload string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(payload))
-		for _, c := range cookies {
-			r.AddCookie(c)
-		}
-		w := httptest.NewRecorder()
-		handleAll(w, r)
-		return w
-	}
 	if w := doPost("/api/project/open", `{"project_name":"paper_a"}`); w.Code != 200 {
 		t.Fatalf("open/create failed: %d %s", w.Code, w.Body.String())
 	}

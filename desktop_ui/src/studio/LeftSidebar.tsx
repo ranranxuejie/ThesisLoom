@@ -64,6 +64,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
 
   const bb = state.ws?.blackboard;
   const current = state.project || bb?.project_slug || "";
+  const menuProject = menuAnchor ? projects.find((p) => p.name === menuAnchor.name) : null;
+  const menuReadonly = menuProject?.readonly === true;
 
   const togglePin = (name: string) => {
     setPinned((prev) => {
@@ -258,6 +260,11 @@ export function LeftSidebar(props: LeftSidebarProps) {
                             <span className="tsl-side-projstack">
                               <span className="tsl-proj-name tsl-side-projname">
                                 {p.name}
+                                {p.origin === "demo" && (
+                                  <span className="tsl-muted" style={{ fontSize: 10.5, marginLeft: 5 }}>
+                                    示例
+                                  </span>
+                                )}
                                 {isPinned && <span className="tsl-muted" style={{ fontSize: 10.5, marginLeft: 5 }}>置顶</span>}
                               </span>
                               <span className="tsl-side-projsub">
@@ -356,42 +363,50 @@ export function LeftSidebar(props: LeftSidebarProps) {
           >
             {pinned.includes(menuAnchor.name) ? "取消置顶" : "置顶项目"}
           </button>
-          <button
-            role="menuitem"
-            className="tsl-btn ghost"
-            style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
-            onClick={() => {
-              setRenamingFor(menuAnchor.name);
-              setRenameDraft(menuAnchor.name);
-              setMenuAnchor(null);
-            }}
-          >
-            重命名
-          </button>
-          <div style={{ height: 1, background: "var(--border)", margin: "4px 2px" }} />
-          {confirmDel === menuAnchor.name ? (
-            <button
-              role="menuitem"
-              className="tsl-btn danger"
-              style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
-              onClick={() => {
-                const target = menuAnchor.name;
-                setConfirmDel("");
-                setMenuAnchor(null);
-                void actions.deleteProject(target);
-              }}
-            >
-              确认删除
-            </button>
+          {menuReadonly ? (
+            <div className="studio-muted" style={{ padding: "6px 10px", fontSize: 12 }}>
+              示例项目只读，请在顶部复制为我的项目。
+            </div>
           ) : (
-            <button
-              role="menuitem"
-              className="tsl-btn danger"
-              style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
-              onClick={() => setConfirmDel(menuAnchor.name)}
-            >
-              删除项目
-            </button>
+            <>
+              <button
+                role="menuitem"
+                className="tsl-btn ghost"
+                style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
+                onClick={() => {
+                  setRenamingFor(menuAnchor.name);
+                  setRenameDraft(menuAnchor.name);
+                  setMenuAnchor(null);
+                }}
+              >
+                重命名
+              </button>
+              <div style={{ height: 1, background: "var(--border)", margin: "4px 2px" }} />
+              {confirmDel === menuAnchor.name ? (
+                <button
+                  role="menuitem"
+                  className="tsl-btn danger"
+                  style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
+                  onClick={() => {
+                    const target = menuAnchor.name;
+                    setConfirmDel("");
+                    setMenuAnchor(null);
+                    void actions.deleteProject(target);
+                  }}
+                >
+                  确认删除
+                </button>
+              ) : (
+                <button
+                  role="menuitem"
+                  className="tsl-btn danger"
+                  style={{ justifyContent: "flex-start", padding: "6px 10px", fontSize: 12.5, width: "100%" }}
+                  onClick={() => setConfirmDel(menuAnchor.name)}
+                >
+                  删除项目
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

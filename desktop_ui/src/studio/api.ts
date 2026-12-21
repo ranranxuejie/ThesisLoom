@@ -94,6 +94,13 @@ export function trashStudioProject(projectName: string) {
   return postJSON<{ ok: boolean; message?: string }>(`/api/project/trash`, { project_name: projectName });
 }
 
+export function copyDemoProject(sourceProject: string, newName: string) {
+  return postJSON<{ ok: boolean; project_name?: string; message?: string }>(`/api/project/copy`, {
+    source_project: sourceProject,
+    new_name: newName,
+  });
+}
+
 export function openProjectFolder(projectName: string) {
   return postJSON<{ ok: boolean; message?: string }>(`/api/project/open-folder`, { project_name: projectName });
 }
@@ -272,13 +279,14 @@ export async function fetchRemoteModels(
   opts?: { baseUrl?: string; apiKey?: string; refresh?: boolean },
 ): Promise<{ ok: boolean; models: string[]; cached?: boolean; message?: string }> {
   try {
-    const params = new URLSearchParams();
-    if (project) params.set("project", project);
-    if (opts?.baseUrl) params.set("base_url", opts.baseUrl);
-    if (opts?.apiKey) params.set("api_key", opts.apiKey);
-    if (opts?.refresh) params.set("refresh", "1");
-    const res = await getJSON<{ ok?: boolean; models?: string[]; cached?: boolean; message?: string }>(
-      `/api/v3/models?${params.toString()}`,
+    const res = await postJSON<{ ok?: boolean; models?: string[]; cached?: boolean; message?: string }>(
+      `/api/v3/models`,
+      {
+        project,
+        ...(opts?.baseUrl ? { base_url: opts.baseUrl } : {}),
+        ...(opts?.apiKey ? { api_key: opts.apiKey } : {}),
+        ...(opts?.refresh ? { refresh: true } : {}),
+      },
     );
     return { ok: res.ok !== false, models: res.models || [], cached: res.cached, message: res.message };
   } catch (e) {

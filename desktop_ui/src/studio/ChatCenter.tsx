@@ -372,6 +372,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
   const { state, actions, runtime } = model;
   const bb = state.ws?.blackboard;
   const current = state.project || bb?.project_slug || "";
+  const readonly = Boolean(model.readiness.project.readonly);
   const messages: ChatMessage[] = bb?.chat_history || [];
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending");
   const streaming = state.streaming;
@@ -429,11 +430,15 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
 
   const handleSubmit = useCallback(
     (text: string, mode?: InboxMode, attachmentIds?: string[]) => {
+      if (!model.readiness.send.ready) {
+        actions.toast(model.readiness.send.reason || "当前无法发送");
+        return;
+      }
       setDraft("");
       stickRef.current = true;
       void actions.sendChat(text, mode, attachmentIds);
     },
-    [actions],
+    [actions, model.readiness],
   );
 
   const handleClear = useCallback(async () => {
@@ -585,7 +590,11 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
               </div>
               <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap", alignItems: "center" }}>
                 <button className="tsl-btn primary" onClick={() => onOpenView("attachments")}>
-                  上传实验材料 / 导入代码目录
+                  {readonly
+                    ? "查看示例材料"
+                    : model.publicMode
+                      ? "上传实验材料"
+                      : "上传实验材料 / 导入代码目录"}
                 </button>
                 <button className="tsl-btn ghost" onClick={() => onOpenView("canvas")}>
                   查看论文画布
@@ -742,7 +751,8 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         onSubmit={handleSubmit}
         onCancel={actions.cancel}
         running={composerRunning}
-        disabled={!current}
+        disabled={!current || readonly}
+        disabledNote={readonly ? "示例项目为只读；请先点击上方「复制为我的项目」后编辑" : undefined}
         modelName={runtime.model}
         textareaRef={taRef}
         attachments={state.attachments}
