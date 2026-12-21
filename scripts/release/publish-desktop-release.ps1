@@ -177,15 +177,10 @@ if (-not $SkipSmoke) {
             -ArgumentList "--smoke-check" `
             -WorkingDirectory $script:RepoRoot `
             -WindowStyle Hidden `
+            -Wait `
             -PassThru `
             -RedirectStandardOutput $stdoutPath `
             -RedirectStandardError $stderrPath
-
-        if (-not $proc.WaitForExit(60000)) {
-            try { $proc.Kill() } catch { }
-            Fail "Smoke check timed out after 60 seconds."
-        }
-        $proc.Refresh()
 
         $smokeOut = ""
         $smokeErr = ""
