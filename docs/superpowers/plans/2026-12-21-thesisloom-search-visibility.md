@@ -119,7 +119,7 @@ git commit -m "feat(seo): enrich homepage metadata"
 
 - [ ] **Step 4: 检查 DOM 与 SEO**
 
-确认 `h1` 文本、三块能力、三条 FAQ 存在；确认 `details` 可展开；确认无控制台错误；确认构建后的 HTML 包含 JSON-LD 与 noscript。
+确认 `h1` 文本、三块能力、三条 FAQ 存在；确认 `details` 可展开；确认无脚本异常（未登录时后台接口 401 属现有鉴权行为）；确认构建后的 HTML 包含 JSON-LD 与 noscript。
 
 - [ ] **Step 5: 验证提交范围并推送**
 
