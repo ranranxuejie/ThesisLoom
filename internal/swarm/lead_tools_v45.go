@@ -98,7 +98,7 @@ func leadArchitectV45Tools(fn func(name, desc string, props map[string]any, req 
 				"annotation_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Optional subset of annotation IDs; empty = process all open annotations."},
 			}, nil),
 		fn("ask_user_clarification",
-			"Before starting a new full-paper draft or major writing task when key publishing specs are not yet confirmed, present an interactive questionnaire (single-select or multi-select choices, each automatically offering a custom write-in input) to align with the user on language, target journal/conference venue (auto-triggers dynamic venue template library lookup/build), scope (default full paper), figure strategy, writing style/emphasis, and special constraints. Calling this tool gracefully pauses the current turn until the user submits.",
+			"Present an interactive decision window whenever the user's preference is needed: ambiguous requirements, multiple viable directions, or choices that materially affect the paper's scope, structure, experiments, argument, writing style, revision approach, or submission strategy. Never decide for the user when a real choice exists. Use single-select or multi-select questions with concise options and a custom write-in; the UI pauses the turn until the user confirms. This is a consultation window, NOT a quiz: do not include correct answers, scoring, or knowledge-check questions. For a new paper, ask about language, target venue, scope, figure strategy, style/emphasis, and hard constraints. If the user explicitly authorizes you to decide or says to start directly, skip the questions.",
 			map[string]any{
 				"intro": map[string]any{"type": "string", "description": "Brief, confident summary of what you understood from the user's request/attachments, inviting them to confirm key choices below."},
 				"questions": map[string]any{
@@ -109,7 +109,7 @@ func leadArchitectV45Tools(fn func(name, desc string, props map[string]any, req 
 							"id":                 map[string]any{"type": "string", "description": "Stable semantic id such as language, target_venue, scope, figure_strategy, style_focus, special_notes."},
 							"title":              map[string]any{"type": "string", "description": "Clear concise question title."},
 							"type":               map[string]any{"type": "string", "enum": []string{"single", "multi"}},
-							"default_values":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+							"default_values":     map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Recommended option labels/values shown as a recommendation only; the user still has to choose explicitly."},
 							"custom_placeholder": map[string]any{"type": "string"},
 							"options": map[string]any{
 								"type": "array",
@@ -128,37 +128,6 @@ func leadArchitectV45Tools(fn func(name, desc string, props map[string]any, req 
 					},
 				},
 			}, []string{"intro", "questions"}),
-		fn("ask_user_quiz",
-			"Render an interactive multiple-choice quiz directly inside the chat. Use this whenever the user asks for interactive questions, practice questions, a quiz, a knowledge check, or asks you to test them. Do NOT write the questions and A/B/C/D options as plain text. Each question is single-choice with 2-6 options; `answer` must exactly match one option's `value`; `explanation` is required and shown after submission. The UI pauses the current turn, grades answers on the server, and shows per-question feedback. Keep the answer key out of the intro and normal reply text.",
-			map[string]any{
-				"title": map[string]any{"type": "string", "description": "Short quiz title shown at the top of the card, e.g. 论文写作规范自测."},
-				"intro": map[string]any{"type": "string", "description": "One concise sentence shown above the card. Do not include questions, options, or answers here."},
-				"questions": map[string]any{
-					"type": "array", "minItems": 1, "maxItems": 12,
-					"items": map[string]any{
-						"type": "object",
-						"properties": map[string]any{
-							"id":    map[string]any{"type": "string", "description": "Stable short id such as q1, q2."},
-							"title": map[string]any{"type": "string", "description": "The complete question stem."},
-							"options": map[string]any{
-								"type": "array", "minItems": 2, "maxItems": 6,
-								"items": map[string]any{
-									"type": "object",
-									"properties": map[string]any{
-										"value": map[string]any{"type": "string", "description": "Short stable value such as A, B, C, D. `answer` must equal this value."},
-										"label": map[string]any{"type": "string", "description": "Option text shown to the user."},
-										"desc":  map[string]any{"type": "string", "description": "Optional short explanation or clarification under the option."},
-									},
-									"required": []string{"value", "label"},
-								},
-							},
-							"answer":      map[string]any{"type": "string", "description": "Correct option's value exactly as provided in options[].value."},
-							"explanation": map[string]any{"type": "string", "description": "Why the answer is correct; shown after submission."},
-						},
-						"required": []string{"title", "options", "answer", "explanation"},
-					},
-				},
-			}, []string{"questions"}),
 	}
 }
 
@@ -294,7 +263,7 @@ func (m *Manager) execV45LeadTool(
 		return true, string(out)
 
 	case "ask_user_clarification":
-		intro := strArg("intro", "在正式动笔前，请先确认以下几项关键写作与投稿设定：")
+		intro := strArg("intro", "在继续之前，请先确认以下关键选择：")
 		var qs []ClarificationQuestion
 		if rawQ, ok := args["questions"]; ok {
 			b, _ := json.Marshal(rawQ)
@@ -309,7 +278,7 @@ func (m *Manager) execV45LeadTool(
 			}
 			qs[i].AllowCustom = true
 			if strings.TrimSpace(qs[i].CustomPlaceholder) == "" {
-				qs[i].CustomPlaceholder = "其他 / 手写补充要求…"
+				qs[i].CustomPlaceholder = "其他 / 我来说明…"
 			}
 		}
 		if len(qs) == 0 {
@@ -335,45 +304,6 @@ func (m *Manager) execV45LeadTool(
 		out, _ := json.Marshal(map[string]any{"ok": true, "clarification_id": req.ID, "status": "pending", "intro": intro})
 		return true, string(out)
 
-	case "ask_user_quiz":
-		title := clipText(strArg("title", "随堂自测"), 120)
-		if title == "" {
-			title = "随堂自测"
-		}
-		intro := clipText(strArg("intro", "我准备了一组交互式选择题，请直接在下方选择并提交："), 1200)
-		questions, err := parseQuizQuestions(args["questions"])
-		if err != nil {
-			out, _ := json.Marshal(map[string]any{"ok": false, "error": err.Error()})
-			return true, string(out)
-		}
-		now := nowISO()
-		req := QuizRequest{
-			ID: shortID("quiz"), Title: title, Intro: intro, Questions: questions,
-			Status: "pending", Total: len(questions), CreatedAt: now, UpdatedAt: now,
-		}
-		_, _ = m.WithBlackboard(slug, func(bb *Blackboard) error {
-			for i := range bb.Quizzes {
-				if bb.Quizzes[i].Status == "pending" {
-					bb.Quizzes[i].Status = "skipped"
-					bb.Quizzes[i].UpdatedAt = now
-				}
-			}
-			bb.Quizzes = append(bb.Quizzes, req)
-			if len(bb.Quizzes) > 20 {
-				bb.Quizzes = bb.Quizzes[len(bb.Quizzes)-20:]
-			}
-			return nil
-		})
-		m.Events.Publish(events.Event{
-			Project: slug, Type: "quiz_required", Agent: "LeadArchitect",
-			Message: intro,
-			Data:    map[string]any{"quiz": req},
-		})
-		out, _ := json.Marshal(map[string]any{
-			"ok": true, "quiz_id": req.ID, "status": "pending",
-			"question_count": len(questions), "intro": intro, "title": title,
-		})
-		return true, string(out)
 	}
 	return false, ""
 }

@@ -79,6 +79,7 @@ Hard rules:
    - Keep protocol qualifiers (e.g., baseline default window size, training vs. inference latency asymmetry, single-line small-sample boundaries) consistent across Abstract, Experiments, Limitations, and Conclusion.
    - Distinguish relative percentage (%) from absolute percentage points (pt / 百分点) unambiguously.
    - Embed or cite all figures from the figure manifest using Markdown image syntax when paths are provided.
+9. Math formatting (CRITICAL): write display equations as $$...$$ on their own lines and inline math as $...$; use standard LaTeX inside the delimiters (for example $x_t \in \mathbb{R}^{C_{in}\times H\times W}$). Never leave bare x_t, R^{...}, û_proj or similar math notation outside math delimiters.
 
 Tool strategy:
 - Read the outline first. Choose the blocks that serve the goal.

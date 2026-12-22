@@ -60,8 +60,13 @@ export function AnnotationDrawer({
 }) {
   const [comment, setComment] = useState("");
   const [saving, setSaving] = useState(false);
-  const [processingId, setProcessingId] = useState("");
+  const [processingIds, setProcessingIds] = useState<string[]>([]);
+  const [processingStartedAt, setProcessingStartedAt] = useState(0);
+  const [deciding, setDeciding] = useState<{ id: string; decision: "accept" | "reject" } | null>(null);
+  const [busyAnn, setBusyAnn] = useState<{ id: string; action: "resolve" | "delete" } | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const refreshRef = useRef(onRefresh);
+  refreshRef.current = onRefresh;
 
   useEffect(() => {
     if (draftAnchor) {
@@ -77,7 +82,80 @@ export function AnnotationDrawer({
     }, 40);
   }, [activeAnnotationId, activeTab]);
 
+  useEffect(() => {
+    setProcessingIds([]);
+    setProcessingStartedAt(0);
+    setDeciding(null);
+    setBusyAnn(null);
+  }, [project]);
+
+  useEffect(() => {
+    if (processingIds.length === 0) {
+      const running = annotations.filter((a) => a.status === "processing").map((a) => a.id);
+      if (running.length > 0) {
+        setProcessingIds(running);
+        setProcessingStartedAt(Date.now());
+      }
+      return;
+    }
+    const targets = annotations.filter((a) => processingIds.includes(a.id));
+    if (targets.length === 0) {
+      setProcessingIds([]);
+      setProcessingStartedAt(0);
+      return;
+    }
+    const allFinished = targets.every(
+      (a) => a.status === "addressed" || a.status === "resolved" || a.status === "dismissed",
+    );
+    if (allFinished) {
+      setProcessingIds([]);
+      setProcessingStartedAt(0);
+      return;
+    }
+    const elapsed = Date.now() - processingStartedAt;
+    if (elapsed < 1500) return;
+    const failed = targets.filter(
+      (a) => a.status === "open" && (a.ai_reply || "").startsWith("处理失败"),
+    );
+    const settled = targets.every(
+      (a) =>
+        a.status === "addressed" ||
+        a.status === "resolved" ||
+        a.status === "dismissed" ||
+        (a.status === "open" && (a.ai_reply || "").startsWith("处理失败")),
+    );
+    if (settled) {
+      if (failed.length > 0) onToast(`${failed.length} 条批注处理失败，请重试`);
+      setProcessingIds([]);
+      setProcessingStartedAt(0);
+      return;
+    }
+    if (processingStartedAt > 0 && elapsed > 180000) {
+      setProcessingIds([]);
+      setProcessingStartedAt(0);
+      onToast("批注处理超时，请稍后刷新重试");
+    }
+  }, [annotations, processingIds, processingStartedAt, onToast]);
+
+  useEffect(() => {
+    if (processingIds.length === 0) return;
+    const timer = window.setInterval(() => refreshRef.current(), 2200);
+    return () => window.clearInterval(timer);
+  }, [processingIds.length]);
+
   const openAnns = annotations.filter((a) => a.status === "open");
+  const processingSet = new Set(processingIds);
+  const processingActive = processingIds.length > 0;
+  const processingTargets = annotations.filter((a) => processingSet.has(a.id));
+  const processingDone = processingTargets.filter(
+    (a) =>
+      a.status === "addressed" ||
+      a.status === "resolved" ||
+      a.status === "dismissed",
+  ).length;
+  const processingPct = processingIds.length
+    ? Math.round((processingDone / processingIds.length) * 100)
+    : 0;
 
   const handleSaveDraft = async () => {
     if (!draftAnchor || !comment.trim()) {
@@ -102,19 +180,39 @@ export function AnnotationDrawer({
   };
 
   const handleProcess = async (ids: string[]) => {
-    setProcessingId(ids.length === 1 ? ids[0] : "ALL");
+    if (processingActive) return;
+    const targetIds = ids.length > 0 ? ids : openAnns.map((a) => a.id);
+    if (targetIds.length === 0) return;
+    setProcessingIds(targetIds);
+    setProcessingStartedAt(Date.now());
     try {
-      await processManuscriptAnnotations(project, ids, runtime);
+      const res = await processManuscriptAnnotations(project, ids, runtime);
+      if (!res.ok) {
+        setProcessingIds([]);
+        setProcessingStartedAt(0);
+        onToast(res.message || "启动批注处理失败");
+        return;
+      }
       onToast(
         ids.length === 1
           ? "AI 正在结合自适应上下文审阅该条批注并生成 Diff…"
-          : `AI 已开始逐条审阅 ${openAnns.length} 条批注（大改/跨节自动回看更长上下文）…`,
+          : `AI 已开始并行审阅 ${openAnns.length} 条批注（大改/跨节自动回看更长上下文）…`,
       );
-      window.setTimeout(onRefresh, 1200);
+      window.setTimeout(onRefresh, 250);
     } catch (e) {
+      setProcessingIds([]);
+      setProcessingStartedAt(0);
       onToast(String(e));
+    }
+  };
+
+  const handleDecide = async (patchId: string, decision: "accept" | "reject") => {
+    if (deciding) return;
+    setDeciding({ id: patchId, decision });
+    try {
+      await onDecidePatch(patchId, decision);
     } finally {
-      setProcessingId("");
+      setDeciding(null);
     }
   };
 
@@ -165,8 +263,15 @@ export function AnnotationDrawer({
               />
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 6 }}>
                 <button className="tsl-btn ghost tsl-doc-tool" onClick={onClearDraft}>取消</button>
-                <button className="tsl-btn primary tsl-doc-tool" disabled={saving} onClick={() => void handleSaveDraft()}>
-                  {saving ? "保存中…" : "保存批注"}
+                <button className="tsl-btn primary tsl-doc-tool tsl-ann-btn" disabled={saving} onClick={() => void handleSaveDraft()}>
+                  {saving ? (
+                    <>
+                      <i className="tsl-spinner sm" aria-hidden="true" />
+                      保存中…
+                    </>
+                  ) : (
+                    "保存批注"
+                  )}
                 </button>
               </div>
             </div>
@@ -174,13 +279,33 @@ export function AnnotationDrawer({
 
           <div className="tsl-card" style={{ gap: 6 }}>
             <button
-              className="tsl-btn primary"
+              className="tsl-btn primary tsl-ann-btn"
               style={{ width: "100%" }}
-              disabled={running || openAnns.length === 0 || processingId !== ""}
+              disabled={running || openAnns.length === 0 || processingActive}
+              aria-busy={processingActive}
               onClick={() => void handleProcess([])}
             >
-              {processingId === "ALL" ? "AI 正在逐条审阅…" : `AI 逐条处理全部待办批注 (${openAnns.length})`}
+              {processingActive ? (
+                <>
+                  <i className="tsl-spinner sm" aria-hidden="true" />
+                  AI 正在逐条审阅…（{processingDone}/{processingIds.length}）
+                </>
+              ) : (
+                `AI 逐条处理全部待办批注 (${openAnns.length})`
+              )}
             </button>
+            {processingActive && (
+              <div className="tsl-ann-progress" role="status" aria-live="polite">
+                <div className="tsl-ann-progress-head">
+                  <span className="tsl-spinner sm" aria-hidden="true" />
+                  <span>AI 正在审阅批注 {processingDone}/{processingIds.length}</span>
+                </div>
+                <div className={`tsl-ann-progress-bar${processingDone === 0 ? " is-indeterminate" : ""}`}>
+                  <i style={processingDone === 0 ? undefined : { width: `${Math.max(8, processingPct)}%` }} />
+                </div>
+                <div className="tsl-ann-progress-note">大改或跨节批注会自动回看更长上下文，请稍候…</div>
+              </div>
+            )}
           </div>
 
           {annotations.length === 0 && !draftAnchor && (
@@ -192,6 +317,7 @@ export function AnnotationDrawer({
             const isActive = a.id === activeAnnotationId;
             const st = STATUS_META[a.status] || { label: a.status, tone: "" };
             const linkedPatches = pendingPatches.filter((p) => p.annotation_id === a.id);
+            const isAnnProcessing = a.status === "processing" || processingSet.has(a.id);
             return (
               <div
                 key={a.id}
@@ -208,7 +334,10 @@ export function AnnotationDrawer({
                   >
                     #{num}
                   </button>
-                  <span className={`tsl-chip ${st.tone}`}>{st.label}</span>
+                  <span className={`tsl-chip ${st.tone}${isAnnProcessing ? " tsl-ann-status-chip" : ""}`}>
+                    {isAnnProcessing && <i className="tsl-spinner sm" aria-hidden="true" />}
+                    {isAnnProcessing ? "AI 审阅中…" : st.label}
+                  </span>
                 </div>
                 <div style={{ fontSize: 12.5, lineHeight: 1.55, color: "var(--text-1)" }}>{a.comment}</div>
                 {a.context_depth && (
@@ -225,11 +354,18 @@ export function AnnotationDrawer({
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                   {a.status === "open" && (
                     <button
-                      className="tsl-btn tsl-doc-tool"
-                      disabled={running || processingId !== ""}
+                      className="tsl-btn tsl-doc-tool tsl-ann-btn"
+                      disabled={running || processingActive}
                       onClick={() => void handleProcess([a.id])}
                     >
-                      {processingId === a.id ? "处理中…" : "AI 处理此条"}
+                      {isAnnProcessing ? (
+                        <>
+                          <i className="tsl-spinner sm" aria-hidden="true" />
+                          处理中…
+                        </>
+                      ) : (
+                        "AI 处理此条"
+                      )}
                     </button>
                   )}
                   {linkedPatches.length > 0 && (
@@ -239,23 +375,55 @@ export function AnnotationDrawer({
                   )}
                   {a.status !== "resolved" && (
                     <button
-                      className="tsl-btn ghost tsl-doc-tool"
+                      className="tsl-btn ghost tsl-doc-tool tsl-ann-btn"
+                      disabled={Boolean(busyAnn) || processingActive}
                       onClick={async () => {
-                        await updateManuscriptAnnotation(project, a.id, { status: "resolved" });
-                        onRefresh();
+                        if (busyAnn) return;
+                        setBusyAnn({ id: a.id, action: "resolve" });
+                        try {
+                          await updateManuscriptAnnotation(project, a.id, { status: "resolved" });
+                          onRefresh();
+                        } catch (e) {
+                          onToast(String(e));
+                        } finally {
+                          setBusyAnn(null);
+                        }
                       }}
                     >
-                      标为已解决
+                      {busyAnn?.id === a.id && busyAnn.action === "resolve" ? (
+                        <>
+                          <i className="tsl-spinner sm" aria-hidden="true" />
+                          标记中…
+                        </>
+                      ) : (
+                        "标为已解决"
+                      )}
                     </button>
                   )}
                   <button
-                    className="tsl-btn ghost tsl-doc-tool danger"
+                    className="tsl-btn ghost tsl-doc-tool danger tsl-ann-btn"
+                    disabled={Boolean(busyAnn) || processingActive}
                     onClick={async () => {
-                      await deleteManuscriptAnnotation(project, a.id);
-                      onRefresh();
+                      if (busyAnn) return;
+                      setBusyAnn({ id: a.id, action: "delete" });
+                      try {
+                        await deleteManuscriptAnnotation(project, a.id);
+                        onRefresh();
+                      } catch (e) {
+                        onToast(String(e));
+                      } finally {
+                        setBusyAnn(null);
+                      }
                     }}
                   >
-                    删除
+                    {busyAnn?.id === a.id && busyAnn.action === "delete" ? (
+                      <>
+                        <i className="tsl-spinner sm" aria-hidden="true" />
+                        删除中…
+                      </>
+                    ) : (
+                      "删除"
+                    )}
                   </button>
                 </div>
               </div>
@@ -273,11 +441,35 @@ export function AnnotationDrawer({
                   {p.annotation_id && <span className="tsl-chip ok">回应批注</span>}
                 </div>
                 <div className="tsl-doc-diff-actions">
-                  <button className="tsl-btn primary" onClick={() => void onDecidePatch(p.id, "accept")}>
-                    接受
+                  <button
+                    className="tsl-btn primary tsl-ann-btn"
+                    disabled={Boolean(deciding)}
+                    aria-busy={deciding?.id === p.id && deciding.decision === "accept"}
+                    onClick={() => void handleDecide(p.id, "accept")}
+                  >
+                    {deciding?.id === p.id && deciding.decision === "accept" ? (
+                      <>
+                        <i className="tsl-spinner sm" aria-hidden="true" />
+                        应用中…
+                      </>
+                    ) : (
+                      "接受"
+                    )}
                   </button>
-                  <button className="tsl-btn" onClick={() => void onDecidePatch(p.id, "reject")}>
-                    拒绝
+                  <button
+                    className="tsl-btn tsl-ann-btn"
+                    disabled={Boolean(deciding)}
+                    aria-busy={deciding?.id === p.id && deciding.decision === "reject"}
+                    onClick={() => void handleDecide(p.id, "reject")}
+                  >
+                    {deciding?.id === p.id && deciding.decision === "reject" ? (
+                      <>
+                        <i className="tsl-spinner sm" aria-hidden="true" />
+                        拒绝中…
+                      </>
+                    ) : (
+                      "拒绝"
+                    )}
                   </button>
                 </div>
               </div>

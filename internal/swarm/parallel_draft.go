@@ -152,6 +152,7 @@ func (m *Manager) writeOneSectionIsolated(
 	}})
 	targets := miniDoc.SectionBlocks(target.ID)
 	secGoal := fmt.Sprintf("%s\n当前仅聚焦撰写本节：%s（section_id=%s），无需管其它章节。", goal, target.Title, target.ID)
+	m.appendSubagentTurn(slug, saID, "architect", "请撰写章节《"+target.Title+"》。\n\n"+secGoal)
 
 	res, err := writer.Run(ctx, &writer.Request{
 		Goal: secGoal, Constraints: constraints, Document: miniDoc, Targets: targets,
@@ -170,6 +171,7 @@ func (m *Manager) writeOneSectionIsolated(
 		m.recordModelUsage(slug, firstNonEmptyStr(workerModel, baseReq.Model), ModelRoleExecutor, res.Tokens, 0, res.CostUSD)
 	}
 	if err != nil {
+		m.appendSubagentTurn(slug, saID, "subagent", "处理失败："+err.Error())
 		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))
 		return res, err
 	}
@@ -205,6 +207,14 @@ func (m *Manager) writeOneSectionIsolated(
 		}
 	}
 	m.markAttachmentsUsed(slug, attachmentIDs, "section:"+target.ID)
+	answer := ""
+	if len(mergedSecs) > 0 {
+		answer = strings.TrimSpace(mergedSecs[0].Content)
+	}
+	if answer == "" {
+		answer = fmt.Sprintf("已完成 %s（%d 块）", target.Title, safeApplied(res))
+	}
+	m.appendSubagentTurn(slug, saID, "subagent", answer)
 	m.finishSubagent(slug, saID, "done", fmt.Sprintf("完成 %s（%d 块）", target.Title, safeApplied(res)))
 	return res, nil
 }

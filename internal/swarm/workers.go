@@ -55,12 +55,14 @@ func (m *Manager) RunDeepResearchSwarm(ctx context.Context, slug, query string, 
 	saID := "sa_research"
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_research", Subject: "深度文献调研", Kind: "research", Status: "running", Owner: "ResearchSwarm", WriteScope: []string{"literature"}})
 	m.startSubagent(slug, saID, "ResearchSwarm", "Researcher", "多源检索 + 引文滚雪球："+clipText(query, 60))
+	m.appendSubagentTurn(slug, saID, "architect", "请围绕以下主题进行多源文献检索与结构化抽取：\n\n"+query)
 	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "search_arxiv_openalex" })
 
 	raws := research.DeepSearchPapers(ctx, query, limit, snowball)
 	if len(raws) == 0 {
 		node.Status, node.Summary, node.EndedAt = "done", "未检索到新文献（请检查网络或更换关键词）", nowISO()
 		m.recordTask(slug, node)
+		m.appendSubagentTurn(slug, saID, "subagent", node.Summary)
 		m.finishSubagent(slug, saID, "done", node.Summary)
 		m.UpsertBoardTask(slug, BoardTask{ID: "task_research", Subject: "深度文献调研", Kind: "research", Status: "done", Owner: "ResearchSwarm", Result: node.Summary})
 		return 0, nil
@@ -96,6 +98,20 @@ func (m *Manager) RunDeepResearchSwarm(ctx context.Context, slug, query string, 
 	node.Summary = fmt.Sprintf("新增 %d 篇结构化 PaperCard（检索原始 %d 篇）", added, len(raws))
 	node.EndedAt = nowISO()
 	m.recordTask(slug, node)
+	answer := node.Summary
+	if len(cards) > 0 {
+		var titles []string
+		for i, c := range cards {
+			if i >= 8 {
+				break
+			}
+			titles = append(titles, "· "+c.Title)
+		}
+		if len(titles) > 0 {
+			answer += "\n\n新增文献：\n" + strings.Join(titles, "\n")
+		}
+	}
+	m.appendSubagentTurn(slug, saID, "subagent", answer)
 	m.finishSubagent(slug, saID, "done", node.Summary)
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_research", Subject: "深度文献调研", Kind: "research", Status: "done", Owner: "ResearchSwarm", Result: node.Summary})
 	return added, err
@@ -123,7 +139,7 @@ func buildWriterRequest(baseReq llm.CallRequest, workerModel string, in writerRe
 	if req.Model == "" {
 		req.Model = baseReq.Model
 	}
-	req.SystemInput = in.ProfBlock + "\nYou are drafting or revising one academic paper section. Cite verified PaperCards using `[cite_key]` or `\\cite{cite_key}` ONLY from the Verified Literature list. NEVER alter or invent numbers from User Raw Experimental Materials. Output ONLY the section prose: no reasoning, no planning, no self-talk, no meta-commentary, no rule lists."
+	req.SystemInput = in.ProfBlock + "\nYou are drafting or revising one academic paper section. Cite verified PaperCards using `[cite_key]` or `\\cite{cite_key}` ONLY from the Verified Literature list. NEVER alter or invent numbers from User Raw Experimental Materials. Output ONLY the section prose: no reasoning, no planning, no self-talk, no meta-commentary, no rule lists. Format display equations as $$...$$ on their own lines and inline math as $...$ with standard LaTeX inside; never leave bare math notation such as x_t or R^{...} outside math delimiters."
 	req.UserInput = fmt.Sprintf("Paper Title: %s\nLifecycle Mode: %s\nInstruction: %s\n\nFull Outline:\n%s\n\nUser Raw Experimental Materials (IMMUTABLE FACTS):\n%s\n\nVerified Literature PaperCards:\n%s\n\nTarget Section: [%s] %s\nExisting Draft (if any):\n%s\n\nWrite the complete, cohesive prose for this section ONLY (without repeating the top-level section title heading).",
 		in.Title, in.Mode, in.Instruction, in.OutlineDigest, in.RawMaterials, in.CardsDigest, in.Section.ID, in.Section.Title, in.Section.Content)
 	if block := strings.TrimSpace(in.AttachmentsBlock); block != "" {
@@ -209,6 +225,7 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 			}
 			saID := "sa_writer_" + s.ID
 			m.startSubagent(slug, saID, "Writer:"+s.ID, "SectionWriter", "撰写 "+s.Title)
+			m.appendSubagentTurn(slug, saID, "architect", "请撰写章节《"+s.Title+"》。\n\n"+instruction)
 			m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "llm_write" })
 			var bt BoardTask
 			for _, t := range boardSnapshot {
@@ -238,6 +255,7 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 			req.OnRetry = m.llmRetryHook(slug)
 			resp, e := llm.CallLLM(ctx, req)
 			if e != nil {
+				m.appendSubagentTurn(slug, saID, "subagent", "处理失败："+e.Error())
 				m.finishSubagent(slug, saID, "failed", clipText(e.Error(), 120))
 				if bt.ID != "" {
 					_, _ = m.FailBoardTask(slug, bt.ID, bt.Revision, clipText(e.Error(), 200))
@@ -246,11 +264,13 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 				return
 			}
 			m.recordModelUsage(slug, resp.Model, ModelRoleExecutor, resp.Usage.InputTokens, resp.Usage.OutputTokens, resp.CostUSD)
+			content := strings.TrimSpace(StripMetaPreamble(resp.Content))
+			m.appendSubagentTurn(slug, saID, "subagent", content)
 			m.finishSubagent(slug, saID, "done", fmt.Sprintf("%d 字", len([]rune(strings.TrimSpace(resp.Content)))))
 			if bt.ID != "" {
 				_, _ = m.CompleteBoardTask(slug, bt.ID, bt.Revision, fmt.Sprintf("%d 字", len([]rune(strings.TrimSpace(resp.Content)))))
 			}
-			results[idx] = secResult{id: s.ID, content: strings.TrimSpace(StripMetaPreamble(resp.Content))}
+			results[idx] = secResult{id: s.ID, content: content}
 			m.markAttachmentsUsed(slug, attachmentIDs, "section:"+s.ID)
 		}(i, sec)
 	}
@@ -308,17 +328,17 @@ func (m *Manager) RunParallelDraftSwarm(ctx context.Context, slug string, target
 
 // patchRequestInput 是构造局部补丁请求所需的最小上下文（同样便于单测模型路由）。
 type patchRequestInput struct {
-	ProfBlock      string
-	Title          string
-	SectionTitle   string
-	Instruction    string
-	RawMaterials   string
-	CardsDigest    string
-	BeforeText     string
-	PrefixContext  string
-	SuffixContext  string
-	WholeSection   bool
-	SectionID      string
+	ProfBlock     string
+	Title         string
+	SectionTitle  string
+	Instruction   string
+	RawMaterials  string
+	CardsDigest   string
+	BeforeText    string
+	PrefixContext string
+	SuffixContext string
+	WholeSection  bool
+	SectionID     string
 	// AttachmentsBlock 是选中参考附件的正文段（每个附件已截断），没有则不加。
 	AttachmentsBlock string
 }
@@ -393,6 +413,11 @@ func (m *Manager) RunSurgicalPatchWorker(
 	saID := "sa_patch"
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_patch_" + sectionID, Subject: "生成修订补丁：" + target.Title, Kind: "patch", SectionID: sectionID, Status: "running", Owner: "PatchWorker", WriteScope: []string{"section:" + sectionID}})
 	m.startSubagent(slug, saID, "PatchWorker", "Surgeon", "生成可审阅 Diff："+target.Title)
+	patchQuestion := "请针对《" + target.Title + "》生成局部修订补丁。\n\n修改要求：" + instruction
+	if strings.TrimSpace(selectedQuote) != "" {
+		patchQuestion += "\n\n目标片段：\n" + selectedQuote
+	}
+	m.appendSubagentTurn(slug, saID, "architect", patchQuestion)
 	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "llm_surgical_edit" })
 
 	beforeText := strings.TrimSpace(selectedQuote)
@@ -404,6 +429,7 @@ func (m *Manager) RunSurgicalPatchWorker(
 		idx := strings.Index(target.Content, beforeText)
 		if idx < 0 {
 			m.recordTask(slug, TaskNode{ID: taskID, Title: "局部修改补丁: " + target.Title, Kind: "patch", Worker: "PatchWorker", Status: "failed", Summary: "selected_quote 未命中最新正文", EndedAt: nowISO()})
+			m.appendSubagentTurn(slug, saID, "subagent", "处理失败：selected_quote 未命中最新正文")
 			m.finishSubagent(slug, saID, "failed", "selected_quote 未命中最新正文")
 			return nil, fmt.Errorf("selected_quote 在当前章节 %s 最新正文中不存在，请先调用 read_draft_section 获取最新原文后再提补丁", target.ID)
 		}
@@ -437,6 +463,7 @@ func (m *Manager) RunSurgicalPatchWorker(
 	resp, err := llm.CallLLM(ctx, req)
 	if err != nil {
 		m.recordTask(slug, TaskNode{ID: taskID, Title: "局部修改补丁: " + target.Title, Kind: "patch", Worker: "PatchWorker", Status: "failed", Summary: err.Error(), EndedAt: nowISO()})
+		m.appendSubagentTurn(slug, saID, "subagent", "处理失败："+err.Error())
 		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))
 		m.UpsertBoardTask(slug, BoardTask{ID: "task_patch_" + sectionID, Subject: "生成修订补丁：" + target.Title, Kind: "patch", SectionID: sectionID, Status: "failed", Owner: "PatchWorker", Result: clipText(err.Error(), 200)})
 		return nil, err
@@ -460,6 +487,7 @@ func (m *Manager) RunSurgicalPatchWorker(
 		return nil
 	})
 	m.recordTask(slug, TaskNode{ID: taskID, Title: "局部修改补丁: " + target.Title, Kind: "patch", Worker: "PatchWorker", Status: "done", Summary: "已生成 Diff 补丁等待审阅", EndedAt: nowISO()})
+	m.appendSubagentTurn(slug, saID, "subagent", patch.After)
 	m.finishSubagent(slug, saID, "done", "已生成 Diff 补丁等待审阅")
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_patch_" + sectionID, Subject: "生成修订补丁：" + target.Title, Kind: "patch", SectionID: sectionID, Status: "done", Owner: "PatchWorker", Result: "已生成 Diff 待审阅"})
 	m.Events.Publish(events.Event{Project: slug, Type: "patch_proposed", Agent: "PatchWorker", Message: "生成修订补丁: " + target.Title})
@@ -481,6 +509,7 @@ func (m *Manager) RunPeerReviewSwarm(ctx context.Context, slug string, effProf p
 	saID := "sa_review"
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "3 视角盲审与 Rebuttal", Kind: "review", Status: "running", Owner: "ReviewPanel(3)"})
 	m.startSubagent(slug, saID, "ReviewPanel(3)", "Reviewer", "3 位审稿人并行盲审")
+	m.appendSubagentTurn(slug, saID, "architect", "请对当前全文进行 3 视角盲审，并给出综合评审摘要与 Rebuttal。")
 	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "peer_review_panel" })
 
 	ordered := make([]review.OrderedSection, 0, len(bb.Sections))
@@ -495,6 +524,7 @@ func (m *Manager) RunPeerReviewSwarm(ctx context.Context, slug string, effProf p
 	}
 	if nonEmpty == 0 {
 		m.recordTask(slug, TaskNode{ID: taskID, Title: "多视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel", Status: "failed", Summary: "尚无正文内容可审阅", EndedAt: nowISO()})
+		m.appendSubagentTurn(slug, saID, "subagent", "处理失败：尚无正文内容可审阅")
 		m.finishSubagent(slug, saID, "failed", "尚无正文内容可审阅")
 		m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "多视角盲审与 Rebuttal", Kind: "review", Status: "failed", Owner: "ReviewPanel", Result: "尚无正文内容可审阅"})
 		return nil, fmt.Errorf("no drafted sections available for review")
@@ -525,6 +555,7 @@ func (m *Manager) RunPeerReviewSwarm(ctx context.Context, slug string, effProf p
 	)
 	if err != nil {
 		m.recordTask(slug, TaskNode{ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel(3)", Status: "failed", Summary: err.Error(), EndedAt: nowISO()})
+		m.appendSubagentTurn(slug, saID, "subagent", "处理失败："+err.Error())
 		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))
 		m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "3 视角盲审与 Rebuttal", Kind: "review", Status: "failed", Owner: "ReviewPanel(3)", Result: clipText(err.Error(), 200)})
 		return nil, err
@@ -535,6 +566,14 @@ func (m *Manager) RunPeerReviewSwarm(ctx context.Context, slug string, effProf p
 		return nil
 	})
 	m.recordTask(slug, TaskNode{ID: taskID, Title: "3 视角盲审与 Rebuttal 评审面板", Kind: "review", Worker: "ReviewPanel(3)", Status: "done", Summary: fmt.Sprintf("第 %d 轮审稿完成（3 位审稿人）", round.Round), EndedAt: nowISO()})
+	reviewAnswer := strings.TrimSpace(round.MetaSummary)
+	if reviewAnswer == "" {
+		reviewAnswer = fmt.Sprintf("第 %d 轮审稿完成（3 位审稿人）", round.Round)
+	}
+	if rb := strings.TrimSpace(round.RebuttalLetter); rb != "" {
+		reviewAnswer += "\n\nRebuttal：\n" + rb
+	}
+	m.appendSubagentTurn(slug, saID, "subagent", reviewAnswer)
 	m.finishSubagent(slug, saID, "done", fmt.Sprintf("第 %d 轮审稿完成", round.Round))
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_review", Subject: "3 视角盲审与 Rebuttal", Kind: "review", Status: "done", Owner: "ReviewPanel(3)", Result: fmt.Sprintf("第 %d 轮完成", round.Round)})
 	m.appendEpisodic(slug, EpisodicEntry{
@@ -561,12 +600,14 @@ func (m *Manager) RunFigureWorker(ctx context.Context, slug, title, desc, format
 	saID := "sa_figure"
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_figure", Subject: "生成学术插图", Kind: "figure", SectionID: sectionID, Status: "running", Owner: "FigureDesigner", WriteScope: []string{"figures"}})
 	m.startSubagent(slug, saID, "FigureDesigner", "Designer", "生成学术插图："+clipText(title, 40))
+	m.appendSubagentTurn(slug, saID, "architect", "请生成学术插图《"+title+"》。\n\n说明："+desc)
 	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "llm_diagram" })
 	if strings.TrimSpace(workerModel) == "" {
 		workerModel = baseReq.Model
 	}
 	fig, err := publish.GenerateFigure(ctx, title, desc, ctxText, format, sectionID, workerModel, baseReq)
 	if err != nil {
+		m.appendSubagentTurn(slug, saID, "subagent", "处理失败："+err.Error())
 		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 120))
 		m.UpsertBoardTask(slug, BoardTask{ID: "task_figure", Subject: "生成学术插图", Kind: "figure", Status: "failed", Owner: "FigureDesigner", Result: clipText(err.Error(), 200)})
 		return nil, err
@@ -576,6 +617,12 @@ func (m *Manager) RunFigureWorker(ctx context.Context, slug, title, desc, format
 		return nil
 	})
 	m.Events.Publish(events.Event{Project: slug, Type: "figure_created", Agent: "FigureDesigner", Message: "生成学术图表: " + fig.Title})
+	figureAnswer := strings.TrimSpace(fig.Caption)
+	if figureAnswer == "" {
+		figureAnswer = "已生成插图：" + fig.Title
+	}
+	figureAnswer += "\n\n格式：" + fig.Format
+	m.appendSubagentTurn(slug, saID, "subagent", figureAnswer)
 	m.finishSubagent(slug, saID, "done", "已生成 "+fig.Format)
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_figure", Subject: "生成学术插图", Kind: "figure", Status: "done", Owner: "FigureDesigner", Result: fig.Title})
 	return fig, err
@@ -586,6 +633,7 @@ func (m *Manager) RunAuditWorker(slug string) ([]publish.ConsistencyIssue, error
 	saID := "sa_audit"
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_audit", Subject: "数值一致性审计", Kind: "audit", Status: "running", Owner: "ConsistencyAuditor"})
 	m.startSubagent(slug, saID, "ConsistencyAuditor", "Verifier", "跨章节数值一致性审计")
+	m.appendSubagentTurn(slug, saID, "architect", "请审计全文跨章节数值一致性，检查实验数字、方向性表述与原始材料是否一致。")
 	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "numeric_audit" })
 	_, err := m.WithBlackboard(slug, func(bb *Blackboard) error {
 		rebuildClaimsAndAudit(bb)
@@ -598,6 +646,16 @@ func (m *Manager) RunAuditWorker(slug string) ([]publish.ConsistencyIssue, error
 		status = "failed"
 		summary = clipText(err.Error(), 120)
 	}
+	auditAnswer := summary
+	for i, issue := range issues {
+		if i >= 8 {
+			break
+		}
+		if d := strings.TrimSpace(issue.Description); d != "" {
+			auditAnswer += "\n· " + d
+		}
+	}
+	m.appendSubagentTurn(slug, saID, "subagent", auditAnswer)
 	m.finishSubagent(slug, saID, status, summary)
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_audit", Subject: "数值一致性审计", Kind: "audit", Status: status, Owner: "ConsistencyAuditor", Result: summary})
 	m.Events.Publish(events.Event{Project: slug, Type: "audit_done", Agent: "ConsistencyAuditor", Message: fmt.Sprintf("一致性审计完成，发现 %d 项数值差异提醒", len(issues))})

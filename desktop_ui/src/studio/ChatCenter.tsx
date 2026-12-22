@@ -6,7 +6,7 @@ import { THESIS_ARCHITECT_NAME } from "./agentNames";
 import { ClarificationCard } from "./ClarificationCard";
 import { Composer } from "./Composer";
 import type { ChatCenterProps } from "./contract";
-import { QuizCard } from "./QuizCard";
+import { SubagentConversation, SubagentInvocationCard } from "./SubagentConversation";
 import { ToolCallCard } from "./ToolCallCard";
 import type { ChatMessage, InboxMode } from "./types";
 
@@ -19,7 +19,6 @@ const EXAMPLES = [
 const TOOL_ZH: Record<string, string> = {
   write_paper: "论文写作",
   ask_user_clarification: "整理关键确认问题",
-  ask_user_quiz: "生成交互式选择题",
   draft_sections: "分章撰写",
   read_draft_section: "读取章节",
   read_document: "读取大纲",
@@ -377,8 +376,6 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
   const current = state.project || bb?.project_slug || "";
   const readonly = Boolean(model.readiness.project.readonly);
   const messages: ChatMessage[] = bb?.chat_history || [];
-  const quizzes = bb?.quizzes || [];
-  const quizSignature = quizzes.map((q) => `${q.id}:${q.status}:${q.score ?? ""}`).join("|");
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending");
   const streaming = state.streaming;
   const streamingActive = Boolean(streaming.text || streaming.thinking || streaming.activity);
@@ -400,6 +397,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
   const [draft, setDraft] = useState("");
   const [inboxOpen, setInboxOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
+  const [openSubagentId, setOpenSubagentId] = useState("");
   const taRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -425,13 +423,14 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
     }
     return "";
   }, [messages]);
+  const openSubagent = state.subagents.find((a) => a.id === openSubagentId) || null;
 
   // 贴底时自动跟随新内容；用户上滚后不抢滚动。
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !stickRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming.text, streaming.thinking, streaming.activity, streaming.pendingUser, quizSignature]);
+  }, [messages.length, streaming.text, streaming.thinking, streaming.activity, streaming.pendingUser, state.subagents.length]);
 
   const handleSubmit = useCallback(
     (text: string, mode?: InboxMode, attachmentIds?: string[]) => {
@@ -643,18 +642,6 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                   {m.thinking && <ThinkingBlock text={m.thinking} />}
                   {m.tool_calls && m.tool_calls.length > 0 && <ToolCallSummaryGroup calls={m.tool_calls} />}
                   <div className="tsl-chat-text">{renderMarkdown(m.content, handleCopy)}</div>
-                  {quizzes
-                    .filter((q) => q.message_id === m.id)
-                    .map((q) => (
-                      <QuizCard
-                        key={q.id}
-                        project={current}
-                        quiz={q}
-                        disabled={busy || readonly}
-                        onSubmitted={() => void actions.refresh(current)}
-                        onToast={actions.toast}
-                      />
-                    ))}
                   <div className={`tsl-chat-foot${m.id === lastAssistantId ? " is-last" : ""}`}>
                     <span className="tsl-chat-foot-time">{fmtClock(m.timestamp)}</span>
                     <button
@@ -707,6 +694,10 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
               <span className="tsl-chat-inbox-injected-text">{clip(claimedInbox.text, 30)}</span>
               {claimedExtra > 0 && <span className="tsl-chat-inbox-injected-more">+{claimedExtra}</span>}
             </div>
+          )}
+
+          {state.subagents.length > 0 && (
+            <SubagentInvocationCard agents={state.subagents} onOpen={setOpenSubagentId} />
           )}
 
           {streamingActive && (
@@ -782,6 +773,8 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         onDelete={(id) => void actions.deleteAttachment(id)}
         onOpenAttachments={() => actions.setView("attachments")}
       />
+
+      <SubagentConversation agent={openSubagent} onClose={() => setOpenSubagentId("")} />
     </section>
   );
 }

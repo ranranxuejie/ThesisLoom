@@ -2,6 +2,7 @@ import {
   STUDIO_EVENT_TYPES,
   type AppSettings,
   type Attachment,
+  type Blackboard,
   type ContextPayload,
   type DocumentPayload,
   type FigureAsset,
@@ -13,7 +14,6 @@ import {
   type PaperMetadata,
   type PaperMode,
   type ProjectPreset,
-  type QuizRequest,
   type RuntimeModelSettings,
   type Standard,
   type StandardMeta,
@@ -179,7 +179,11 @@ export function runSectionCopilot(
   });
 }
 
-export function decidePatch(project: string, patch_id: string, decision: "accept" | "reject") {
+export function decidePatch(
+  project: string,
+  patch_id: string,
+  decision: "accept" | "reject",
+): Promise<{ ok: boolean; blackboard?: Blackboard; message?: string }> {
   return postJSON(`/api/v3/patch/decide`, { project, patch_id, decision });
 }
 
@@ -694,6 +698,12 @@ export function processManuscriptAnnotations(
   return postJSON(`/api/v4/annotations/process`, { project, annotation_ids, runtime });
 }
 
+export function fetchManuscriptAnnotations(
+  project: string,
+): Promise<{ ok: boolean; project: string; annotations: ManuscriptAnnotation[] }> {
+  return getJSON(`/api/v4/annotations?${q(project)}`);
+}
+
 // ---------- v4.7：公网多用户隔离与自带 API Key (BYOK) ----------
 
 export function fetchAuthStatus(): Promise<{
@@ -745,6 +755,38 @@ export function fetchAdminOverview(): Promise<AdminOverview> {
   return getJSON(`/api/admin/overview`);
 }
 
+export interface AdminFeedbackImage {
+  name: string;
+  file: string;
+  mime: string;
+  size: number;
+  url?: string;
+}
+
+export interface AdminFeedbackItem {
+  id: string;
+  created_at: string;
+  username?: string;
+  is_admin?: boolean;
+  text: string;
+  project?: string;
+  page?: string;
+  images: AdminFeedbackImage[];
+}
+
+export function submitFeedback(payload: {
+  text: string;
+  project?: string;
+  page?: string;
+  images: Array<{ name: string; data_base64: string }>;
+}): Promise<{ ok: boolean; id: string; created_at: string }> {
+  return postJSON(`/api/feedback`, payload);
+}
+
+export function fetchAdminFeedback(): Promise<{ ok: boolean; items: AdminFeedbackItem[] }> {
+  return getJSON(`/api/admin/feedback`);
+}
+
 export function authLogout(): Promise<{ ok: boolean }> {
   return postJSON(`/api/auth/logout`, {});
 }
@@ -764,12 +806,5 @@ export function skipClarification(
   return postJSON(`/api/v4/clarification/skip`, { project, runtime });
 }
 
-export function submitQuiz(
-  project: string,
-  quizId: string,
-  answers: Record<string, string>,
-): Promise<{ ok: boolean; quiz: QuizRequest; score: number; total: number; message?: string }> {
-  return postJSON(`/api/v4/quiz/submit`, { project, quiz_id: quizId, answers });
-}
 
 export type { AppSettings, Attachment, DocumentPayload, LibraryPaper, ManuscriptAnnotation, PaperMetadata, Standard, StandardMeta, TranslationMirror, VenueTemplate };

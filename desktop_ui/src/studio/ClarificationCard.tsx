@@ -15,13 +15,8 @@ type AnswerMap = Record<string, { selected: string[]; custom: string }>;
 function initAnswers(req: ClarificationRequest): AnswerMap {
   const out: AnswerMap = {};
   for (const q of req.questions || []) {
-    const defs =
-      Array.isArray(q.default_values) && q.default_values.length > 0
-        ? q.default_values
-        : q.type === "single" && q.options?.[0]?.label
-          ? [q.options[0].label]
-          : [];
-    out[q.id] = { selected: defs, custom: "" };
+    // 不替用户预选任何选项；default_values 只作为“推荐”标记展示，必须由用户自己确认。
+    out[q.id] = { selected: [], custom: "" };
   }
   return out;
 }
@@ -30,7 +25,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
   const questions = request.questions || [];
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<AnswerMap>(() => initAnswers(request));
-  const [focusedRow, setFocusedRow] = useState(0);
+  const [focusedRow, setFocusedRow] = useState(-1);
   const [infoTip, setInfoTip] = useState("");
   const [busy, setBusy] = useState<"" | "submit" | "skip">("");
   const customInputRef = useRef<HTMLInputElement | null>(null);
@@ -38,7 +33,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
   useEffect(() => {
     setAnswers(initAnswers(request));
     setStep(0);
-    setFocusedRow(0);
+    setFocusedRow(-1);
     setInfoTip("");
   }, [request.id]);
 
@@ -47,6 +42,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
   const opts = q?.options || [];
   const totalRows = opts.length + 1; // last row = custom write-in
   const isLast = step >= questions.length - 1;
+  const hasAnswer = cur.selected.length > 0 || cur.custom.trim() !== "";
 
   const toggleOption = (label: string) => {
     if (!q) return;
@@ -70,6 +66,10 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
   };
 
   const handleSubmit = async () => {
+    if (!hasAnswer) {
+      onToast("请先选择或填写当前问题");
+      return;
+    }
     setBusy("submit");
     try {
       const res = await submitClarification(project, answers, runtime);
@@ -108,10 +108,11 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
       if (inInput) {
         if (e.key === "Enter" && !e.shiftKey) {
           e.preventDefault();
+          if (!hasAnswer) return;
           if (isLast) void handleSubmit();
           else {
             setStep((s) => Math.min(questions.length - 1, s + 1));
-            setFocusedRow(0);
+            setFocusedRow(-1);
           }
         }
         return;
@@ -132,10 +133,11 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
           customInputRef.current?.focus();
           return;
         }
+        if (!hasAnswer) return;
         if (isLast) void handleSubmit();
         else {
           setStep((s) => Math.min(questions.length - 1, s + 1));
-          setFocusedRow(0);
+          setFocusedRow(-1);
         }
       }
     };
@@ -159,6 +161,11 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
       }}
     >
       {/* Header: Question title + < step of total > */}
+      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, fontSize: 11.5, fontWeight: 600, color: "var(--text-2)" }}>
+        <span style={{ color: "var(--accent)", fontSize: 10 }} aria-hidden="true">◆</span>
+        <span>需要你的选择</span>
+        <span style={{ fontWeight: 400, color: "var(--text-3)" }}>· 你的选择会直接作为指令交给 Thesis Architect</span>
+      </div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 6 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           <strong style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-1)" }}>{q.title}</strong>
@@ -173,7 +180,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
               className="tsl-btn ghost"
               style={{ padding: "2px 6px", fontSize: 12 }}
               disabled={step <= 0 || busy !== ""}
-              onClick={() => { setStep((s) => Math.max(0, s - 1)); setFocusedRow(0); setInfoTip(""); }}
+              onClick={() => { setStep((s) => Math.max(0, s - 1)); setFocusedRow(-1); setInfoTip(""); }}
             >
               ‹
             </button>
@@ -183,7 +190,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
               className="tsl-btn ghost"
               style={{ padding: "2px 6px", fontSize: 12 }}
               disabled={step >= questions.length - 1 || busy !== ""}
-              onClick={() => { setStep((s) => Math.min(questions.length - 1, s + 1)); setFocusedRow(0); setInfoTip(""); }}
+              onClick={() => { setStep((s) => Math.min(questions.length - 1, s + 1)); setFocusedRow(-1); setInfoTip(""); }}
             >
               ›
             </button>
@@ -228,7 +235,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
                 </span>
                 <span>
                   {opt.label}
-                  {isRec ? " (Recommended)" : ""}
+                  {isRec ? "（推荐）" : ""}
                 </span>
                 {opt.desc && (
                   <button
@@ -287,7 +294,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
             ref={customInputRef}
             disabled={busy !== ""}
             value={cur.custom}
-            placeholder={q.custom_placeholder || "否，请告知 ThesisLoom 如何调整"}
+            placeholder={q.custom_placeholder || "其他想法 / 我来补充…"}
             onFocus={() => setFocusedRow(opts.length)}
             onChange={(e) => setCustom(e.target.value)}
             style={{
@@ -302,7 +309,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
         </div>
       </div>
 
-      {/* Footer: 忽略 ESC + 下一题 / 提交 ↵ */}
+      {/* Footer: 跳过 ESC + 下一题 / 确认选择 ↵ */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10, paddingTop: 6 }}>
         <button
           type="button"
@@ -311,26 +318,26 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
           onClick={() => void handleSkip()}
           style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, padding: "5px 10px" }}
         >
-          <span>忽略</span>
+          <span>跳过</span>
           <kbd style={{ fontSize: 10.5, padding: "1px 5px", borderRadius: 4, border: "1px solid var(--border)", opacity: 0.75 }}>ESC</kbd>
         </button>
         {isLast ? (
           <button
             type="button"
             className="tsl-btn primary"
-            disabled={busy !== ""}
+            disabled={busy !== "" || !hasAnswer}
             onClick={() => void handleSubmit()}
             style={{ borderRadius: 999, padding: "6px 16px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}
           >
             {busy === "submit" && <span className="tsl-spinner sm" />}
-            <span>{busy === "submit" ? "提交中…" : "提交 ↵"}</span>
+            <span>{busy === "submit" ? "提交中…" : "确认选择 ↵"}</span>
           </button>
         ) : (
           <button
             type="button"
             className="tsl-btn primary"
-            disabled={busy !== ""}
-            onClick={() => { setStep((s) => Math.min(questions.length - 1, s + 1)); setFocusedRow(0); setInfoTip(""); }}
+            disabled={busy !== "" || !hasAnswer}
+            onClick={() => { setStep((s) => Math.min(questions.length - 1, s + 1)); setFocusedRow(-1); setInfoTip(""); }}
             style={{ borderRadius: 999, padding: "6px 16px", fontSize: 13 }}
           >
             下一题 ↵

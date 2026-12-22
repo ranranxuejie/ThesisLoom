@@ -14,6 +14,7 @@ import {
   detectDocumentStructure,
   fetchAttachments,
   fetchDocument,
+  fetchManuscriptAnnotations,
   fetchMemory,
   fetchSettings,
   fetchStandards,
@@ -240,6 +241,26 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
     [applyWorkspace, isPreview, onToast],
   );
 
+  const refreshAnnotations = useCallback(async () => {
+    if (isPreview) return;
+    try {
+      const res = await fetchManuscriptAnnotations(projectRef.current);
+      setWs((prev) =>
+        prev
+          ? {
+              ...prev,
+              blackboard: {
+                ...prev.blackboard,
+                annotations: res.annotations || [],
+              },
+            }
+          : prev,
+      );
+    } catch {
+      /* 批注轻量刷新失败不打断主流程；SSE 后续事件会再次触发 */
+    }
+  }, [isPreview]);
+
   // 首次加载 / 预览 fixture
   useEffect(() => {
     let alive = true;
@@ -378,9 +399,10 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           setContext((c) => ({ ...c, retrieved_chunks: Number(d.count || c.retrieved_chunks) }));
           break;
         case "memory_updated":
+          if (Array.isArray(d.episodic)) setEpisodic(d.episodic as EpisodicEntry[]);
+          if (Array.isArray(d.rules)) setMemory(d.rules as MemoryRule[]);
+          break;
         case "clarification_required":
-        case "quiz_required":
-        case "quiz_answered":
           void refresh(projectRef.current);
           break;
         case "board_update":
@@ -408,15 +430,21 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           void refresh(projectRef.current);
           break;
         case "patch_proposed":
-        case "patch_decided":
         case "review_done":
         case "figure_created":
         case "audit_done":
         case "profile_updated":
         case "mode_changed":
         case "translation_done":
-        case "annotations_updated":
           void refresh(projectRef.current);
+          break;
+        case "patch_decided":
+          // decidePatch 已用接口返回的 blackboard 即时更新；这里只补轻量数据，避免整工作区重载。
+          void refreshAnnotations();
+          void refreshDocument();
+          break;
+        case "annotations_updated":
+          void refreshAnnotations();
           break;
         case "translation_progress":
           if (ev.message) setStreaming((s) => ({ ...s, activity: ev.message || s.activity }));
@@ -446,6 +474,7 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
   const actions: StudioActions = useMemo(
     () => ({
       refresh,
+      refreshAnnotations,
       async sendChat(text: string, mode: InboxMode = "queue", attachmentIds: string[] = []) {
         const msg = text.trim();
         if (!msg) return;
@@ -628,9 +657,14 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
       },
       async decidePatch(patchId: string, decision: "accept" | "reject") {
         try {
-          await apiDecidePatch(projectRef.current, patchId, decision);
+          const res = await apiDecidePatch(projectRef.current, patchId, decision);
+          if (res?.blackboard) {
+            setWs((prev) => (prev ? { ...prev, blackboard: res.blackboard! } : prev));
+            if (decision === "accept") void refreshDocument();
+          } else {
+            await refresh();
+          }
           onToast(decision === "accept" ? "已应用补丁" : "已拒绝补丁");
-          await refresh();
         } catch (e) {
           onToast(String(e));
         }
@@ -909,7 +943,7 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
       setConsoleTab,
       toast: onToast,
     }),
-    [refresh, isPreview, onToast, activeAttachments, refreshAttachments, refreshDocument, loadStandards],
+    [refresh, refreshAnnotations, isPreview, onToast, activeAttachments, refreshAttachments, refreshDocument, loadStandards],
   );
 
   const state: StudioDerived = {

@@ -335,7 +335,7 @@ export function CanvasView({ model }: { model: StudioModel }) {
 
   const handleQuickSaveAnnotation = async (anchor: SelectionAnchorDraft, commentText: string) => {
     const res = await addManuscriptAnnotation(state.project, { ...anchor, comment: commentText });
-    await actions.refresh();
+    await actions.refreshAnnotations();
     if (res.annotation?.id) setActiveAnnotationId(res.annotation.id);
     setDrawerTab("annotations");
     setDrawerOpen(true);
@@ -861,7 +861,7 @@ export function CanvasView({ model }: { model: StudioModel }) {
             onClearDraft={() => setDraftAnchor(null)}
             onFocusInText={handleFocusAnnotationInText}
             onDecidePatch={actions.decidePatch}
-            onRefresh={() => void actions.refresh()}
+            onRefresh={() => void actions.refreshAnnotations()}
             onToast={actions.toast}
           />
         )}

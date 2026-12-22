@@ -1,5 +1,5 @@
 // 应用外壳：顶部视图标签（唯一导航）+ 项目栏 + 中栏 + 右栏 + 三项状态栏。
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import type { StudioModel } from "./contract";
 import { ChatCenter } from "./ChatCenter";
@@ -13,6 +13,7 @@ import { SettingsView } from "./SettingsView";
 import { StandardsView } from "./StandardsView";
 import { AdminView } from "./AdminView";
 import { AboutView } from "./AboutView";
+import { FeedbackModal } from "./FeedbackModal";
 import { BrandLogo } from "./BrandLogo";
 import { shellAction } from "./shell";
 import type { ModelRouting, ProjectPreset, StudioView } from "./types";
@@ -67,6 +68,7 @@ export function AppShell({
 }) {
   const { state, actions, runtime, theme, onToggleTheme, desktopShell, settings } = model;
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [newProjOpen, setNewProjOpen] = useState(false);
   const [newProjDraft, setNewProjDraft] = useState("");
@@ -75,6 +77,8 @@ export function AppShell({
   const [copyName, setCopyName] = useState("my_paper");
   const [copyBusy, setCopyBusy] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
+  const openFeedback = useCallback(() => setFeedbackOpen(true), []);
+  const closeFeedback = useCallback(() => setFeedbackOpen(false), []);
   const [sideCollapsed, setSideCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     const saved = localStorage.getItem("thesisloom:side-collapsed");
@@ -119,20 +123,6 @@ export function AppShell({
   useEffect(() => {
     document.documentElement.style.setProperty("--tsl-zoom", String(settings.font_scale || 1.05));
   }, [settings.font_scale]);
-
-  // 进入非对话整页视图（画布/设置/证据/导出/附件/规范/关于）时自动收起右栏运行台，避免多栏挤压
-  useEffect(() => {
-    if (state.activeView !== "chat") {
-      setConsoleCollapsed(true);
-    } else if (typeof window !== "undefined" && window.innerWidth > 1400) {
-      const hasActivity = Boolean(
-        state.running ||
-          (state.ws?.blackboard?.plan?.length || 0) > 0 ||
-          (state.ws?.blackboard?.subagents?.length || 0) > 0,
-      );
-      if (hasActivity) setConsoleCollapsed(false);
-    }
-  }, [state.activeView]);
 
   useEffect(() => {
     const onResize = () => {
@@ -212,6 +202,9 @@ export function AppShell({
         setPaletteOpen(false);
         setMoreOpen(false);
         setNewProjOpen(false);
+      } else if (meta && e.key === "8" && !model.isAdmin) {
+        e.preventDefault();
+        setFeedbackOpen(true);
       } else if (meta && /^[1-8]$/.test(e.key)) {
         e.preventDefault();
         const tab = VIEW_TABS.find((t) => t.shortcut === e.key && (!t.adminOnly || model.isAdmin));
@@ -377,13 +370,21 @@ export function AppShell({
             <span>搜索 / 命令…</span>
             <kbd className="tsl-mono" style={{ fontSize: 11, opacity: 0.8 }}>⌘K</kbd>
           </button>
-          {model.isAdmin && (
+          {model.isAdmin ? (
             <button
               className="tsl-btn ghost"
               title="查看所有用户与项目（仅管理员）"
               onClick={() => actions.setView("admin")}
             >
               管理后台
+            </button>
+          ) : (
+            <button
+              className="tsl-btn ghost"
+              title="提交问题或建议（Ctrl+8）"
+              onClick={openFeedback}
+            >
+              反馈
             </button>
           )}
           <button
@@ -536,33 +537,56 @@ export function AppShell({
                       {secondaryTabs.map((t) => {
                         const sel = isTabSelected(t.id);
                         return (
-                          <button
-                            key={t.id}
-                            type="button"
-                            role="menuitem"
-                            className="tsl-btn ghost"
-                            title={t.hint}
-                            style={{
-                              width: "100%",
-                              height: 32,
-                              padding: "0 12px",
-                              borderRadius: 8,
-                              justifyContent: "space-between",
-                              fontSize: 13,
-                              color: sel ? "var(--text-1)" : undefined,
-                              fontWeight: sel ? 600 : 400,
-                              background: sel
-                                ? "linear-gradient(var(--overlay-selected), var(--overlay-selected))"
-                                : undefined,
-                            }}
-                            onClick={() => {
-                              selectViewTab(t.id);
-                              setMoreOpen(false);
-                            }}
-                          >
-                            <span>{t.label}</span>
-                            {sel && <span>✓</span>}
-                          </button>
+                          <Fragment key={t.id}>
+                            {!model.isAdmin && t.id === "about" && (
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="tsl-btn ghost"
+                                title="提交问题或建议（Ctrl+8）"
+                                style={{
+                                  width: "100%",
+                                  height: 32,
+                                  padding: "0 12px",
+                                  borderRadius: 8,
+                                  justifyContent: "space-between",
+                                  fontSize: 13,
+                                }}
+                                onClick={() => {
+                                  openFeedback();
+                                  setMoreOpen(false);
+                                }}
+                              >
+                                <span>反馈</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              role="menuitem"
+                              className="tsl-btn ghost"
+                              title={t.hint}
+                              style={{
+                                width: "100%",
+                                height: 32,
+                                padding: "0 12px",
+                                borderRadius: 8,
+                                justifyContent: "space-between",
+                                fontSize: 13,
+                                color: sel ? "var(--text-1)" : undefined,
+                                fontWeight: sel ? 600 : 400,
+                                background: sel
+                                  ? "linear-gradient(var(--overlay-selected), var(--overlay-selected))"
+                                  : undefined,
+                              }}
+                              onClick={() => {
+                                selectViewTab(t.id);
+                                setMoreOpen(false);
+                              }}
+                            >
+                              <span>{t.label}</span>
+                              {sel && <span>✓</span>}
+                            </button>
+                          </Fragment>
                         );
                       })}
                     </div>
@@ -910,6 +934,8 @@ export function AppShell({
           </div>
         </div>
       )}
+
+      {feedbackOpen && !model.isAdmin && <FeedbackModal model={model} onClose={closeFeedback} />}
 
       {toast && (
         <div className="tsl-toast" role="status">

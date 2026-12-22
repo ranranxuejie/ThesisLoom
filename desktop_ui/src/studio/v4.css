@@ -1802,7 +1802,7 @@ button.tsl-kpi {
 .tsl-paper-preview .tsl-pp-math-block {
   margin: 14px 0;
   padding: 10px 14px;
-  overflow-x: auto;
+  overflow-x: visible;
   text-align: center;
 }
 
@@ -2184,11 +2184,12 @@ button.tsl-kpi {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  overflow-x: auto;
+  overflow-x: visible;
   padding: 8px 4px;
 }
-.tsl-pp-math-inner { flex: 1; text-align: center; }
+.tsl-pp-math-inner { flex: 1; min-width: 0; overflow-x: auto; text-align: center; scrollbar-width: thin; }
 .tsl-pp-eq-num { font-size: 12.5px; color: var(--text-2); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.tsl-pp-math-note { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--text-2); }
 
 .tsl-pp-cite {
   display: inline;

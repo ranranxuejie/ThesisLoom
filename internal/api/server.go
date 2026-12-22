@@ -140,6 +140,9 @@ func handleGET(w http.ResponseWriter, r *http.Request, p string) bool {
 	if handleAdminGET(w, r, p) {
 		return true
 	}
+	if handleFeedbackAdminGET(w, r, p) {
+		return true
+	}
 	if handleV4GET(w, r, p) {
 		return true
 	}
@@ -238,6 +241,9 @@ func handlePOST(w http.ResponseWriter, r *http.Request, p string) {
 		return
 	}
 	if handleAuthPOST(w, r, p, payload) {
+		return
+	}
+	if handleFeedbackPOST(w, r, p, payload) {
 		return
 	}
 	if rejectDemoReadOnly(w, r, p, payload) {

@@ -203,6 +203,29 @@ func (m *Manager) finishSubagent(slug, id, status, summary string) {
 	})
 }
 
+const (
+	maxSubagentTurns     = 12
+	maxSubagentTurnRunes = 6000
+)
+
+// appendSubagentTurn 把一次任务发起或子智能体交付写入对话记录，供前端查看。
+func (m *Manager) appendSubagentTurn(slug, id, role, content string) {
+	content = strings.TrimSpace(content)
+	if content == "" {
+		return
+	}
+	runes := []rune(content)
+	if len(runes) > maxSubagentTurnRunes {
+		content = string(runes[:maxSubagentTurnRunes]) + "…（已截断）"
+	}
+	m.touchSubagent(slug, id, func(sa *SubagentState) {
+		sa.Turns = append(sa.Turns, SubagentTurn{Role: role, Content: content, At: nowISO()})
+		if len(sa.Turns) > maxSubagentTurns {
+			sa.Turns = sa.Turns[len(sa.Turns)-maxSubagentTurns:]
+		}
+	})
+}
+
 // ---------------------------------------------------------------- 护栏与上下文
 
 func (m *Manager) bumpHarness(slug string, fn func(h *HarnessStats)) HarnessStats {

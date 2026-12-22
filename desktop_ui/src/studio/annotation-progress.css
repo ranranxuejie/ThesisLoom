@@ -1,0 +1,78 @@
+/* 批注处理进度与 Diff 决策等待状态。 */
+
+.tsl-ann-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.tsl-ann-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tsl-ann-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+}
+
+.tsl-ann-progress-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-1);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.tsl-ann-progress-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.tsl-ann-progress-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 260ms ease;
+}
+
+.tsl-ann-progress-bar.is-indeterminate i {
+  width: 36%;
+  animation: tsl-ann-progress-slide 1.15s ease-in-out infinite;
+}
+
+.tsl-ann-progress-note {
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+@keyframes tsl-ann-progress-slide {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(320%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tsl-ann-progress-bar.is-indeterminate i {
+    width: 100%;
+    animation: none;
+    opacity: 0.45;
+  }
+}

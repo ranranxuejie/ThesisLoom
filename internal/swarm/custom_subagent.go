@@ -26,6 +26,7 @@ func (m *Manager) RunCustomSubagent(
 	}
 	saID := "sa_custom_" + shortID("ag")
 	m.startSubagent(slug, saID, role, "CustomSpecialist", clipText(task, 90))
+	m.appendSubagentTurn(slug, saID, "architect", "请以「"+role+"」身份完成以下任务：\n\n"+task)
 	m.Events.Publish(events.Event{
 		Project: slug, Type: "subagent_started", Agent: role,
 		Message: fmt.Sprintf("动态派发子智能体 [%s]：%s", role, clipText(task, 80)),
@@ -68,6 +69,7 @@ func (m *Manager) RunCustomSubagent(
 	resp, err := llm.CallLLM(ctx, req)
 	llmElapsed := time.Since(llmStart).Seconds()
 	if err != nil {
+		m.appendSubagentTurn(slug, saID, "subagent", "处理失败："+err.Error())
 		m.finishSubagent(slug, saID, "failed", clipText(err.Error(), 90))
 		return "", err
 	}
@@ -80,6 +82,8 @@ func (m *Manager) RunCustomSubagent(
 			h.LastLLMOutputToks = resp.Usage.OutputTokens
 		})
 	}
+	answer := strings.TrimSpace(resp.Content)
+	m.appendSubagentTurn(slug, saID, "subagent", answer)
 	m.finishSubagent(slug, saID, "done", fmt.Sprintf("完成（输出 %d tok）", resp.Usage.OutputTokens))
 	m.Events.Publish(events.Event{
 		Project: slug, Type: "subagent_done", Agent: role,

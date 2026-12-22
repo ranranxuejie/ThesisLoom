@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"thesisloom/internal/appcfg"
@@ -117,49 +118,75 @@ func (m *Manager) RunProcessAnnotations(
 	}
 
 	model := firstNonEmptyStr(leadModel, workerModel, baseReq.Model)
+	concurrency := LoadSettings().MaxSubagentConcurrency
+	if concurrency < 1 {
+		concurrency = 1
+	}
+	if concurrency > 4 {
+		concurrency = 4
+	}
+	if concurrency > len(queue) {
+		concurrency = len(queue)
+	}
+	sem := make(chan struct{}, concurrency)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
 	for idx, ann := range queue {
-		if ctx.Err() != nil {
-			break
-		}
-		_, _ = m.UpdateAnnotation(slug, ann.ID, "", "processing")
-		m.Events.Publish(events.Event{
-			Project: slug, Type: "annotations_updated", Agent: "AnnotationEditor",
-			Message: fmt.Sprintf("正在逐条处理批注（%d/%d · %s）：%s", idx+1, len(queue), ann.SectionTitle, firstRunes(ann.Comment, 36)),
-		})
-		reply, pids, depth, scopes, perr := m.processOneAnnotation(ctx, slug, ann, len(queue), baseReq, model)
-		if perr != nil {
+		wg.Add(1)
+		go func(idx int, ann ManuscriptAnnotation) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+				defer func() { <-sem }()
+			case <-ctx.Done():
+				return
+			}
+			if ctx.Err() != nil {
+				return
+			}
+			_, _ = m.UpdateAnnotation(slug, ann.ID, "", "processing")
+			m.Events.Publish(events.Event{
+				Project: slug, Type: "annotations_updated", Agent: "AnnotationEditor",
+				Message: fmt.Sprintf("正在处理批注（%d/%d · %s）：%s", idx+1, len(queue), ann.SectionTitle, firstRunes(ann.Comment, 36)),
+			})
+			reply, pids, depth, scopes, perr := m.processOneAnnotation(ctx, slug, ann, len(queue), baseReq, model)
+			if perr != nil {
+				_, _ = m.WithBlackboard(slug, func(cur *Blackboard) error {
+					for i := range cur.Annotations {
+						if cur.Annotations[i].ID == ann.ID {
+							cur.Annotations[i].Status = "open"
+							cur.Annotations[i].AIReply = "处理失败：" + perr.Error()
+							cur.Annotations[i].UpdatedAt = nowISO()
+						}
+					}
+					return nil
+				})
+				return
+			}
+			mu.Lock()
+			processed++
+			patchCount += len(pids)
+			mu.Unlock()
 			_, _ = m.WithBlackboard(slug, func(cur *Blackboard) error {
 				for i := range cur.Annotations {
 					if cur.Annotations[i].ID == ann.ID {
-						cur.Annotations[i].Status = "open"
-						cur.Annotations[i].AIReply = "处理失败：" + perr.Error()
+						cur.Annotations[i].Status = "addressed"
+						cur.Annotations[i].AIReply = reply
+						cur.Annotations[i].PatchIDs = append(cur.Annotations[i].PatchIDs, pids...)
+						cur.Annotations[i].ContextDepth = depth
+						cur.Annotations[i].InspectedScopes = scopes
 						cur.Annotations[i].UpdatedAt = nowISO()
 					}
 				}
 				return nil
 			})
-			continue
-		}
-		processed++
-		patchCount += len(pids)
-		_, _ = m.WithBlackboard(slug, func(cur *Blackboard) error {
-			for i := range cur.Annotations {
-				if cur.Annotations[i].ID == ann.ID {
-					cur.Annotations[i].Status = "addressed"
-					cur.Annotations[i].AIReply = reply
-					cur.Annotations[i].PatchIDs = append(cur.Annotations[i].PatchIDs, pids...)
-					cur.Annotations[i].ContextDepth = depth
-					cur.Annotations[i].InspectedScopes = scopes
-					cur.Annotations[i].UpdatedAt = nowISO()
-				}
-			}
-			return nil
-		})
-		m.Events.Publish(events.Event{
-			Project: slug, Type: "annotations_updated", Agent: "AnnotationEditor",
-			Message: fmt.Sprintf("已完成第 %d/%d 条批注（产出 %d 个补丁 · 上下文深度 %s）", idx+1, len(queue), len(pids), depth),
-		})
+			m.Events.Publish(events.Event{
+				Project: slug, Type: "annotations_updated", Agent: "AnnotationEditor",
+				Message: fmt.Sprintf("已完成第 %d/%d 条批注（产出 %d 个补丁 · 上下文深度 %s）", idx+1, len(queue), len(pids), depth),
+			})
+		}(idx, ann)
 	}
+	wg.Wait()
 	return processed, patchCount, nil
 }
 

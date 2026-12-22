@@ -193,7 +193,7 @@ func leadToolNames() []string {
 		"list_standards", "read_standard",
 		"update_plan", "list_local_files", "read_local_file",
 		"run_python_script", "generate_python_figure", "update_paper_metadata", "build_venue_template",
-		"translate_manuscript", "process_annotations", "ask_user_clarification", "ask_user_quiz",
+		"translate_manuscript", "process_annotations", "ask_user_clarification",
 	}
 }
 

@@ -27,7 +27,7 @@ func handleV45ClarificationPOST(w http.ResponseWriter, r *http.Request, p string
 			}
 			return nil
 		})
-		startMsg := "请跳过确认，直接按默认最佳方案（生成完整全文、定量结果图用 Python 自动绘制）开始执行写作任务。"
+		startMsg := "用户选择跳过本次征询。请按你推荐的默认方案继续，并在回复中说明你采用了什么方案；如仍有影响论文方向的重大取舍，请再次使用选择窗口征询。"
 		swarm.DefaultManager.StartAsyncChat(slug, startMsg, ov)
 		writeJSON(w, 200, map[string]any{"ok": true, "skipped": true, "started": true})
 		return true
@@ -113,11 +113,11 @@ func handleV45ClarificationPOST(w http.ResponseWriter, r *http.Request, p string
 	}
 
 	var msg strings.Builder
-	msg.WriteString("我已确认以下写作与投稿设定，请立即据此制定全局计划并开始执行（无需再重复提问）：\n")
+	msg.WriteString("用户已通过选择窗口确认以下决定。请严格按用户的选择执行，不要擅自替换、忽略或再次替用户做决定：\n")
 	if len(summaryLines) > 0 {
 		msg.WriteString(strings.Join(summaryLines, "\n"))
 	} else {
-		msg.WriteString("- 按默认配置生成完整全文")
+		msg.WriteString("- 用户未额外指定，请先说明你采用的方案，再继续执行。")
 	}
 	if templateStatus != "" {
 		msg.WriteString("\n- **期刊模板状态**：" + templateStatus)

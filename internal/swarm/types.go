@@ -78,17 +78,25 @@ type PlanStep struct {
 
 // SubagentState 是子智能体的运行态快照，驱动右栏智能体面板。
 type SubagentState struct {
-	ID          string `json:"id"`
-	Name        string `json:"name"`
-	Role        string `json:"role"`
-	Status      string `json:"status"` // pending | running | done | failed | cancelled
-	CurrentTool string `json:"current_tool,omitempty"`
-	Retries     int    `json:"retries"`
-	DurationMS  int64  `json:"duration_ms"`
-	StepCount   int    `json:"step_count"`
-	Summary     string `json:"summary,omitempty"`
-	StartedAt   string `json:"started_at,omitempty"`
-	EndedAt     string `json:"ended_at,omitempty"`
+	ID          string         `json:"id"`
+	Name        string         `json:"name"`
+	Role        string         `json:"role"`
+	Status      string         `json:"status"` // pending | running | done | failed | cancelled
+	CurrentTool string         `json:"current_tool,omitempty"`
+	Retries     int            `json:"retries"`
+	DurationMS  int64          `json:"duration_ms"`
+	StepCount   int            `json:"step_count"`
+	Summary     string         `json:"summary,omitempty"`
+	StartedAt   string         `json:"started_at,omitempty"`
+	EndedAt     string         `json:"ended_at,omitempty"`
+	Turns       []SubagentTurn `json:"turns,omitempty"`
+}
+
+// SubagentTurn 记录子智能体对话中的一问一答：Architect 发起任务，子智能体交付回答。
+type SubagentTurn struct {
+	Role    string `json:"role"` // architect | subagent
+	Content string `json:"content"`
+	At      string `json:"at,omitempty"`
 }
 
 // ToolCallRecord 是单次工具调用的过程记录，内联渲染在对话流里。
@@ -347,9 +355,7 @@ type Blackboard struct {
 	Annotations  []ManuscriptAnnotation       `json:"annotations,omitempty"`
 	// v4.7：动笔前交互式需求澄清问卷（单选/多选+手写补充，确认后自动触发动态期刊模板匹配/构建）
 	PendingClarification *ClarificationRequest `json:"pending_clarification,omitempty"`
-	// v4.8：对话内交互式随堂自测（可点击选项、服务端判分、逐题解析）
-	Quizzes   []QuizRequest `json:"quizzes,omitempty"`
-	UpdatedAt string        `json:"updated_at"`
+	UpdatedAt            string                `json:"updated_at"`
 }
 
 // ClarificationOption 是澄清问卷中的单个预设选项。
@@ -379,36 +385,4 @@ type ClarificationRequest struct {
 	Answers   map[string]any          `json:"answers,omitempty"`
 	CreatedAt string                  `json:"created_at"`
 	UpdatedAt string                  `json:"updated_at,omitempty"`
-}
-
-// QuizOption 是随堂自测中的一个可点击选项。
-type QuizOption struct {
-	Value string `json:"value"`
-	Label string `json:"label"`
-	Desc  string `json:"desc,omitempty"`
-}
-
-// QuizQuestion 是随堂自测中的一道单选题；Answer 保存正确选项的 Value。
-type QuizQuestion struct {
-	ID          string       `json:"id"`
-	Title       string       `json:"title"`
-	Options     []QuizOption `json:"options"`
-	Answer      string       `json:"answer"`
-	Explanation string       `json:"explanation,omitempty"`
-}
-
-// QuizRequest 保存一轮随堂自测及其判分结果。
-type QuizRequest struct {
-	ID         string            `json:"id"`
-	Title      string            `json:"title"`
-	Intro      string            `json:"intro,omitempty"`
-	Questions  []QuizQuestion    `json:"questions"`
-	Status     string            `json:"status"` // "pending" | "answered" | "skipped"
-	Answers    map[string]string `json:"answers,omitempty"`
-	Score      int               `json:"score,omitempty"`
-	Total      int               `json:"total,omitempty"`
-	MessageID  string            `json:"message_id,omitempty"`
-	CreatedAt  string            `json:"created_at"`
-	UpdatedAt  string            `json:"updated_at,omitempty"`
-	AnsweredAt string            `json:"answered_at,omitempty"`
 }

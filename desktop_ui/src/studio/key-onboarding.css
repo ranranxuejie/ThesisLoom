@@ -1,0 +1,67 @@
+.tsl-keyonboarding-backdrop {
+  z-index: 1200;
+}
+
+.tsl-keyonboarding-modal {
+  width: min(560px, 94vw);
+  max-height: 90vh;
+}
+
+.tsl-keyonboarding-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.tsl-keyonboarding-head h2 {
+  margin: 8px 0 4px;
+  font-size: 19px;
+  line-height: 1.3;
+}
+
+.tsl-keyonboarding-head p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.tsl-keyonboarding-body {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 16px 20px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.tsl-keyonboarding-keyrow {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.tsl-keyonboarding-keyrow .tsl-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.tsl-keyonboarding-error {
+  color: var(--danger-ink);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.tsl-keyonboarding-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}

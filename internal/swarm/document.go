@@ -300,6 +300,7 @@ func (m *Manager) RunDocumentWriting(
 	})
 	saID := "sa_writer_agent"
 	m.startSubagent(slug, saID, "WriterAgent", "Writer", clipText(goal, 80))
+	m.appendSubagentTurn(slug, saID, "architect", "请完成文档树写作任务：\n\n"+goal)
 	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "document_write" })
 
 	pack := m.BuildWriterPack(slug, goal, attachmentIDs)
@@ -452,6 +453,7 @@ func (m *Manager) RunDocumentWriting(
 	})
 	if runErr != nil {
 		m.recordTask(slug, TaskNode{ID: taskID, Title: "文档树写作", Kind: "draft", Worker: "WriterAgent", Status: "failed", Summary: runErr.Error(), EndedAt: nowISO()})
+		m.appendSubagentTurn(slug, saID, "subagent", "处理失败："+runErr.Error())
 		m.finishSubagent(slug, saID, "failed", clipText(runErr.Error(), 120))
 		m.UpsertBoardTask(slug, BoardTask{ID: "task_document_writer", Subject: "文档树写作", Kind: "draft", Status: "failed", Owner: "WriterAgent", Result: clipText(runErr.Error(), 200)})
 		return res, runErr
@@ -476,6 +478,11 @@ func (m *Manager) RunDocumentWriting(
 		ID: taskID, Title: "文档树写作：" + clipText(goal, 40), Kind: "draft", Worker: "WriterAgent",
 		Status: "done", Summary: fmt.Sprintf("写入 %d 块 / %d 步", res.Applied, res.Steps), EndedAt: nowISO(),
 	})
+	answer := strings.TrimSpace(res.Summary)
+	if answer == "" {
+		answer = fmt.Sprintf("已完成 %d 块写入（%d 步）。", res.Applied, res.Steps)
+	}
+	m.appendSubagentTurn(slug, saID, "subagent", answer)
 	m.finishSubagent(slug, saID, "done", clipText(res.Summary, 160))
 	m.UpsertBoardTask(slug, BoardTask{ID: "task_document_writer", Subject: "文档树写作", Kind: "draft", Status: "done", Owner: "WriterAgent", Result: clipText(res.Summary, 200)})
 	if res.Applied > 0 {

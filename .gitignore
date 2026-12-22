@@ -1,4 +1,4 @@
-﻿# OS / editor
+# OS / editor
 .DS_Store
 Thumbs.db
 *.log
@@ -33,6 +33,7 @@ Thumbs.db
 /model_profiles.json
 /settings.json
 /projects/
+/feedback/
 /config.yaml
 /deploy_24h.log
 /deploy_24h.lock

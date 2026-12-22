@@ -130,7 +130,7 @@ func handleTemplateRenderGET(w http.ResponseWriter, r *http.Request, slug string
 }
 
 func handleV45POST(w http.ResponseWriter, r *http.Request, p string, payload map[string]any) bool {
-	if handleV45LibraryPOST(w, r, p, payload) || handleV45ReviewFlowPOST(w, r, p, payload) || handleV45ClarificationPOST(w, r, p, payload) || handleV45QuizPOST(w, r, p, payload) {
+	if handleV45LibraryPOST(w, r, p, payload) || handleV45ReviewFlowPOST(w, r, p, payload) || handleV45ClarificationPOST(w, r, p, payload) {
 		return true
 	}
 	slug := resolveProjectForRequest(r, asStr(payload["project"]))

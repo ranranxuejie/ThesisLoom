@@ -74,6 +74,7 @@ export interface StudioDerived {
 
 export interface StudioActions {
   refresh: (targetProject?: string) => Promise<void>;
+  refreshAnnotations: () => Promise<void>;
   /** mode: steer=下一步生效 / queue=下一轮 / interrupt=立即打断；空闲时忽略该参数 */
   sendChat: (text: string, mode?: InboxMode, attachmentIds?: string[]) => Promise<void>;
   retryLast: () => Promise<void>;

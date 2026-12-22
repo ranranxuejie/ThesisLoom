@@ -5,6 +5,13 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { applyInlineAnnotationPins } from "./annotationPins";
 import { API_BASE_URL } from "./api";
+import {
+  extractEquationTag,
+  findPlainDisplayBlock,
+  findPlainMathIsland,
+  plainMathToLatex,
+  type PlainDisplayBlock,
+} from "./mathText";
 import type { ManuscriptAnnotation, PaperCard, PaperMetadata } from "./types";
 
 export interface SelectionAnchorDraft {
@@ -69,7 +76,23 @@ export function extractAcademicArtifacts(md: string): AcademicArtifactItem[] {
         }
         if (i + 1 < lines.length) i++;
       }
-      out.push({ id: `eq-${eqN}`, kind: "equation", label: `Eq. (${eqN}) ${rawTex.trim().slice(0, 32)}` });
+      const tagged = extractEquationTag(rawTex);
+      out.push({
+        id: `eq-${eqN}`,
+        kind: "equation",
+        label: `Eq. (${tagged.tag || eqN}) ${tagged.tex.replace(/\s+/g, " ").slice(0, 32)}`,
+      });
+      continue;
+    }
+    const plainBlock = findPlainDisplayBlock(lines, i);
+    if (plainBlock) {
+      eqN++;
+      out.push({
+        id: `eq-${eqN}`,
+        kind: "equation",
+        label: `${plainBlock.tag ? `Eq. (${plainBlock.tag})` : `Eq. ${eqN}`} ${plainBlock.tex.replace(/\s+/g, " ").slice(0, 32)}`,
+      });
+      i = plainBlock.endLine;
     }
   }
   return out;
@@ -102,30 +125,94 @@ function renderKatex(tex: string, displayMode: boolean): string {
   }
 }
 
+function tryRenderKatex(tex: string, displayMode: boolean): string | null {
+  try {
+    return katex.renderToString(tex.trim(), {
+      displayMode,
+      throwOnError: true,
+      strict: "ignore",
+      trust: false,
+    });
+  } catch {
+    return null;
+  }
+}
+
+function renderDisplayMath(
+  tex: string,
+  eqNo: number,
+  tag?: string,
+  note?: string,
+): string | null {
+  const rendered = tryRenderKatex(tex, true);
+  if (!rendered) return null;
+  const number = tag ? `<span class="tsl-pp-eq-num">(${escHtml(tag)})</span>` : "";
+  const noteHtml = note ? `<span class="tsl-pp-math-note">（${escHtml(note)}）</span>` : "";
+  return `<div id="eq-${eqNo}" class="tsl-pp-math-block"><div class="tsl-pp-math-inner">${rendered}${noteHtml}</div>${number}</div>`;
+}
+
+function renderPlainDisplayBlock(block: PlainDisplayBlock, eqNo: number): string | null {
+  const converted = block.tex
+    .split("\n")
+    .map((line) => plainMathToLatex(line))
+    .filter(Boolean);
+  if (!converted.length) return null;
+  const body =
+    converted.length > 1
+      ? `\\begin{gathered}${converted.join(" \\\\ ")}\\end{gathered}`
+      : converted[0];
+  return renderDisplayMath(body, eqNo, block.tag, block.note);
+}
+
+function renderExplicitDisplayBlock(tex: string, eqNo: number): string {
+  const tagged = extractEquationTag(tex);
+  const number = tagged.tag || String(eqNo);
+  return `<div id="eq-${eqNo}" class="tsl-pp-math-block"><div class="tsl-pp-math-inner">${renderKatex(tagged.tex, true)}</div><span class="tsl-pp-eq-num">(${escHtml(number)})</span></div>`;
+}
+
 /** 行内渲染：先提取行内公式 $...$ / \(...\) 与行内代码 `...`，再处理加粗、斜体与可点击 [cite:...]。 */
 function renderInline(raw: string, knownCiteKeys?: Set<string>): string {
   const stash: string[] = [];
   const hold = (html: string) => {
     const idx = stash.length;
     stash.push(html);
-    return `\u0000STASH_${idx}\u0000`;
+    return `\uE000${idx}\uE001`;
   };
 
   let s = raw;
   s = s.replace(/`([^`\n]+)`/g, (_, code: string) => hold(`<code>${escHtml(code)}</code>`));
   s = s.replace(/\\\((.+?)\\\)/g, (_, tex: string) => hold(renderKatex(tex, false)));
   s = s.replace(/\$([^$\n]+?)\$/g, (_, tex: string) => hold(renderKatex(tex, false)));
-
-  s = escHtml(s);
   s = s.replace(/\[cite:([^\]]+)\]/g, (_, key: string) => {
     const k = key.trim();
     const cls = knownCiteKeys && !knownCiteKeys.has(k.toLowerCase()) ? "tsl-pp-cite is-missing" : "tsl-pp-cite";
-    return `<button type="button" class="${cls}" data-cite-key="${k}" title="点击查看文献卡片">[${k}]</button>`;
+    return hold(
+      `<button type="button" class="${cls}" data-cite-key="${escHtml(k)}" title="点击查看文献卡片">[${escHtml(k)}]</button>`,
+    );
   });
+  // 保护 URL，避免其中的下划线、等号被历史纯文本公式兼容层误识别。
+  s = s.replace(/https?:\/\/[^\s<>)]+/g, (url: string) => hold(escHtml(url)));
+
+  let withMath = "";
+  let cursor = 0;
+  while (cursor < s.length) {
+    const island = findPlainMathIsland(s, cursor);
+    if (island) {
+      const rendered = tryRenderKatex(plainMathToLatex(island.text), false);
+      if (rendered) {
+        withMath += s.slice(cursor, island.start) + hold(rendered);
+        cursor = island.end;
+        continue;
+      }
+    }
+    withMath += s[cursor];
+    cursor++;
+  }
+  s = escHtml(withMath);
   s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, "$1<em>$2</em>");
 
-  return s.replace(/\u0000STASH_(\d+)\u0000/g, (_, i: string) => stash[Number(i)] ?? "");
+  return s.replace(/\uE000(\d+)\uE001/g, (_, i: string) => stash[Number(i)] ?? "");
 }
 
 function isTableSep(line: string): boolean {
@@ -219,7 +306,7 @@ function markdownToAcademicHtml(
       const rest = trimmed.slice(2);
       if (rest.includes(closeTok)) {
         const tex = rest.slice(0, rest.indexOf(closeTok));
-        out.push(`<div id="eq-${eqN}" class="tsl-pp-math-block"><div class="tsl-pp-math-inner">${renderKatex(tex, true)}</div><span class="tsl-pp-eq-num">(${eqN})</span></div>`);
+        out.push(renderExplicitDisplayBlock(tex, eqN));
         i++;
         continue;
       }
@@ -233,7 +320,7 @@ function markdownToAcademicHtml(
         buf.push(lines[i].slice(0, lines[i].indexOf(closeTok)));
         i++;
       }
-      out.push(`<div id="eq-${eqN}" class="tsl-pp-math-block"><div class="tsl-pp-math-inner">${renderKatex(buf.join("\n"), true)}</div><span class="tsl-pp-eq-num">(${eqN})</span></div>`);
+      out.push(renderExplicitDisplayBlock(buf.join("\n"), eqN));
       continue;
     }
 
@@ -318,6 +405,19 @@ function markdownToAcademicHtml(
       }
       out.push(`<ul>${items.join("")}</ul>`);
       continue;
+    }
+
+    // 历史稿件中未带 $$ 定界符的独立公式（含以 (11) 结尾的多行公式）
+    const plainBlock = findPlainDisplayBlock(lines, i);
+    if (plainBlock) {
+      const blockNo = eqN + 1;
+      const rendered = renderPlainDisplayBlock(plainBlock, blockNo);
+      if (rendered) {
+        eqN = blockNo;
+        out.push(rendered);
+        i = plainBlock.endLine + 1;
+        continue;
+      }
     }
 
     // 普通段落

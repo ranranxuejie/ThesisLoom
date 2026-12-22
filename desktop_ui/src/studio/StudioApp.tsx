@@ -7,6 +7,7 @@ import { LoginModal } from "./LoginModal";
 import { MaterialsModal } from "./MaterialsModal";
 import { computeReadiness } from "./readiness";
 import { inShell, installShellHotkeys, notifyShellTheme, onShellState } from "./shell";
+import { KeyOnboardingModal } from "./KeyOnboardingModal";
 import type { ModelRouting, RuntimeModelSettings, ThemeMode } from "./types";
 import { useStudio } from "./useStudio";
 
@@ -33,6 +34,15 @@ function loadSavedRuntime(): RuntimeModelSettings {
   };
 }
 
+function saveRuntimeStorage(next: RuntimeModelSettings, publicMode: boolean) {
+  try {
+    const stored = publicMode ? { ...next, model_api_key: "" } : next;
+    localStorage.setItem(RUNTIME_KEY, JSON.stringify(stored));
+  } catch {
+    /* ignore */
+  }
+}
+
 export function StudioApp() {
   const [theme, setTheme] = useState<ThemeMode>(() =>
     localStorage.getItem(THEME_KEY) === "mono-light" ? "mono-light" : "mono-dark",
@@ -42,6 +52,7 @@ export function StudioApp() {
   const [showMaterials, setShowMaterials] = useState(false);
   const [shellMaximized, setShellMaximized] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
+  const [keyOnboardingOpen, setKeyOnboardingOpen] = useState(false);
   const [authState, setAuthState] = useState<{ public_mode: boolean; authenticated: boolean; username: string; is_admin: boolean }>({
     public_mode: false,
     authenticated: true,
@@ -115,10 +126,10 @@ export function StudioApp() {
         embed_model: prev.embed_model,
         rerank_model: prev.rerank_model,
       };
-      localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
+      saveRuntimeStorage(next, authState.public_mode);
       return next;
     });
-  }, [state.ws?.inputs_config]);
+  }, [state.ws?.inputs_config, authState.public_mode]);
 
   // 后端已持久化双模型路由时，用它的 lead/worker 覆盖本地（不覆盖 api_key）
   useEffect(() => {
@@ -133,10 +144,10 @@ export function StudioApp() {
       const reviewer = routing.reviewer_model || prev.reviewer_model || "";
       if (prev.model === lead && (prev.worker_model || "") === worker && (prev.reviewer_model || "") === reviewer) return prev;
       const next: RuntimeModelSettings = { ...prev, model: lead, worker_model: worker, reviewer_model: reviewer };
-      localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
+      saveRuntimeStorage(next, authState.public_mode);
       return next;
     });
-  }, [state.ws?.model_routing, state.ws?.project]);
+  }, [state.ws?.model_routing, state.ws?.project, authState.public_mode]);
 
   // 应用某套 API 配置后：把后端实际生效的接入信息同步进 runtime。
   const syncRuntimeConnection = useCallback(async (projectSlug: string) => {
@@ -159,25 +170,52 @@ export function StudioApp() {
         ) {
           return prev;
         }
-        localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
+        saveRuntimeStorage(next, authState.public_mode);
         return next;
       });
     } catch {
       /* 后端不可用或接口未就绪时保持原样 */
     }
-  }, []);
+  }, [authState.public_mode]);
 
   const updateRuntime = useCallback((patch: Partial<RuntimeModelSettings>) => {
+    if (authState.public_mode && authState.authenticated) {
+      const user = authState.username.trim().toLowerCase();
+      if (user && Object.prototype.hasOwnProperty.call(patch, "model_api_key")) {
+        try {
+          const key = String(patch.model_api_key || "").trim();
+          if (key) localStorage.setItem(`thesisloom:user-api-key:${user}`, key);
+          else localStorage.removeItem(`thesisloom:user-api-key:${user}`);
+        } catch {
+          /* ignore */
+        }
+      }
+    }
     setRuntime((prev) => {
       const next: RuntimeModelSettings = { ...prev, ...patch };
-      try {
-        localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
-      } catch {
-        /* ignore */
-      }
+      saveRuntimeStorage(next, authState.public_mode);
       return next;
     });
-  }, []);
+  }, [authState.public_mode, authState.authenticated, authState.username]);
+
+  // 公网模式下每个账号使用自己的本地 Key，避免同一浏览器切换账号时沿用上一位用户的密钥。
+  useEffect(() => {
+    if (!authChecked || !authState.public_mode || !authState.authenticated) return;
+    const user = authState.username.trim().toLowerCase();
+    if (!user) return;
+    let saved = "";
+    try {
+      saved = localStorage.getItem(`thesisloom:user-api-key:${user}`) || "";
+      const raw = localStorage.getItem(RUNTIME_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as RuntimeModelSettings;
+        if (parsed && typeof parsed === "object") saveRuntimeStorage({ ...parsed, model_api_key: saved }, true);
+      }
+    } catch {
+      /* ignore */
+    }
+    setRuntime((prev) => (prev.model_api_key === saved ? prev : { ...prev, model_api_key: saved }));
+  }, [authChecked, authState.public_mode, authState.authenticated, authState.username]);
 
   const applyRouting = useCallback(
     (routing: ModelRouting) => {
@@ -189,14 +227,14 @@ export function StudioApp() {
           reviewer_model: routing.reviewer_model || "",
           fast_model: routing.fast_model || prev.fast_model || "",
         };
-        localStorage.setItem(RUNTIME_KEY, JSON.stringify(next));
+        saveRuntimeStorage(next, authState.public_mode);
         return next;
       });
       if (authState.public_mode) return;
       void actions.refresh();
       void syncRuntimeConnection(state.ws?.project || "");
     },
-    [actions, state.ws?.project, syncRuntimeConnection],
+    [actions, state.ws?.project, syncRuntimeConnection, authState.public_mode],
   );
 
   // 设置里的主题变化同步到界面
@@ -229,10 +267,45 @@ export function StudioApp() {
         .catch(() => undefined)
         .finally(() => {
           setAuthState({ public_mode: true, authenticated: false, username: "", is_admin: false });
+          setKeyOnboardingOpen(false);
           showToast("已退出登录");
         });
     },
   };
+
+  const onboardingUser =
+    authState.public_mode && authState.authenticated && !authState.is_admin
+      ? authState.username.trim().toLowerCase()
+      : "";
+  const onboardingFlag = onboardingUser ? `thesisloom:key-onboarding:${onboardingUser}` : "";
+
+  useEffect(() => {
+    if (!authChecked || !onboardingUser || !onboardingFlag) return;
+    if (keyOnboardingOpen) return;
+    try {
+      if (localStorage.getItem(onboardingFlag)) return;
+    } catch {
+      /* ignore */
+    }
+    if (model.readiness.model.hasKey) return;
+    setKeyOnboardingOpen(true);
+  }, [authChecked, onboardingUser, onboardingFlag, keyOnboardingOpen, model.readiness.model.hasKey]);
+
+  const finishKeyOnboarding = useCallback(
+    (status: "done" | "skipped") => {
+      if (onboardingFlag) {
+        try {
+          localStorage.setItem(onboardingFlag, status);
+        } catch {
+          /* ignore */
+        }
+      }
+      setKeyOnboardingOpen(false);
+    },
+    [onboardingFlag],
+  );
+  const handleKeyOnboardingSaved = useCallback(() => finishKeyOnboarding("done"), [finishKeyOnboarding]);
+  const handleKeyOnboardingSkip = useCallback(() => finishKeyOnboarding("skipped"), [finishKeyOnboarding]);
 
   if (!authChecked) {
     return (
@@ -264,6 +337,14 @@ export function StudioApp() {
       )}
 
       {toast && <div className="tsl-toast">{toast}</div>}
+
+      {keyOnboardingOpen && onboardingUser && (
+        <KeyOnboardingModal
+          model={model}
+          onSaved={handleKeyOnboardingSaved}
+          onSkip={handleKeyOnboardingSkip}
+        />
+      )}
 
       {authState.public_mode && !authState.authenticated && (
         <LoginModal

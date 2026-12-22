@@ -301,6 +301,12 @@ export interface PlanStep {
 
 export type SubagentStatus = "pending" | "running" | "done" | "failed" | "cancelled";
 
+export interface SubagentTurn {
+  role: "architect" | "subagent";
+  content: string;
+  at?: string;
+}
+
 export interface SubagentState {
   id: string;
   name: string;
@@ -313,6 +319,7 @@ export interface SubagentState {
   summary?: string;
   started_at?: string;
   ended_at?: string;
+  turns?: SubagentTurn[];
 }
 
 export interface ContextMetrics {
@@ -487,7 +494,6 @@ export interface Blackboard {
   translations?: Record<string, TranslationMirror>;
   annotations?: ManuscriptAnnotation[];
   pending_clarification?: ClarificationRequest | null;
-  quizzes?: QuizRequest[];
   updated_at: string;
 }
 
@@ -515,35 +521,6 @@ export interface ClarificationRequest {
   answers?: Record<string, unknown>;
   created_at: string;
   updated_at?: string;
-}
-
-export interface QuizOption {
-  value: string;
-  label: string;
-  desc?: string;
-}
-
-export interface QuizQuestion {
-  id: string;
-  title: string;
-  options: QuizOption[];
-  answer: string;
-  explanation?: string;
-}
-
-export interface QuizRequest {
-  id: string;
-  title?: string;
-  intro?: string;
-  questions: QuizQuestion[];
-  status: "pending" | "answered" | "skipped";
-  answers?: Record<string, string>;
-  score?: number;
-  total?: number;
-  message_id?: string;
-  created_at: string;
-  updated_at?: string;
-  answered_at?: string;
 }
 
 export interface RuntimeModelSettings {

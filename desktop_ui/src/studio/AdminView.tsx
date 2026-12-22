@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { fetchAdminOverview, type AdminOverview, type AdminProjectRow, type AdminUserRow } from "./api";
+import {
+  API_BASE_URL,
+  fetchAdminFeedback,
+  fetchAdminOverview,
+  type AdminFeedbackItem,
+  type AdminOverview,
+  type AdminProjectRow,
+  type AdminUserRow,
+} from "./api";
 import type { StudioModel } from "./contract";
 
 function fmtTime(iso?: string): string {
@@ -32,6 +40,10 @@ export function AdminView({ model }: { model: StudioModel }) {
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [tab, setTab] = useState<"users" | "feedback">("users");
+  const [feedbackItems, setFeedbackItems] = useState<AdminFeedbackItem[]>([]);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState("");
 
   const load = useCallback(async () => {
     if (!model.isAdmin) return;
@@ -54,6 +66,24 @@ export function AdminView({ model }: { model: StudioModel }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const loadFeedback = useCallback(async () => {
+    if (!model.isAdmin) return;
+    setFeedbackLoading(true);
+    setFeedbackError("");
+    try {
+      const res = await fetchAdminFeedback();
+      setFeedbackItems(res.items || []);
+    } catch (e) {
+      setFeedbackError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setFeedbackLoading(false);
+    }
+  }, [model.isAdmin]);
+
+  useEffect(() => {
+    if (tab === "feedback") void loadFeedback();
+  }, [tab, loadFeedback]);
 
   const users = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -83,6 +113,10 @@ export function AdminView({ model }: { model: StudioModel }) {
   }
 
   const totalProjects = data?.totals?.projects ?? 0;
+  const refreshCurrent = () => {
+    if (tab === "feedback") void loadFeedback();
+    else void load();
+  };
 
   return (
     <div className="tsl-page tsl-admin-page" style={{ padding: "18px 22px 40px", overflowY: "auto" }}>
@@ -90,12 +124,18 @@ export function AdminView({ model }: { model: StudioModel }) {
         <div>
           <h1 className="tsl-page-title">管理后台</h1>
           <p className="tsl-page-sub">
-            查看全部注册用户及其项目。此页面为只读，不会修改任何用户数据或读取密钥。
+            查看全部注册用户及其项目，以及用户提交的反馈。此页面为只读，不会修改任何用户数据或读取密钥。
           </p>
         </div>
         <div className="tsl-page-actions">
-          <button className="tsl-btn" onClick={() => void load()} disabled={loading}>
-            {loading ? "刷新中…" : "刷新"}
+          <button className={`tsl-tab ${tab === "users" ? "active" : ""}`} onClick={() => setTab("users")}>
+            用户与项目
+          </button>
+          <button className={`tsl-tab ${tab === "feedback" ? "active" : ""}`} onClick={() => setTab("feedback")}>
+            用户反馈
+          </button>
+          <button className="tsl-btn" onClick={refreshCurrent} disabled={loading || feedbackLoading}>
+            {loading || feedbackLoading ? "刷新中…" : "刷新"}
           </button>
           <button className="tsl-btn ghost" onClick={() => model.actions.setView("chat")}>
             返回工作台
@@ -103,6 +143,8 @@ export function AdminView({ model }: { model: StudioModel }) {
         </div>
       </header>
 
+      {tab === "users" && (
+        <>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 14 }}>
         <div className="studio-card" style={{ gap: 4 }}>
           <span className="studio-muted" style={{ fontSize: 12 }}>注册用户</span>
@@ -212,6 +254,79 @@ export function AdminView({ model }: { model: StudioModel }) {
 
       {data && users.length === 0 && (
         <div className="studio-muted" style={{ padding: 16 }}>没有匹配的用户或项目。</div>
+      )}
+        </>
+      )}
+
+      {tab === "feedback" && (
+        <>
+          {feedbackError && (
+            <div className="tsl-chip err" style={{ marginBottom: 12 }}>
+              {feedbackError}
+            </div>
+          )}
+          {feedbackLoading && feedbackItems.length === 0 && (
+            <div className="studio-muted" style={{ padding: 20 }}>
+              正在读取用户反馈…
+            </div>
+          )}
+          {!feedbackLoading && !feedbackError && feedbackItems.length === 0 && (
+            <div className="studio-muted" style={{ padding: 20 }}>
+              还没有用户反馈。
+            </div>
+          )}
+          {feedbackItems.length > 0 && (
+            <div className="tsl-admin-feedback-list">
+              {feedbackItems.map((item) => (
+                <section key={item.id} className="studio-card tsl-admin-feedback-card">
+                  <div className="tsl-admin-feedback-head">
+                    <span
+                      style={{
+                        width: 26,
+                        height: 26,
+                        borderRadius: 999,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        background: "var(--bg-elevated)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      {(item.username || "?").slice(0, 1).toUpperCase()}
+                    </span>
+                    <strong style={{ fontSize: 13.5 }}>{item.username || "本地用户"}</strong>
+                    <span className="tsl-chip mono">{item.is_admin ? "管理员反馈" : "用户反馈"}</span>
+                    {item.page && <span className="tsl-chip">页面：{item.page}</span>}
+                    <span className="studio-muted" style={{ marginLeft: "auto", fontSize: 12 }}>
+                      {fmtTime(item.created_at)}
+                    </span>
+                  </div>
+                  {item.project && (
+                    <div className="studio-muted" style={{ fontSize: 12 }}>
+                      项目：{item.project}
+                    </div>
+                  )}
+                  {item.text && <p className="tsl-admin-feedback-text">{item.text}</p>}
+                  {item.images.length > 0 && (
+                    <div className="tsl-admin-feedback-images">
+                      {item.images.map((image) => {
+                        if (!image.url) return null;
+                        const src = image.url.startsWith("/api/") ? `${API_BASE_URL}${image.url}` : image.url;
+                        return (
+                          <a key={image.file} href={src} target="_blank" rel="noreferrer" title={image.name}>
+                            <img src={src} alt={image.name} loading="lazy" />
+                          </a>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              ))}
+            </div>
+          )}
+        </>
       )}
     </div>
   );
