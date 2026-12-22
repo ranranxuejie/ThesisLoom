@@ -1,0 +1,331 @@
+/* 导出前关键信息核查：可直接编辑的出版元数据表单。 */
+
+.tsl-export-form {
+  gap: 14px;
+}
+
+.tsl-export-form-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.tsl-export-kicker {
+  margin-bottom: 5px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+}
+
+.tsl-export-title {
+  display: block;
+  color: var(--text-1);
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.tsl-export-sub {
+  max-width: 760px;
+  margin: 5px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.tsl-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tsl-export-check-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.tsl-export-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tsl-export-check-item-wide {
+  flex: 1 1 100%;
+}
+
+.tsl-export-check-label {
+  flex: 0 0 auto;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tsl-export-check-value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--text-1);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.tsl-export-canvas-hint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 8px 11px;
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.tsl-export-canvas-hint .tsl-btn {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+
+.tsl-export-form-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tsl-export-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.tsl-export-section-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.tsl-export-section-head > div > strong {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.tsl-export-section-head > div > span {
+  display: block;
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.tsl-export-section-head .tsl-btn {
+  flex: 0 0 auto;
+}
+
+.tsl-export-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px 12px;
+}
+
+.tsl-export-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.tsl-export-field > span {
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.tsl-export-field .tsl-input {
+  min-width: 0;
+}
+
+.tsl-export-field textarea.tsl-input {
+  min-height: 64px;
+}
+
+.tsl-export-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tsl-export-author-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.tsl-export-row-index {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  margin-bottom: 4px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.tsl-export-author-grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns:
+    minmax(140px, 1.15fr)
+    minmax(150px, 1fr)
+    minmax(150px, 1.15fr)
+    minmax(120px, 0.95fr)
+    auto;
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+}
+
+.tsl-export-corresponding {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.tsl-export-affiliation-row {
+  display: grid;
+  grid-template-columns: 70px minmax(160px, 1.35fr) minmax(150px, 1.15fr) minmax(130px, 0.9fr) auto;
+  gap: 8px;
+  align-items: end;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+}
+
+.tsl-export-keyword-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tsl-export-keyword-row {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 6px;
+  max-width: 380px;
+  min-width: 0;
+}
+
+.tsl-export-keyword-row .tsl-input {
+  min-width: 0;
+}
+
+.tsl-export-remove {
+  flex: 0 0 auto;
+  padding: 5px 8px;
+  font-size: 11.5px;
+}
+
+.tsl-export-remove:hover {
+  color: var(--danger-ink);
+}
+
+.tsl-export-empty {
+  padding: 10px;
+  border: 1px dashed var(--border);
+  border-radius: 9px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 1180px) {
+  .tsl-export-author-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tsl-export-affiliation-row {
+    grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .tsl-export-affiliation-row .tsl-export-remove {
+    grid-column: 3;
+    justify-self: end;
+  }
+}
+
+@media (max-width: 720px) {
+  .tsl-export-author-row {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+
+  .tsl-export-author-grid {
+    grid-template-columns: 1fr;
+    flex-basis: calc(100% - 35px);
+  }
+
+  .tsl-export-author-row > .tsl-export-remove {
+    margin-left: 35px;
+  }
+
+  .tsl-export-affiliation-row {
+    grid-template-columns: 1fr;
+  }
+
+  .tsl-export-affiliation-row .tsl-export-remove {
+    grid-column: auto;
+    justify-self: start;
+  }
+
+  .tsl-export-keyword-row {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .tsl-export-check-strip {
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+
+  .tsl-export-check-item,
+  .tsl-export-check-item-wide {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+}

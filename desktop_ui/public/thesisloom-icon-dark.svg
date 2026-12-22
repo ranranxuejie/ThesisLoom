@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="tl-bg-grad" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B" />
+      <stop offset="52%" stop-color="#312E81" />
+      <stop offset="100%" stop-color="#4F46E5" />
+    </linearGradient>
+    <radialGradient id="tl-bg-glow" cx="25%" cy="18%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <g id="tl-arm-light">
+      <path d="M -24.5,-21 L -32.5,-21 A 6.5,6.5 0 0,0 -32.5,-8 L -24.5,-8 Z" />
+      <path d="M -4.5,-21 L 32.5,-21 A 6.5,6.5 0 0,1 32.5,-8 L -4.5,-8 Z" />
+    </g>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="url(#tl-bg-grad)" />
+  <rect width="128" height="128" rx="28" fill="url(#tl-bg-glow)" />
+  <rect x="0.75" y="0.75" width="126.5" height="126.5" rx="27.25" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.5" />
+
+  <g transform="translate(64 64) rotate(45)" fill="#FFFFFF">
+    <use href="#tl-arm-light" />
+    <use href="#tl-arm-light" transform="rotate(90)" />
+    <use href="#tl-arm-light" transform="rotate(180)" />
+    <use href="#tl-arm-light" transform="rotate(270)" />
+  </g>
+</svg>

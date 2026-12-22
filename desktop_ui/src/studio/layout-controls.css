@@ -1,0 +1,118 @@
+/* 对话 / 画布并排视图与侧边栏拖拽宽度。 */
+
+.tsl-body {
+  position: relative;
+}
+
+.tsl-body.is-side-resizing,
+.tsl-body.is-side-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+.tsl-side-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--tsl-side-w);
+  z-index: 36;
+  width: 12px;
+  outline: none;
+  cursor: col-resize;
+  touch-action: none;
+  transform: translateX(-50%);
+}
+
+.tsl-side-resizer::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: transparent;
+  transform: translateX(-50%);
+  transition: background-color 140ms ease, width 140ms ease;
+}
+
+.tsl-side-resizer::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 3px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.35;
+  transform: translate(-50%, -50%);
+  transition: opacity 140ms ease, background-color 140ms ease;
+}
+
+.tsl-side-resizer:hover::after,
+.tsl-side-resizer.is-active::after,
+.tsl-side-resizer:focus-visible::after {
+  width: 2px;
+  background: var(--accent);
+}
+
+.tsl-side-resizer:hover::before,
+.tsl-side-resizer.is-active::before,
+.tsl-side-resizer:focus-visible::before {
+  opacity: 1;
+  background: var(--accent);
+}
+
+.tsl-split-view {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1px;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--border);
+}
+
+.tsl-split-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg-canvas);
+}
+
+.tsl-split-pane > .tsl-chat,
+.tsl-split-pane > .tsl-canvas2 {
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+}
+
+/* 并排时让画布正文获得更多宽度，仍保留可打开的差异审阅抽屉。 */
+.tsl-split-pane .tsl-canvas2-outline {
+  display: none;
+}
+
+.tsl-split-pane .tsl-canvas2-body,
+.tsl-split-pane .tsl-canvas2-body.no-outline {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.tsl-split-pane .tsl-canvas2-body:has(.tsl-canvas2-drawer) {
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px) !important;
+}
+
+@media (max-width: 1100px) {
+  .tsl-split-view {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px) {
+  .tsl-side-resizer {
+    display: none;
+  }
+}

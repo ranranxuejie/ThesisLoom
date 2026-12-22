@@ -7,8 +7,8 @@ export type ThemeMode = "mono-light" | "mono-dark";
 export type StudioView =
   | "chat"
   | "canvas"
+  | "split"
   | "evidence"
-  | "review"
   | "publish"
   | "standards"
   | "attachments"

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { BrandLogo } from "./BrandLogo";
 import type { StudioModel } from "./contract";
 import { APP_DEVELOPER, APP_RELEASE_DATE, APP_REPO_URL, APP_VERSION_LABEL } from "./version";
 
@@ -55,7 +56,7 @@ export function AboutView({ model }: { model: StudioModel }) {
             <i className="tsl-about-eyebrow-line" aria-hidden="true" />
           </div>
           <div className="tsl-about-brandline">
-            <img className="tsl-brand-icon tsl-about-logo" src="/thesisloom.png" alt="" />
+            <BrandLogo size={36} className="tsl-about-logo" />
             <span className="tsl-about-wordmark">ThesisLoom</span>
           </div>
           <h1 className="tsl-about-headline">把论文写作，变成一条可验证的工程流程。</h1>

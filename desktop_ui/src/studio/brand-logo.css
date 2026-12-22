@@ -1,0 +1,28 @@
+/* 双形态品牌标志：暗色主题用深色底徽标，亮色主题用透明底墨色徽标。 */
+
+.tsl-brand-logo {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+
+.tsl-brand-logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.tsl-brand-logo .tsl-logo-on-light {
+  display: none;
+}
+
+[data-theme="mono-light"] .tsl-brand-logo .tsl-logo-on-dark {
+  display: none;
+}
+
+[data-theme="mono-light"] .tsl-brand-logo .tsl-logo-on-light {
+  display: block;
+}

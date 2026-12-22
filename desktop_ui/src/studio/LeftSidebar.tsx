@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { renameProject } from "./api";
 import type { LeftSidebarProps } from "./contract";
 import type { ProjectPreset, ProjectSummary } from "./types";
+import { SidebarResources } from "./SidebarResources";
 
 const PIN_KEY = "thesisloom:pinned-projects";
 function loadPinned(): string[] {
@@ -426,6 +427,8 @@ export function LeftSidebar(props: LeftSidebarProps) {
           )}
         </div>
       )}
+
+      <SidebarResources model={model} />
 
       {model.authUser && (
         <div

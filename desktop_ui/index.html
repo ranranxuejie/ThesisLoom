@@ -89,10 +89,16 @@
         ]
       }
     </script>
+    <link rel="icon" type="image/svg+xml" href="/thesisloom-icon-dark.svg" />
     <link rel="icon" type="image/png" href="/thesisloom.png" />
+    <style>
+      .tsl-boot-logo-light { display: none; }
+      [data-theme="mono-light"] .tsl-boot-logo-dark { display: none; }
+      [data-theme="mono-light"] .tsl-boot-logo-light { display: block; }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <script>
       // 首屏前恢复用户已保存的亮色主题，避免启动兜底从暗色闪一下
       (function () {
@@ -109,7 +115,8 @@
   <body>
     <div id="root">
       <div class="tsl-boot-splash">
-        <img src="/thesisloom.png" alt="ThesisLoom" width="40" height="40" style="border-radius: 9px;" />
+        <img class="tsl-boot-logo-dark" src="/thesisloom-icon-dark.svg" alt="ThesisLoom" width="40" height="40" />
+        <img class="tsl-boot-logo-light" src="/thesisloom-icon-light.svg" alt="" width="40" height="40" />
         <div style="font-size: 15px; font-weight: 700; letter-spacing: -0.01em;">ThesisLoom</div>
         <div class="tsl-boot-bar-wrap"><div id="tsl-boot-fill" class="tsl-boot-bar-fill"></div></div>
         <div class="tsl-boot-meta">

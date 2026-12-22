@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authLogout, fetchAuthStatus, fetchModelRouting } from "./api";
 import { AppShell } from "./AppShell";
+import { BrandLogo } from "./BrandLogo";
 import type { StudioModel } from "./contract";
 import { LoginModal } from "./LoginModal";
 import { MaterialsModal } from "./MaterialsModal";
@@ -236,7 +237,7 @@ export function StudioApp() {
   if (!authChecked) {
     return (
       <div className="tsl-splash">
-        <img className="tsl-brand-icon" src="/thesisloom.png" alt="ThesisLoom" style={{ width: 40, height: 40, borderRadius: 9 }} />
+        <BrandLogo size={40} />
         <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>ThesisLoom</div>
         <div style={{ width: 240, height: 4, borderRadius: 999, background: "var(--border)", overflow: "hidden" }}>
           <div style={{ width: "92%", height: "100%", borderRadius: 999, background: "var(--accent-fill)", transition: "width 0.25s ease" }} />

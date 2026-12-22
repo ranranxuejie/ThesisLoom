@@ -88,3 +88,46 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.06);
   --shadow-md: 0 12px 32px rgba(0, 0, 0, 0.14);
 }
+
+/* 登录页独立视觉系统：冷灰白底、深靛蓝科技学术风。 */
+:root {
+  --login-bg: #F8FAFC;
+  --login-grid: rgba(99, 102, 241, 0.05);
+  --login-glow-indigo: rgba(165, 180, 252, 0.35);
+  --login-glow-blue: rgba(147, 197, 253, 0.25);
+  --login-dot: rgba(99, 102, 241, 0.16);
+  --login-glass: rgba(255, 255, 255, 0.58);
+  --login-card: rgba(255, 255, 255, 0.95);
+  --login-scrim: rgba(15, 23, 42, 0.38);
+  --login-focus-ring: rgba(79, 70, 229, 0.20);
+  --login-danger: #DC2626;
+  --login-danger-bg: #FEF2F2;
+  --login-white: #FFFFFF;
+  --login-ink: #0F172A;
+  --login-body: #475569;
+  --login-muted: #94A3B8;
+  --login-slate-50: #F8FAFC;
+  --login-slate-100: #F1F5F9;
+  --login-slate-200: #E2E8F0;
+  --login-slate-300: #CBD5E1;
+  --login-indigo-50: #EEF2FF;
+  --login-indigo-100: #E0E7FF;
+  --login-indigo-200: #C7D2FE;
+  --login-indigo-500: #6366F1;
+  --login-indigo-600: #4F46E5;
+  --login-indigo-700: #4338CA;
+  --login-indigo-800: #3730A3;
+  --login-indigo-900: #312E81;
+  --login-indigo-950: #1E1B4B;
+  --login-emerald-50: #ECFDF5;
+  --login-emerald-600: #059669;
+  --login-emerald-700: #047857;
+  --login-violet-50: #F5F3FF;
+  --login-violet-600: #7C3AED;
+  --login-violet-700: #6D28D9;
+  --login-blue-50: #EFF6FF;
+  --login-grad: linear-gradient(135deg, #1E1B4B 0%, #312E81 52%, #4F46E5 100%);
+  --login-card-shadow: 0 20px 50px -12px rgba(30, 27, 75, 0.10), 0 4px 16px -4px rgba(30, 27, 75, 0.05);
+  --login-soft-shadow: 0 10px 30px -14px rgba(30, 27, 75, 0.16);
+  --login-button-shadow: 0 10px 20px -10px rgba(79, 70, 229, 0.55);
+}

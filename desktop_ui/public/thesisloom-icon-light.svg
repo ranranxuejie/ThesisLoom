@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <linearGradient id="tl-ink-grad" x1="-45" y1="-45" x2="45" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1B4B" />
+      <stop offset="55%" stop-color="#3730A3" />
+      <stop offset="100%" stop-color="#4F46E5" />
+    </linearGradient>
+    <g id="tl-arm-dark">
+      <path d="M -24.5,-21 L -32.5,-21 A 6.5,6.5 0 0,0 -32.5,-8 L -24.5,-8 Z" />
+      <path d="M -4.5,-21 L 32.5,-21 A 6.5,6.5 0 0,1 32.5,-8 L -4.5,-8 Z" />
+    </g>
+  </defs>
+
+  <g transform="translate(64 64) scale(1.22) rotate(45)" fill="url(#tl-ink-grad)">
+    <use href="#tl-arm-dark" />
+    <use href="#tl-arm-dark" transform="rotate(90)" />
+    <use href="#tl-arm-dark" transform="rotate(180)" />
+    <use href="#tl-arm-dark" transform="rotate(270)" />
+  </g>
+</svg>

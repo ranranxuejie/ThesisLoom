@@ -22,12 +22,12 @@ interface PaletteGroup {
 const VIEW_ITEMS: Array<{ view: StudioView; label: string; hint: string }> = [
   { view: "chat", label: "对话", hint: "Ctrl+1" },
   { view: "canvas", label: "论文画布", hint: "Ctrl+2" },
+  { view: "split", label: "对话 + 画布", hint: "并排查看" },
   { view: "attachments", label: "附件库", hint: "Ctrl+3" },
   { view: "evidence", label: "证据", hint: "Ctrl+4" },
-  { view: "review", label: "审稿", hint: "Ctrl+5" },
-  { view: "publish", label: "导出", hint: "Ctrl+6" },
-  { view: "standards", label: "写作规范", hint: "Ctrl+7" },
-  { view: "settings", label: "设置", hint: "Ctrl+8" },
+  { view: "publish", label: "导出", hint: "Ctrl+5" },
+  { view: "standards", label: "写作规范", hint: "Ctrl+6" },
+  { view: "settings", label: "设置", hint: "Ctrl+7" },
   { view: "about", label: "关于", hint: "版本与源代码" },
 ];
 

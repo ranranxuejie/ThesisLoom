@@ -411,16 +411,6 @@ export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView, readi
   const sections = bb.sections || [];
   const words = sections.reduce((n, s) => n + (s.word_count || 0), 0);
   const abstractSec = sections.find((s) => s.id === "abstract" || /摘要|abstract/i.test(s.title || ""));
-  const meta = bb.metadata;
-  const authorCount = (meta?.authors || []).filter((a) => a.name?.trim()).length;
-  const keywords = (meta?.keywords || []).filter((k) => k?.trim());
-  const hasDeclarations = Boolean(
-    meta?.funding?.trim() ||
-      meta?.acknowledgements?.trim() ||
-      meta?.competing_interests?.trim() ||
-      meta?.data_availability?.trim() ||
-      meta?.ethics_statement?.trim(),
-  );
   const figCount = (bb.figures || []).length;
   const exportState = readiness?.export;
   const formats = exportState?.formats || [];
@@ -520,68 +510,16 @@ export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView, readi
         )}
       </div>
 
-      <div className="studio-card">
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-          <strong style={{ fontSize: 13 }}>导出前关键信息核查</strong>
-          {onOpenView && (
-            <button className="tsl-btn ghost" onClick={() => onOpenView("canvas")}>
-              去论文画布微调
-            </button>
-          )}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "8px 12px", fontSize: 12.5, marginTop: 8, alignItems: "start" }}>
-          <span className="studio-muted">论文标题</span>
-          <div>{bb.title ? <strong>{bb.title}</strong> : <span className="tsl-chip warn">待补充标题</span>}</div>
-
-          <span className="studio-muted">摘要</span>
-          <div>
-            {abstractSec && abstractSec.word_count > 0 ? (
-              <span className="tsl-chip ok">已就绪 · {abstractSec.word_count} 字</span>
-            ) : (
-              <span className="tsl-chip warn">尚未撰写摘要</span>
-            )}
-          </div>
-
-          <span className="studio-muted">关键词</span>
-          <div>
-            {keywords.length > 0 ? (
-              <span>{keywords.join(" · ")}</span>
-            ) : (
-              <span className="studio-muted">未填写（可在下方出版元数据或对话中补充）</span>
-            )}
-          </div>
-
-          <span className="studio-muted">章节结构</span>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {sections.length === 0 ? (
-              <span className="tsl-chip warn">暂无章节</span>
-            ) : (
-              sections.map((s) => (
-                <span key={s.id} className="tsl-chip mono">
-                  {s.title || s.id} ({s.word_count || 0})
-                </span>
-              ))
-            )}
-          </div>
-
-          <span className="studio-muted">作者与声明</span>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            <span className={`tsl-chip ${authorCount > 0 ? "ok" : "warn"}`}>
-              {authorCount > 0 ? `作者 ${authorCount} 位` : "未填作者与机构"}
-            </span>
-            <span className={`tsl-chip ${hasDeclarations ? "ok" : "warn"}`}>
-              {hasDeclarations ? "已含基金/文末声明" : "未填基金与声明"}
-            </span>
-          </div>
-        </div>
-      </div>
-
       <MetadataTemplatePanel
         project={bb.project_slug}
         initialMeta={bb.metadata}
         runtime={runtime}
         onRefresh={onRefresh}
         onToast={onToast}
+        paperTitle={bb.title}
+        abstractWordCount={abstractSec?.word_count || 0}
+        sections={sections}
+        onOpenView={onOpenView}
       />
     </div>
   );

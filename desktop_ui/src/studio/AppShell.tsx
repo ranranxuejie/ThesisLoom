@@ -1,10 +1,11 @@
 // 应用外壳：顶部视图标签（唯一导航）+ 项目栏 + 中栏 + 右栏 + 三项状态栏。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
 import type { StudioModel } from "./contract";
 import { ChatCenter } from "./ChatCenter";
 import { CommandPalette } from "./CommandPalette";
 import { CanvasView } from "./CanvasView";
-import { EvidenceView, PublishView, ReviewView } from "./CenterSubViews";
+import { EvidenceView, PublishView } from "./CenterSubViews";
 import { LeftSidebar } from "./LeftSidebar";
 import { RunConsole } from "./RunConsole";
 import { AttachmentsView } from "./AttachmentsView";
@@ -12,23 +13,44 @@ import { SettingsView } from "./SettingsView";
 import { StandardsView } from "./StandardsView";
 import { AdminView } from "./AdminView";
 import { AboutView } from "./AboutView";
+import { BrandLogo } from "./BrandLogo";
 import { shellAction } from "./shell";
 import type { ModelRouting, ProjectPreset, StudioView } from "./types";
 
-const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string; adminOnly?: boolean }> = [
-  { id: "chat", label: "对话", hint: "对话与人机协作主界面（Ctrl+1）" },
-  { id: "canvas", label: "论文画布", hint: "文档树：自由标题、折叠、逐块编辑（Ctrl+2）" },
-  { id: "attachments", label: "附件库", hint: "上传实验材料、代码与 BibTeX（Ctrl+3）" },
-  { id: "evidence", label: "证据", hint: "参考文献与论点-证据核验（Ctrl+4）" },
-  { id: "review", label: "审稿", hint: "多视角盲审与 Rebuttal（Ctrl+5）" },
-  { id: "publish", label: "导出", hint: "Markdown / LaTeX / DOCX / BibTeX（Ctrl+6）" },
-  { id: "standards", label: "写作规范", hint: "写作套路、审稿框架、长期记忆（Ctrl+7）" },
-  { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+8）" },
-  { id: "admin", label: "管理后台", hint: "查看所有用户与项目（仅管理员）", adminOnly: true },
+const VIEW_TABS: Array<{
+  id: StudioView;
+  label: string;
+  hint: string;
+  shortcut?: string;
+  adminOnly?: boolean;
+}> = [
+  { id: "chat", label: "对话", hint: "对话与人机协作主界面（Ctrl+1）", shortcut: "1" },
+  { id: "canvas", label: "论文画布", hint: "文档树：自由标题、折叠、逐块编辑（Ctrl+2）", shortcut: "2" },
+  { id: "split", label: "并排", hint: "左侧对话、右侧论文画布并排查看" },
+  { id: "attachments", label: "附件库", hint: "上传实验材料、代码与 BibTeX（Ctrl+3）", shortcut: "3" },
+  { id: "evidence", label: "证据", hint: "参考文献与论点-证据核验（Ctrl+4）", shortcut: "4" },
+  { id: "publish", label: "导出", hint: "Markdown / LaTeX / DOCX / BibTeX（Ctrl+5）", shortcut: "5" },
+  { id: "standards", label: "写作规范", hint: "写作套路、审稿框架、长期记忆（Ctrl+6）", shortcut: "6" },
+  { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+7）", shortcut: "7" },
+  { id: "admin", label: "管理后台", hint: "查看所有用户与项目（仅管理员，Ctrl+8）", shortcut: "8", adminOnly: true },
   { id: "about", label: "关于", hint: "版本号、应用简介、开发者与源代码" },
 ];
 
-const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "attachments", "review", "publish"]);
+const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "split", "attachments", "publish"]);
+
+const SIDE_WIDTH_MIN = 220;
+const SIDE_WIDTH_MAX = 400;
+const SIDE_WIDTH_KEY = "thesisloom:side-width";
+
+function defaultSideWidth(): number {
+  if (typeof window === "undefined") return 268;
+  return window.innerWidth <= 1440 ? 236 : 268;
+}
+
+function clampSideWidth(value: number): number {
+  if (!Number.isFinite(value)) return defaultSideWidth();
+  return Math.min(SIDE_WIDTH_MAX, Math.max(SIDE_WIDTH_MIN, Math.round(value)));
+}
 
 function fmtTokens(n: number): string {
   if (!n) return "0";
@@ -61,6 +83,18 @@ export function AppShell({
     if (saved === "0") return false;
     return window.innerWidth <= 960;
   });
+  const [sideWidth, setSideWidth] = useState<number>(() => {
+    if (typeof window === "undefined") return 268;
+    try {
+      const saved = Number(localStorage.getItem(SIDE_WIDTH_KEY));
+      if (Number.isFinite(saved) && saved > 0) return clampSideWidth(saved);
+    } catch {
+      /* ignore */
+    }
+    return defaultSideWidth();
+  });
+  const [resizingSide, setResizingSide] = useState(false);
+  const sideDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [consoleCollapsed, setConsoleCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     const saved = localStorage.getItem("thesisloom:console-collapsed");
@@ -74,6 +108,10 @@ export function AppShell({
   }, [sideCollapsed]);
 
   useEffect(() => {
+    try { localStorage.setItem(SIDE_WIDTH_KEY, String(sideWidth)); } catch { /* ignore */ }
+  }, [sideWidth]);
+
+  useEffect(() => {
     try { localStorage.setItem("thesisloom:console-collapsed", consoleCollapsed ? "1" : "0"); } catch { /* ignore */ }
   }, [consoleCollapsed]);
   const [toast, setToast] = useState("");
@@ -83,7 +121,7 @@ export function AppShell({
     document.documentElement.style.setProperty("--tsl-zoom", String(settings.font_scale || 1.05));
   }, [settings.font_scale]);
 
-  // 进入非对话整页视图（画布/设置/证据/审稿/导出/附件/规范）时自动收起右栏运行台，避免 5 栏挤压
+  // 进入非对话整页视图（画布/设置/证据/导出/附件/规范/关于）时自动收起右栏运行台，避免多栏挤压
   useEffect(() => {
     if (state.activeView !== "chat") {
       setConsoleCollapsed(true);
@@ -177,7 +215,7 @@ export function AppShell({
         setNewProjOpen(false);
       } else if (meta && /^[1-8]$/.test(e.key)) {
         e.preventDefault();
-        const tab = VIEW_TABS[Number(e.key) - 1];
+        const tab = VIEW_TABS.find((t) => t.shortcut === e.key && (!t.adminOnly || model.isAdmin));
         if (tab) {
           actions.setView(tab.id);
           if (tab.id === "standards") void actions.loadStandards();
@@ -186,7 +224,7 @@ export function AppShell({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [actions]);
+  }, [actions, model.isAdmin]);
 
   const running = state.running || Boolean(state.streaming.text) || Boolean(state.streaming.activity);
   const statusTone = state.error ? "err" : running ? "run" : "";
@@ -204,13 +242,48 @@ export function AppShell({
   const workerModel = runtime.worker_model || "";
   const routingText = workerModel ? `规划 ${leadModel} · 执行 ${workerModel}` : `规划 ${leadModel}`;
 
+  const startSideResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    sideDragRef.current = { startX: e.clientX, startWidth: sideWidth };
+    setResizingSide(true);
+  };
+
+  const moveSideResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = sideDragRef.current;
+    if (!drag) return;
+    setSideWidth(clampSideWidth(drag.startWidth + (e.clientX - drag.startX)));
+  };
+
+  const endSideResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!sideDragRef.current) return;
+    sideDragRef.current = null;
+    setResizingSide(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
   const bodyClass = useMemo(
     () =>
-      ["tsl-body", sideCollapsed ? "is-side-collapsed" : "", consoleCollapsed ? "is-console-collapsed" : ""]
+      [
+        "tsl-body",
+        sideCollapsed ? "is-side-collapsed" : "",
+        consoleCollapsed ? "is-console-collapsed" : "",
+        resizingSide ? "is-side-resizing" : "",
+      ]
         .filter(Boolean)
         .join(" "),
-    [sideCollapsed, consoleCollapsed],
+    [sideCollapsed, consoleCollapsed, resizingSide],
   );
+  const bodyStyle = { "--tsl-side-w": `${sideWidth}px` } as CSSProperties;
 
   const ctxPct = Math.min(100, Math.max(1, Math.round(ctx.utilization_pct || 0)));
 
@@ -230,7 +303,7 @@ export function AppShell({
         }}
       >
         <div className="tsl-brand">
-          <img className="tsl-brand-icon" src="/thesisloom.png" alt="ThesisLoom" />
+          <BrandLogo size={22} />
           <span>ThesisLoom</span>
         </div>
 
@@ -317,13 +390,47 @@ export function AppShell({
         </div>
       </header>
 
-      <div className={bodyClass}>
+      <div className={bodyClass} style={bodyStyle}>
         <LeftSidebar
           model={model}
           projects={state.ws?.projects || []}
           collapsed={sideCollapsed}
           onToggleCollapse={() => setSideCollapsed((v) => !v)}
         />
+
+        {!sideCollapsed && (
+          <div
+            className={`tsl-side-resizer${resizingSide ? " is-active" : ""}`}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调整侧边栏宽度"
+            aria-valuemin={SIDE_WIDTH_MIN}
+            aria-valuemax={SIDE_WIDTH_MAX}
+            aria-valuenow={sideWidth}
+            tabIndex={0}
+            title={`拖动调整侧边栏宽度（${sideWidth}px）；双击恢复默认`}
+            onPointerDown={startSideResize}
+            onPointerMove={moveSideResize}
+            onPointerUp={endSideResize}
+            onPointerCancel={endSideResize}
+            onDoubleClick={() => setSideWidth(defaultSideWidth())}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                setSideWidth((w) => clampSideWidth(w - (e.shiftKey ? 24 : 8)));
+              } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                setSideWidth((w) => clampSideWidth(w + (e.shiftKey ? 24 : 8)));
+              } else if (e.key === "Home") {
+                e.preventDefault();
+                setSideWidth(SIDE_WIDTH_MIN);
+              } else if (e.key === "End") {
+                e.preventDefault();
+                setSideWidth(SIDE_WIDTH_MAX);
+              }
+            }}
+          />
+        )}
 
         <main className="tsl-main">
           <div className="tsl-viewtabs" role="tablist" aria-label="主视图">
@@ -360,11 +467,6 @@ export function AppShell({
                 {t.id === "attachments" && state.attachments.length > 0 && (
                   <span className="tsl-chip mono" style={{ marginLeft: 5 }}>
                     {state.attachments.length}
-                  </span>
-                )}
-                {t.id === "review" && (bb?.review_rounds?.length || 0) > 0 && (
-                  <span className="tsl-chip mono" style={{ marginLeft: 5 }}>
-                    {bb?.review_rounds?.length}
                   </span>
                 )}
               </button>
@@ -503,18 +605,19 @@ export function AppShell({
             )}
             {state.activeView === "chat" && <ChatCenter model={model} onOpenView={actions.setView} />}
             {state.activeView === "canvas" && <CanvasView model={model} />}
+            {state.activeView === "split" && (
+              <div className="tsl-split-view">
+                <section className="tsl-split-pane" aria-label="对话">
+                  <ChatCenter model={model} onOpenView={actions.setView} />
+                </section>
+                <section className="tsl-split-pane" aria-label="论文画布">
+                  <CanvasView model={model} />
+                </section>
+              </div>
+            )}
             {state.activeView === "evidence" && bb && (
               <EvidenceView
                 bb={bb}
-                onRefresh={() => void actions.refresh()}
-                onToast={actions.toast}
-                onOpenView={actions.setView}
-              />
-            )}
-            {state.activeView === "review" && bb && (
-              <ReviewView
-                bb={bb}
-                runtime={runtime}
                 onRefresh={() => void actions.refresh()}
                 onToast={actions.toast}
                 onOpenView={actions.setView}

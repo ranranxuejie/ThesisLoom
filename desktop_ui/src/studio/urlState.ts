@@ -3,8 +3,8 @@ import type { StudioView } from "./types";
 export const STUDIO_VIEWS: StudioView[] = [
   "chat",
   "canvas",
+  "split",
   "evidence",
-  "review",
   "publish",
   "standards",
   "attachments",
