@@ -379,6 +379,8 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           break;
         case "memory_updated":
         case "clarification_required":
+        case "quiz_required":
+        case "quiz_answered":
           void refresh(projectRef.current);
           break;
         case "board_update":

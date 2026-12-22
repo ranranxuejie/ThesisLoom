@@ -35,6 +35,7 @@ const (
 	orderModePolicy = 300
 	orderLedger     = 600
 	orderManuscript = 700
+	orderQuiz       = 750
 	orderEpisodic   = 800
 	orderEvidence   = 900
 )
@@ -74,7 +75,8 @@ var toolGuidance = map[string]string{
 	"build_venue_template":      "【动态期刊模板构建】当用户指定目标投稿期刊/会议时，根据期刊排版、作者机构栏、基金与文末声明要求实时生成参数化 HTML/LaTeX 模板并保存，随后自动填入论文元数据与正文。",
 	"update_paper_metadata":     "【对话式出版元数据采集】用户在对话中随时提及作者、单位、通讯邮箱、关键词、基金项目、致谢、利益冲突或数据可用性声明时，立即调用本工具写入出版元数据；且在完成一轮完整初稿撰写后，必须在总结回复中主动提示用户补充作者、机构、基金与文末声明（可直接回复或前往「导出」页核对）。",
 	"insert_figure_placeholder": "仅对难以用 Python 数据绘图的复杂概念架构图（如 Figure 1 总体框架/流程示意图），调用 insert_figure_placeholder 留出结构化占位符与 AI 绘图提示词；所有可用 Python 直接绘制的定量结果图一律优先调用 generate_python_figure 直接出图。",
-	"ask_user_clarification":    "【动笔前交互式需求确认】当用户首次发起「写一篇新论文 / 生成初稿 / 从零撰写」且尚未明确语言、目标投稿期刊/会议、生成范围或特殊约束时，**不要直接盲目动笔**！先快速阅读已有附件/需求，然后调用 ask_user_clarification 抛出 4–6 道精炼的交互式选择题（你自主判断单选 single 或多选 multi，每题末尾前端会自动附带手写补充栏）：① 论文语言（中文/英文/双语）；② 目标投稿期刊或会议（id 用 target_venue，选定后系统会自动查全局模板库或后台生成新期刊模板）；③ 本次生成范围（默认选中「生成完整全文」，也可选指定章节或大纲先行）；④ 定量图表与架构图策略；⑤ 论证侧重与写作风格；⑥ 特殊硬约束（如字数、匿名评审要求、必引文献、作者基金等）。如果用户本轮已经通过问卷确认过或明确要求「直接开始写不要提问」，则不再重复提问。",
+	"ask_user_clarification":    "【动笔前交互式需求确认】当用户首次发起「写一篇新论文 / 生成初稿 / 从零撰写」且尚未明确语言、目标投稿期刊/会议、生成范围或特殊约束时，**不要直接盲目动笔**！先快速阅读已有附件/需求，然后调用 ask_user_clarification 抛出 4–6 道精炼的交互式选择题（你自主判断单选 single 或多选 multi，每题末尾前端会自动附带手写补充栏）：① 论文语言（中文/英文/双语）；② 目标投稿期刊或会议（id 用 target_venue，选定后系统会自动查全局模板库或后台生成新期刊模板）；③ 本次生成范围（默认选中「生成完整全文」，也可选指定章节或大纲先行）；④ 定量图表与架构图策略；⑤ 论证侧重与写作风格；⑥ 特殊硬约束（如字数、匿名评审要求、必引文献、作者基金等）。如果用户本轮已经通过问卷确认过或明确要求「直接开始写不要提问」，则不再重复提问。本工具只用于写作/投稿设定，不要用它出知识测验。",
+	"ask_user_quiz":             "【对话内交互式选择题】只要用户要求「出几道选择题 / 交互式题目 / 随堂测验 / 考考我 / 自测」，或你主动安排知识检查，**必须调用 ask_user_quiz**，绝不能只在正文里写题干、A/B/C/D 和答案。为每题提供 title、options（value 用 A/B/C/D 等短值、label 为选项文本、desc 可选）、answer（必须等于某个 option.value）和 explanation；题目、选项与解析使用用户语言。intro 只写一句引导语，不要泄露答案或解析；提交后由卡片即时判分并展示解析。若用户要的是普通解释/建议而非作答，才使用纯文本。",
 	"set_paper_title":           "论文题目不要在写稿前草率定死；必须在完成全文核心章节撰写后，根据最终的方法创新与实验发现调用 set_paper_title 拟定/修订最精准的论文题目，并自动写入论文画布。",
 	"spawn_custom_subagent":     "你不受固定子智能体角色限制！当遇到复杂任务（如代码到数学公式推导、跨基准实验叙事提炼、文献矩阵对比、专门的文体去AI味润色等），可自主设计 role 与 system_prompt 并调用 spawn_custom_subagent 派发特定专家子智能体协同完成。",
 	"search_claims":             "需要复用或避免重复既有论点时检索论点图。",
@@ -145,6 +147,9 @@ Write prose through write_paper / edit_document, never by pasting whole sections
 		Name: "manuscript", Order: orderManuscript, Pin: true,
 		Text: renderManuscriptState(bb),
 	})
+	if quizBlock := renderQuizContext(bb); quizBlock != "" {
+		secs = append(secs, promptSection{Name: "quizzes", Order: orderQuiz, Text: quizBlock})
+	}
 	if strings.TrimSpace(memoryBlock) != "" || strings.TrimSpace(projectMemory) != "" {
 		secs = append(secs, promptSection{
 			Name: "memory", Order: orderMemory, Pin: true,

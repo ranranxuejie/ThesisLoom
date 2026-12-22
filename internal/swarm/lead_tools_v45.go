@@ -120,7 +120,7 @@ func leadArchitectV45Tools(fn func(name, desc string, props map[string]any, req 
 										"label": map[string]any{"type": "string"},
 										"desc":  map[string]any{"type": "string"},
 									},
-									"required": []string{"value", "label"},
+									"required": []string{"label"},
 								},
 							},
 						},
@@ -128,6 +128,37 @@ func leadArchitectV45Tools(fn func(name, desc string, props map[string]any, req 
 					},
 				},
 			}, []string{"intro", "questions"}),
+		fn("ask_user_quiz",
+			"Render an interactive multiple-choice quiz directly inside the chat. Use this whenever the user asks for interactive questions, practice questions, a quiz, a knowledge check, or asks you to test them. Do NOT write the questions and A/B/C/D options as plain text. Each question is single-choice with 2-6 options; `answer` must exactly match one option's `value`; `explanation` is required and shown after submission. The UI pauses the current turn, grades answers on the server, and shows per-question feedback. Keep the answer key out of the intro and normal reply text.",
+			map[string]any{
+				"title": map[string]any{"type": "string", "description": "Short quiz title shown at the top of the card, e.g. 论文写作规范自测."},
+				"intro": map[string]any{"type": "string", "description": "One concise sentence shown above the card. Do not include questions, options, or answers here."},
+				"questions": map[string]any{
+					"type": "array", "minItems": 1, "maxItems": 12,
+					"items": map[string]any{
+						"type": "object",
+						"properties": map[string]any{
+							"id":    map[string]any{"type": "string", "description": "Stable short id such as q1, q2."},
+							"title": map[string]any{"type": "string", "description": "The complete question stem."},
+							"options": map[string]any{
+								"type": "array", "minItems": 2, "maxItems": 6,
+								"items": map[string]any{
+									"type": "object",
+									"properties": map[string]any{
+										"value": map[string]any{"type": "string", "description": "Short stable value such as A, B, C, D. `answer` must equal this value."},
+										"label": map[string]any{"type": "string", "description": "Option text shown to the user."},
+										"desc":  map[string]any{"type": "string", "description": "Optional short explanation or clarification under the option."},
+									},
+									"required": []string{"value", "label"},
+								},
+							},
+							"answer":      map[string]any{"type": "string", "description": "Correct option's value exactly as provided in options[].value."},
+							"explanation": map[string]any{"type": "string", "description": "Why the answer is correct; shown after submission."},
+						},
+						"required": []string{"title", "options", "answer", "explanation"},
+					},
+				},
+			}, []string{"questions"}),
 	}
 }
 
@@ -302,6 +333,46 @@ func (m *Manager) execV45LeadTool(
 			Data:    map[string]any{"clarification": req},
 		})
 		out, _ := json.Marshal(map[string]any{"ok": true, "clarification_id": req.ID, "status": "pending", "intro": intro})
+		return true, string(out)
+
+	case "ask_user_quiz":
+		title := clipText(strArg("title", "随堂自测"), 120)
+		if title == "" {
+			title = "随堂自测"
+		}
+		intro := clipText(strArg("intro", "我准备了一组交互式选择题，请直接在下方选择并提交："), 1200)
+		questions, err := parseQuizQuestions(args["questions"])
+		if err != nil {
+			out, _ := json.Marshal(map[string]any{"ok": false, "error": err.Error()})
+			return true, string(out)
+		}
+		now := nowISO()
+		req := QuizRequest{
+			ID: shortID("quiz"), Title: title, Intro: intro, Questions: questions,
+			Status: "pending", Total: len(questions), CreatedAt: now, UpdatedAt: now,
+		}
+		_, _ = m.WithBlackboard(slug, func(bb *Blackboard) error {
+			for i := range bb.Quizzes {
+				if bb.Quizzes[i].Status == "pending" {
+					bb.Quizzes[i].Status = "skipped"
+					bb.Quizzes[i].UpdatedAt = now
+				}
+			}
+			bb.Quizzes = append(bb.Quizzes, req)
+			if len(bb.Quizzes) > 20 {
+				bb.Quizzes = bb.Quizzes[len(bb.Quizzes)-20:]
+			}
+			return nil
+		})
+		m.Events.Publish(events.Event{
+			Project: slug, Type: "quiz_required", Agent: "LeadArchitect",
+			Message: intro,
+			Data:    map[string]any{"quiz": req},
+		})
+		out, _ := json.Marshal(map[string]any{
+			"ok": true, "quiz_id": req.ID, "status": "pending",
+			"question_count": len(questions), "intro": intro, "title": title,
+		})
 		return true, string(out)
 	}
 	return false, ""

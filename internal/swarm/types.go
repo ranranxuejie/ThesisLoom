@@ -339,15 +339,17 @@ type Blackboard struct {
 	ActiveAttachments []string            `json:"active_attachments,omitempty"`
 	MutedAttachments  []string            `json:"muted_attachments,omitempty"`
 	// v4：本轮识别出的文档结构版本（用于画布增量刷新）
-	DocumentRevision int                   `json:"document_revision,omitempty"`
+	DocumentRevision int `json:"document_revision,omitempty"`
 	// v4.5：论文出版元数据与声明（作者、单位、通讯、基金、CRediT、利益冲突、伦理、模板选择）
-	Metadata     publish.PaperMetadata        `json:"metadata,omitempty"`
+	Metadata publish.PaperMetadata `json:"metadata,omitempty"`
 	// v4.6：上下文感知全文对照译本 & 人类交互式划词/光标批注
 	Translations map[string]TranslationMirror `json:"translations,omitempty"`
 	Annotations  []ManuscriptAnnotation       `json:"annotations,omitempty"`
 	// v4.7：动笔前交互式需求澄清问卷（单选/多选+手写补充，确认后自动触发动态期刊模板匹配/构建）
 	PendingClarification *ClarificationRequest `json:"pending_clarification,omitempty"`
-	UpdatedAt            string                `json:"updated_at"`
+	// v4.8：对话内交互式随堂自测（可点击选项、服务端判分、逐题解析）
+	Quizzes   []QuizRequest `json:"quizzes,omitempty"`
+	UpdatedAt string        `json:"updated_at"`
 }
 
 // ClarificationOption 是澄清问卷中的单个预设选项。
@@ -377,4 +379,36 @@ type ClarificationRequest struct {
 	Answers   map[string]any          `json:"answers,omitempty"`
 	CreatedAt string                  `json:"created_at"`
 	UpdatedAt string                  `json:"updated_at,omitempty"`
+}
+
+// QuizOption 是随堂自测中的一个可点击选项。
+type QuizOption struct {
+	Value string `json:"value"`
+	Label string `json:"label"`
+	Desc  string `json:"desc,omitempty"`
+}
+
+// QuizQuestion 是随堂自测中的一道单选题；Answer 保存正确选项的 Value。
+type QuizQuestion struct {
+	ID          string       `json:"id"`
+	Title       string       `json:"title"`
+	Options     []QuizOption `json:"options"`
+	Answer      string       `json:"answer"`
+	Explanation string       `json:"explanation,omitempty"`
+}
+
+// QuizRequest 保存一轮随堂自测及其判分结果。
+type QuizRequest struct {
+	ID         string            `json:"id"`
+	Title      string            `json:"title"`
+	Intro      string            `json:"intro,omitempty"`
+	Questions  []QuizQuestion    `json:"questions"`
+	Status     string            `json:"status"` // "pending" | "answered" | "skipped"
+	Answers    map[string]string `json:"answers,omitempty"`
+	Score      int               `json:"score,omitempty"`
+	Total      int               `json:"total,omitempty"`
+	MessageID  string            `json:"message_id,omitempty"`
+	CreatedAt  string            `json:"created_at"`
+	UpdatedAt  string            `json:"updated_at,omitempty"`
+	AnsweredAt string            `json:"answered_at,omitempty"`
 }

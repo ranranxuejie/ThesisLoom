@@ -42,6 +42,7 @@ var toolTitles = map[string]string{
 	"build_venue_template":    "AI 实时构建期刊排版模板",
 	"translate_manuscript":    "全篇上下文感知英中对照翻译",
 	"ask_user_clarification":  "整理并抛出关键确认问题",
+	"ask_user_quiz":           "生成交互式随堂自测",
 	"process_annotations":     "逐条审阅批注与自适应长上下文修订",
 }
 
@@ -136,6 +137,13 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 			cur.ChatHistory = append(cur.ChatHistory, ChatMessage{
 				ID: userMsgID, Role: "user", Content: trimmed, Timestamp: nowISO(),
 			})
+		}
+		// 用户开启新一轮对话时，上一轮尚未作答的随堂自测自动失效。
+		for i := range cur.Quizzes {
+			if cur.Quizzes[i].Status == "pending" {
+				cur.Quizzes[i].Status = "skipped"
+				cur.Quizzes[i].UpdatedAt = nowISO()
+			}
 		}
 		cur.TraceID = traceID
 		return nil
@@ -232,6 +240,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 	sameToolRun := 0
 	hasExplicitPlan := false
 	figureNudges := 0
+	quizNudges := 0
 
 	for step := 0; step < settings.MaxAgentSteps; step++ {
 		if ctx.Err() != nil {
@@ -349,6 +358,22 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 				})
 				continue
 			}
+			// 模型偶尔仍会把选择题写成纯文本；检测到这种输出时，强制它改走交互工具。
+			if quizNudges < 1 && !hasToolRecord(records, "ask_user_quiz") &&
+				wantsInteractiveQuiz(trimmed) && looksLikePlaintextQuiz(resp.Content) {
+				quizNudges++
+				msgs = append(msgs, map[string]any{"role": "assistant", "content": resp.Content})
+				msgs = append(msgs, map[string]any{
+					"role":    "user",
+					"content": "[系统提醒] 你刚才把选择题写成了纯文本。用户要求可交互的选择题；请立即调用 ask_user_quiz，把刚才的题目、选项、正确答案和解析填入工具参数，不要再用纯文本重复题目或泄露答案。",
+				})
+				m.Events.Publish(events.Event{
+					Project: slug, Type: "tool_call", Agent: "Harness",
+					Message: "检测到纯文本选择题，正在改用交互式卡片…",
+					Data:    map[string]any{"scope": "quiz", "attempt": quizNudges},
+				})
+				continue
+			}
 			finalReply = strings.TrimSpace(resp.Content)
 			m.setPlanStatus(slug, planIntentID, "done", "")
 			harness.RecordStepOutcome(true, "")
@@ -368,7 +393,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		msgs = append(msgs, map[string]any{"role": "assistant", "content": resp.Content, "tool_calls": tcPayload})
 
 		stepHadProgress := false
-		pausedForClarification := false
+		pausedForInteraction := false
 		for _, tc := range resp.ToolCalls {
 			callID := tc.ID
 			if callID == "" {
@@ -491,7 +516,19 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 				} else {
 					finalReply = "我已理解您的需求，请先在下方确认以下关键设定，确认后立即为您开始生成："
 				}
-				pausedForClarification = true
+				pausedForInteraction = true
+				break
+			}
+
+			if tc.Name == "ask_user_quiz" && res.OK {
+				var qObj map[string]any
+				_ = json.Unmarshal([]byte(res.Output), &qObj)
+				if introStr, ok := qObj["intro"].(string); ok && strings.TrimSpace(introStr) != "" {
+					finalReply = introStr
+				} else {
+					finalReply = "我准备了一组交互式选择题，请直接在下方选择并提交："
+				}
+				pausedForInteraction = true
 				break
 			}
 
@@ -510,10 +547,22 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		if bb2, e := LoadBlackboard(slug); e == nil && bb2 != nil {
 			bb = bb2
 		}
-		if pausedForClarification {
+		if pausedForInteraction {
 			break
 		}
 	}
+
+	// 把本轮刚生成的测验挂到即将保存的助手消息上，刷新后仍能定位到原消息。
+	_, _ = m.WithBlackboard(slug, func(cur *Blackboard) error {
+		for i := len(cur.Quizzes) - 1; i >= 0; i-- {
+			if cur.Quizzes[i].Status == "pending" && cur.Quizzes[i].MessageID == "" {
+				cur.Quizzes[i].MessageID = msgID
+				cur.Quizzes[i].UpdatedAt = nowISO()
+				break
+			}
+		}
+		return nil
+	})
 
 	if strings.TrimSpace(finalReply) == "" {
 		finalReply = m.buildTurnSummary(slug, records)
@@ -633,6 +682,7 @@ func (m *Manager) StartAsyncRetry(slug string, ov RuntimeOverrides) {
 func (m *Manager) ClearChat(slug string) (*Blackboard, error) {
 	return m.WithBlackboard(slug, func(bb *Blackboard) error {
 		bb.ChatHistory = nil
+		bb.Quizzes = nil
 		bb.Plan = nil
 		bb.Subagents = nil
 		bb.PromptCommit = nil

@@ -5,6 +5,7 @@ import { clearChatHistory } from "./api";
 import { ClarificationCard } from "./ClarificationCard";
 import { Composer } from "./Composer";
 import type { ChatCenterProps } from "./contract";
+import { QuizCard } from "./QuizCard";
 import { ToolCallCard } from "./ToolCallCard";
 import type { ChatMessage, InboxMode } from "./types";
 
@@ -17,6 +18,7 @@ const EXAMPLES = [
 const TOOL_ZH: Record<string, string> = {
   write_paper: "论文写作",
   ask_user_clarification: "整理关键确认问题",
+  ask_user_quiz: "生成交互式选择题",
   draft_sections: "分章撰写",
   read_draft_section: "读取章节",
   read_document: "读取大纲",
@@ -374,6 +376,8 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
   const current = state.project || bb?.project_slug || "";
   const readonly = Boolean(model.readiness.project.readonly);
   const messages: ChatMessage[] = bb?.chat_history || [];
+  const quizzes = bb?.quizzes || [];
+  const quizSignature = quizzes.map((q) => `${q.id}:${q.status}:${q.score ?? ""}`).join("|");
   const pendingPatches = (bb?.patches || []).filter((p) => p.status === "pending");
   const streaming = state.streaming;
   const streamingActive = Boolean(streaming.text || streaming.thinking || streaming.activity);
@@ -426,7 +430,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
     const el = scrollRef.current;
     if (!el || !stickRef.current) return;
     el.scrollTop = el.scrollHeight;
-  }, [messages.length, streaming.text, streaming.thinking, streaming.activity, streaming.pendingUser]);
+  }, [messages.length, streaming.text, streaming.thinking, streaming.activity, streaming.pendingUser, quizSignature]);
 
   const handleSubmit = useCallback(
     (text: string, mode?: InboxMode, attachmentIds?: string[]) => {
@@ -638,6 +642,18 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
                   {m.thinking && <ThinkingBlock text={m.thinking} />}
                   {m.tool_calls && m.tool_calls.length > 0 && <ToolCallSummaryGroup calls={m.tool_calls} />}
                   <div className="tsl-chat-text">{renderMarkdown(m.content, handleCopy)}</div>
+                  {quizzes
+                    .filter((q) => q.message_id === m.id)
+                    .map((q) => (
+                      <QuizCard
+                        key={q.id}
+                        project={current}
+                        quiz={q}
+                        disabled={busy || readonly}
+                        onSubmitted={() => void actions.refresh(current)}
+                        onToast={actions.toast}
+                      />
+                    ))}
                   <div className={`tsl-chat-foot${m.id === lastAssistantId ? " is-last" : ""}`}>
                     <span className="tsl-chat-foot-time">{fmtClock(m.timestamp)}</span>
                     <button

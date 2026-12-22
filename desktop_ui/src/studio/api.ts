@@ -13,6 +13,7 @@ import {
   type PaperMetadata,
   type PaperMode,
   type ProjectPreset,
+  type QuizRequest,
   type RuntimeModelSettings,
   type Standard,
   type StandardMeta,
@@ -761,6 +762,14 @@ export function skipClarification(
   runtime?: RuntimeModelSettings,
 ): Promise<{ ok: boolean; skipped?: boolean; message?: string }> {
   return postJSON(`/api/v4/clarification/skip`, { project, runtime });
+}
+
+export function submitQuiz(
+  project: string,
+  quizId: string,
+  answers: Record<string, string>,
+): Promise<{ ok: boolean; quiz: QuizRequest; score: number; total: number; message?: string }> {
+  return postJSON(`/api/v4/quiz/submit`, { project, quiz_id: quizId, answers });
 }
 
 export type { AppSettings, Attachment, DocumentPayload, LibraryPaper, ManuscriptAnnotation, PaperMetadata, Standard, StandardMeta, TranslationMirror, VenueTemplate };
