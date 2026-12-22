@@ -2,7 +2,7 @@ import { useState } from "react";
 import { authLogin, authRegister } from "./api";
 import { PublicEntry } from "./PublicEntry";
 
-export function LoginModal({ onSuccess }: { onSuccess: (username: string) => void }) {
+export function LoginModal({ onSuccess }: { onSuccess: (username: string, isAdmin?: boolean) => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -21,7 +21,7 @@ export function LoginModal({ onSuccess }: { onSuccess: (username: string) => voi
         mode === "login"
           ? await authLogin(username.trim(), password)
           : await authRegister(username.trim(), password);
-      onSuccess(res.username);
+      onSuccess(res.username, Boolean(res.is_admin));
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {

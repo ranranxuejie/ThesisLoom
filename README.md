@@ -34,7 +34,8 @@ ThesisLoom（v4.7）是一个 AI 原生的全流程科研论文协作工作台�
 - 启用 `THESISLOOM_PUBLIC_MODE=1` 后，开启账号登录/注册、会话隔离与项目目录隔离（`u_<username>__<project>`），配合全局 `gzip` 压缩降低公网传输延迟。
 - **严格 BYOK（自带 API Key）**：访客的 API Key 仅保存在各自浏览器的 `localStorage`（`thesisloom:profile-keys` / `thesisloom:v3-runtime`），绝不落盘服务端共享配置，也绝不回落至宿主机环境变量。
 - 公网模式禁用服务器目录导入（`import-dir`）与服务端模型配置档；模型配置元数据保存在浏览器 `thesisloom:local-profiles`，启动时自动清理历史 `model_profiles.json` / `inputs.json` 中的 Key。
-- **新用户自动发放示例项目**：首次注册/登录自动拷贝一份脱敏的 **OmniPhys-MoE** 完整演示项目（7 章约 4 万字 + 5 幅真实 Python 绘制的结果图，标题、摘要、实验章节及图注均明确标注为**虚构示例数据**）。公网模式下示例只读，可在顶部“复制为我的项目”后自由编辑、翻译、批注或删除。
+- **新用户自动发放示例项目**：首次注册/登录自动拷贝一份脱敏的 **OmniPhys-MoE** 完整演示项目（7 章约 3.6 万字 + 6 幅真实 Python 绘制的结果图 + 3 幅结构化占位符，标题、摘要、实验章节及图注均明确标注为**虚构示例数据**）。公网模式下示例只读，可在顶部“复制为我的项目”后自由编辑、翻译、批注或删除。
+- **管理员后台**：与普通用户共用同一个登录入口。管理员登录后自动进入「管理后台」，可查看全部注册用户名、各自项目名/论文标题/字数/更新时间；页面只读，不返回密码哈希、盐或 API Key。管理员账号可通过用户名 `admin`、`users.json` 中 `role: "admin"` 或环境变量 `THESISLOOM_ADMIN_USERS=alice,bob` 指定；接口 `/api/admin/overview` 对非管理员返回 403。
 
 ### 7. 统一配色系统与 Agent IDE 交互规范
 - 界面统一为「黑白灰 + 单一墨蓝强调色 + 唯一安全例外红」，唯一色值来源为 `desktop_ui/src/tokens.css`（详见 [`docs/color-system.md`](docs/color-system.md)）。
@@ -143,7 +144,7 @@ go build -o launcher/build/ThesisLoomPublic.exe ./cmd/thesisloom
 | `internal/publish/` | 动态期刊模板与全局缓存库、IEEE PDF / Word / LaTeX / BibTeX 导出 |
 | `internal/pyexec/` | Python 验算与内置 `editorial_theme` 顶刊绘图引擎 |
 | `desktop_ui/src/tokens.css` | 全站唯一色值与亮/暗双主题令牌源 |
-| `demo_template/demo_omniphys_moe/` | 脱敏示例论文项目模板（含 5 幅 Python 绘制的结果图） |
+| `demo_template/demo_omniphys_moe/` | 脱敏示例论文项目模板（含 6 幅 Python 绘制的结果图） |
 | `docs/color-system.md` | 配色系统与对比度规范（UI 开发必读） |
 | `docs/ui_page_guide.md` | 页面导览与交互说明 |
 | `docs/workflow_stage_architecture.md` | 状态机与阶段架构详解 |

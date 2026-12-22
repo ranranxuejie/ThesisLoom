@@ -10,10 +10,11 @@ import { RunConsole } from "./RunConsole";
 import { AttachmentsView } from "./AttachmentsView";
 import { SettingsView } from "./SettingsView";
 import { StandardsView } from "./StandardsView";
+import { AdminView } from "./AdminView";
 import { shellAction } from "./shell";
 import type { ModelRouting, ProjectPreset, StudioView } from "./types";
 
-const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string }> = [
+const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string; adminOnly?: boolean }> = [
   { id: "chat", label: "对话", hint: "对话与人机协作主界面（Ctrl+1）" },
   { id: "canvas", label: "论文画布", hint: "文档树：自由标题、折叠、逐块编辑（Ctrl+2）" },
   { id: "attachments", label: "附件库", hint: "上传实验材料、代码与 BibTeX（Ctrl+3）" },
@@ -22,6 +23,7 @@ const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string }> = [
   { id: "publish", label: "导出", hint: "Markdown / LaTeX / DOCX / BibTeX（Ctrl+6）" },
   { id: "standards", label: "写作规范", hint: "写作套路、审稿框架、长期记忆（Ctrl+7）" },
   { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+8）" },
+  { id: "admin", label: "管理后台", hint: "查看所有用户与项目（仅管理员）", adminOnly: true },
 ];
 
 const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "attachments", "review", "publish"]);
@@ -103,6 +105,10 @@ export function AppShell({
   }, []);
 
   const bb = state.ws?.blackboard;
+  const visibleTabs = useMemo(
+    () => VIEW_TABS.filter((t) => !t.adminOnly || model.isAdmin),
+    [model.isAdmin],
+  );
   const project = state.project || bb?.project_slug || "";
   const title = bb?.title || "";
   const readonly = Boolean(state.ws?.readonly);
@@ -264,6 +270,15 @@ export function AppShell({
             <span>搜索 / 命令…</span>
             <kbd className="tsl-mono" style={{ fontSize: 11, opacity: 0.8 }}>⌘K</kbd>
           </button>
+          {model.isAdmin && (
+            <button
+              className="tsl-btn ghost"
+              title="查看所有用户与项目（仅管理员）"
+              onClick={() => actions.setView("admin")}
+            >
+              管理后台
+            </button>
+          )}
           <button
             className="tsl-btn ghost tsl-topbar-model"
             title={`${model.readiness.model.ready ? routingText : model.readiness.model.reason} · 点击进入设置`}
@@ -322,7 +337,7 @@ export function AppShell({
                 ›
               </button>
             )}
-            {VIEW_TABS.filter((t) => PRIMARY_TAB_IDS.has(t.id)).map((t) => (
+            {visibleTabs.filter((t) => PRIMARY_TAB_IDS.has(t.id)).map((t) => (
               <button
                 key={t.id}
                 role="tab"
@@ -353,7 +368,7 @@ export function AppShell({
               </button>
             ))}
             {(() => {
-              const secondaryTabs = VIEW_TABS.filter((t) => !PRIMARY_TAB_IDS.has(t.id));
+              const secondaryTabs = visibleTabs.filter((t) => !PRIMARY_TAB_IDS.has(t.id));
               const activeSec = secondaryTabs.find((t) => t.id === state.activeView);
               return (
                 <div ref={moreRef} style={{ position: "relative" }}>
@@ -516,10 +531,12 @@ export function AppShell({
             {state.activeView === "standards" && <StandardsView model={model} />}
             {state.activeView === "attachments" && <AttachmentsView model={model} />}
             {state.activeView === "settings" && <SettingsView model={model} />}
+            {state.activeView === "admin" && <AdminView model={model} />}
             {!bb &&
               state.activeView !== "settings" &&
               state.activeView !== "standards" &&
-              state.activeView !== "attachments" && (
+              state.activeView !== "attachments" &&
+              state.activeView !== "admin" && (
                 <div className="tsl-empty" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
                   <span className="tsl-spinner" />
                   <span>正在加载工作区…</span>

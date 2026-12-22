@@ -41,16 +41,24 @@ export function StudioApp() {
   const [showMaterials, setShowMaterials] = useState(false);
   const [shellMaximized, setShellMaximized] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
-  const [authState, setAuthState] = useState<{ public_mode: boolean; authenticated: boolean; username: string }>({
+  const [authState, setAuthState] = useState<{ public_mode: boolean; authenticated: boolean; username: string; is_admin: boolean }>({
     public_mode: false,
     authenticated: true,
     username: "",
+    is_admin: false,
   });
   const desktopShell = inShell();
 
   useEffect(() => {
     void fetchAuthStatus()
-      .then((res) => setAuthState({ public_mode: res.public_mode, authenticated: res.authenticated, username: res.username }))
+      .then((res) =>
+        setAuthState({
+          public_mode: res.public_mode,
+          authenticated: res.authenticated,
+          username: res.username,
+          is_admin: Boolean(res.is_admin),
+        }),
+      )
       .catch(() => {})
       .finally(() => setAuthChecked(true));
   }, []);
@@ -203,12 +211,13 @@ export function StudioApp() {
     settings: state.settings,
     authUser: authState.public_mode && authState.authenticated ? authState.username : undefined,
     publicMode: authState.public_mode,
+    isAdmin: authState.is_admin,
     onUpdateRuntime: updateRuntime,
     onLogout: () => {
       void authLogout()
         .catch(() => undefined)
         .finally(() => {
-          setAuthState({ public_mode: true, authenticated: false, username: "" });
+          setAuthState({ public_mode: true, authenticated: false, username: "", is_admin: false });
           showToast("已退出登录");
         });
     },
@@ -247,9 +256,10 @@ export function StudioApp() {
 
       {authState.public_mode && !authState.authenticated && (
         <LoginModal
-          onSuccess={(username) => {
-            setAuthState({ public_mode: true, authenticated: true, username });
-            void actions.refresh();
+          onSuccess={(username, isAdmin) => {
+            setAuthState({ public_mode: true, authenticated: true, username, is_admin: Boolean(isAdmin) });
+            if (isAdmin) actions.setView("admin");
+            else void actions.refresh();
           }}
         />
       )}

@@ -22,6 +22,7 @@ func handleAuthGET(w http.ResponseWriter, r *http.Request, p string) bool {
 		"public_mode":   pub,
 		"authenticated": !pub || user != "",
 		"username":      user,
+		"is_admin":      user != "" && auth.IsAdminUsername(user),
 	})
 	return true
 }
@@ -43,7 +44,7 @@ func handleAuthPOST(w http.ResponseWriter, r *http.Request, p string, payload ma
 		auth.SetSessionCookie(w, tok)
 		uname := strings.ToLower(strings.TrimSpace(u))
 		EnsureDemoProjectForUser(uname)
-		writeJSON(w, 200, map[string]any{"ok": true, "username": uname})
+		writeJSON(w, 200, map[string]any{"ok": true, "username": uname, "is_admin": auth.IsAdminUsername(uname)})
 		return true
 
 	case "/api/auth/login":
@@ -57,7 +58,7 @@ func handleAuthPOST(w http.ResponseWriter, r *http.Request, p string, payload ma
 		auth.SetSessionCookie(w, tok)
 		uname := strings.ToLower(strings.TrimSpace(u))
 		EnsureDemoProjectForUser(uname)
-		writeJSON(w, 200, map[string]any{"ok": true, "username": uname})
+		writeJSON(w, 200, map[string]any{"ok": true, "username": uname, "is_admin": auth.IsAdminUsername(uname)})
 		return true
 
 	case "/api/auth/logout":

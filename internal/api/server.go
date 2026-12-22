@@ -137,6 +137,9 @@ func handleGET(w http.ResponseWriter, r *http.Request, p string) bool {
 	if handleAuthGET(w, r, p) {
 		return true
 	}
+	if handleAdminGET(w, r, p) {
+		return true
+	}
 	if handleV4GET(w, r, p) {
 		return true
 	}

@@ -12,7 +12,8 @@ export type StudioView =
   | "publish"
   | "standards"
   | "attachments"
-  | "settings";
+  | "settings"
+  | "admin";
 export type ConsoleTab = "plan" | "agents" | "board" | "context" | "memory" | "trace" | "attachments";
 
 export interface ModelRouting {

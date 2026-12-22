@@ -700,16 +700,48 @@ export function fetchAuthStatus(): Promise<{
   public_mode: boolean;
   authenticated: boolean;
   username: string;
+  is_admin?: boolean;
 }> {
   return getJSON(`/api/auth/me`);
 }
 
-export function authLogin(username: string, password: string): Promise<{ ok: boolean; username: string }> {
+export function authLogin(username: string, password: string): Promise<{ ok: boolean; username: string; is_admin?: boolean }> {
   return postJSON(`/api/auth/login`, { username, password });
 }
 
-export function authRegister(username: string, password: string): Promise<{ ok: boolean; username: string }> {
+export function authRegister(username: string, password: string): Promise<{ ok: boolean; username: string; is_admin?: boolean }> {
   return postJSON(`/api/auth/register`, { username, password });
+}
+
+export interface AdminProjectRow {
+  name: string;
+  owner?: string;
+  title?: string;
+  word_count: number;
+  section_count: number;
+  updated_at?: string;
+  origin?: string;
+  readonly?: boolean;
+  running?: boolean;
+}
+
+export interface AdminUserRow {
+  username: string;
+  created_at?: string;
+  is_admin: boolean;
+  projects: AdminProjectRow[];
+}
+
+export interface AdminOverview {
+  ok: boolean;
+  generated_at: string;
+  viewer: string;
+  users: AdminUserRow[];
+  totals: { users: number; projects: number };
+}
+
+export function fetchAdminOverview(): Promise<AdminOverview> {
+  return getJSON(`/api/admin/overview`);
 }
 
 export function authLogout(): Promise<{ ok: boolean }> {

@@ -9,6 +9,7 @@ export const STUDIO_VIEWS: StudioView[] = [
   "standards",
   "attachments",
   "settings",
+  "admin",
 ];
 
 const LAST_PROJECT_KEY = "thesisloom:last-project";

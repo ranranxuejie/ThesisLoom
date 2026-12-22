@@ -125,6 +125,7 @@ export interface StudioModel {
   settings: AppSettings;
   authUser?: string;
   publicMode?: boolean;
+  isAdmin?: boolean;
   readiness: Readiness;
   onLogout?: () => void;
   onUpdateRuntime?: (patch: Partial<RuntimeModelSettings>) => void;

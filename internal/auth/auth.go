@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,17 @@ type UserRecord struct {
 	PasswordHash string `json:"password_hash"`
 	Salt         string `json:"salt"`
 	CreatedAt    string `json:"created_at"`
+	// Role is optional: "admin" grants access to the read-only admin console.
+	// The username "admin" is also treated as an administrator for backward
+	// compatibility with existing deployments.
+	Role string `json:"role,omitempty"`
+}
+
+// UserSummary is the safe, public part of a user record for the admin console.
+type UserSummary struct {
+	Username  string `json:"username"`
+	CreatedAt string `json:"created_at"`
+	IsAdmin   bool   `json:"is_admin"`
 }
 
 var (
@@ -88,6 +100,54 @@ func saveUsersUnlocked(m map[string]UserRecord) error {
 		return err
 	}
 	return os.WriteFile(usersPath(), append(raw, '\n'), 0o600)
+}
+
+// IsAdminUsername reports whether the account may use the admin console.
+// Administrators can be configured in three ways:
+//   - THESISLOOM_ADMIN_USERS=alice,bob (comma-separated usernames)
+//   - a "role": "admin" field in users.json
+//   - the built-in username "admin"
+func IsAdminUsername(username string) bool {
+	u := strings.ToLower(strings.TrimSpace(username))
+	if u == "" {
+		return false
+	}
+	if raw := strings.TrimSpace(os.Getenv("THESISLOOM_ADMIN_USERS")); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			if strings.ToLower(strings.TrimSpace(part)) == u {
+				return true
+			}
+		}
+	}
+	if u == "admin" {
+		return true
+	}
+	authMu.Lock()
+	rec, ok := loadUsersUnlocked()[u]
+	authMu.Unlock()
+	return ok && strings.EqualFold(strings.TrimSpace(rec.Role), "admin")
+}
+
+// ListUsers returns safe user metadata (never password hashes or salts).
+func ListUsers() []UserSummary {
+	authMu.Lock()
+	users := loadUsersUnlocked()
+	authMu.Unlock()
+	out := make([]UserSummary, 0, len(users))
+	for name, rec := range users {
+		out = append(out, UserSummary{
+			Username:  name,
+			CreatedAt: rec.CreatedAt,
+			IsAdmin:   strings.EqualFold(strings.TrimSpace(rec.Role), "admin") || strings.EqualFold(name, "admin"),
+		})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].IsAdmin != out[j].IsAdmin {
+			return out[i].IsAdmin
+		}
+		return out[i].Username < out[j].Username
+	})
+	return out
 }
 
 func Register(username, password string) error {
