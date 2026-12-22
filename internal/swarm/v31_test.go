@@ -439,7 +439,7 @@ func TestPromptIncrementalAndRebuild(t *testing.T) {
 
 	// 第二轮：内容未变 → 只发增量（不重建）
 	bb2, _ := LoadBlackboard(slug)
-	asm2 := mgr.buildLeadContext(context.Background(), slug, bb2, bb2.ProfileOverride, "继续", "Mode: drafting", "fast", llmRequestStub())
+	asm2 := mgr.buildLeadContext(context.Background(), slug, bb2, bb2.ProfileOverride, "开始写引言", "Mode: drafting", "fast", llmRequestStub())
 	if asm2.Assembly.Rebuilt {
 		t.Fatalf("second assembly should be incremental, changed=%v", asm2.Assembly.Changed)
 	}

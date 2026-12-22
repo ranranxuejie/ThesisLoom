@@ -423,6 +423,239 @@ button.tsl-kpi {
   word-break: break-word;
 }
 
+.tsl-standards-toolbar {
+  flex-wrap: wrap;
+}
+
+.tsl-standards-layout {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.tsl-standards-nav {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--tsl-radius);
+  background: var(--bg-surface);
+}
+
+.tsl-standards-navitem {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid transparent;
+  border-radius: var(--tsl-radius-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tsl-standards-navitem:hover {
+  background-image: linear-gradient(var(--overlay-hover), var(--overlay-hover));
+  color: var(--text-1);
+}
+
+.tsl-standards-navitem.active {
+  background: var(--bg-elevated);
+  border-color: var(--border-strong);
+  color: var(--text-1);
+}
+
+.tsl-standards-navlabel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tsl-standards-navlabel strong {
+  font-size: 12.5px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.tsl-standards-navlabel small {
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tsl-standards-navcount {
+  flex-shrink: 0;
+  min-width: 34px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.tsl-standards-content {
+  min-width: 0;
+}
+
+.tsl-standards-filterhint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.tsl-standards-grouphead {
+  align-items: flex-start;
+}
+
+.tsl-standards-grouphead p {
+  margin: 4px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tsl-standards-count {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.tsl-standard-modal-hint {
+  margin-top: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.tsl-standard-modal-body.tsl-standard-md {
+  white-space: normal;
+  font-family: inherit;
+  font-size: 13.5px;
+  line-height: 1.75;
+  padding: 18px 22px;
+}
+
+.tsl-standard-md h2,
+.tsl-standard-md h3,
+.tsl-standard-md h4 {
+  margin: 18px 0 8px;
+  color: var(--text-1);
+  line-height: 1.4;
+}
+
+.tsl-standard-md h2 {
+  margin-top: 0;
+  font-size: 18px;
+}
+
+.tsl-standard-md h3 {
+  font-size: 15px;
+}
+
+.tsl-standard-md h4 {
+  font-size: 13.5px;
+}
+
+.tsl-standard-md p {
+  margin: 0 0 10px;
+}
+
+.tsl-standard-md ul,
+.tsl-standard-md ol {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
+
+.tsl-standard-md li {
+  margin: 4px 0;
+}
+
+.tsl-standard-md code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-elevated);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.tsl-standard-md blockquote {
+  margin: 10px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--border-strong);
+  color: var(--text-2);
+  background: var(--bg-elevated);
+}
+
+@media (max-width: 960px) {
+  .tsl-standards-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tsl-standards-nav {
+    position: static;
+    flex-direction: row;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .tsl-standards-navitem {
+    min-width: 150px;
+  }
+}
+
+@media (max-width: 760px) {
+  .tsl-standards-page .tsl-page-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .tsl-standards-page .tsl-page-head > div:first-child {
+    flex: 0 0 auto;
+  }
+
+  .tsl-standards-page .tsl-page-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .tsl-standards-page .tsl-page-title {
+    white-space: normal;
+  }
+
+  .tsl-standards-page .tsl-page-toolbar {
+    align-items: stretch;
+  }
+
+  .tsl-standards-page .tsl-page-search {
+    max-width: none;
+    width: 100%;
+  }
+}
+
 .tsl-switch {
   position: relative;
   display: inline-flex;

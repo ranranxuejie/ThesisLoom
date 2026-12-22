@@ -181,7 +181,8 @@ func (m *Manager) ProposeStructure(ctx context.Context, slug string, baseReq llm
 }
 
 // BuildWriterPack 组装动态上下文包：材料 + 附件 + 规范 + 记忆 + 前文交接。
-func (m *Manager) BuildWriterPack(slug string, goal string, attachmentIDs []string) writer.ContextPack {
+// extraText 可传目标章节标题等路由提示，让规范按当前章节精准注入。
+func (m *Manager) BuildWriterPack(slug string, goal string, attachmentIDs []string, extraText ...string) writer.ContextPack {
 	settings := appcfg.Load()
 	bb, _ := LoadBlackboard(slug)
 	pack := writer.ContextPack{Language: "中文"}
@@ -202,7 +203,11 @@ func (m *Manager) BuildWriterPack(slug string, goal string, attachmentIDs []stri
 	if block, _ := attach.NewStore(slug).ContextBlock(ids, goal, settings.AttachmentTokens); block != "" {
 		pack.Attachments = block
 	}
-	standardCategories := standardCategoriesForText(bb.Mode, goal)
+	selectionText := goal
+	if len(extraText) > 0 && strings.TrimSpace(strings.Join(extraText, " ")) != "" {
+		selectionText += " " + strings.Join(extraText, " ")
+	}
+	standardCategories := standardCategoriesForText(bb.Mode, selectionText)
 	if block, _ := standards.NewStore().RenderPromptBlockForCategories(settings.StandardsTokens, standardCategories...); block != "" {
 		pack.Standards = block
 	}
@@ -242,6 +247,25 @@ func (m *Manager) BuildWriterPack(slug string, goal string, attachmentIDs []stri
 	}
 	pack.CitationKeys = keys
 	return pack
+}
+
+func targetSectionTitles(bb *Blackboard, doc *writer.Document, blockIDs []string) string {
+	seen := map[string]bool{}
+	titles := make([]string, 0, len(blockIDs))
+	for _, blockID := range blockIDs {
+		block := doc.FindBlock(blockID)
+		if block == nil || block.SectionID == "" || seen[block.SectionID] {
+			continue
+		}
+		seen[block.SectionID] = true
+		for _, sec := range bb.Sections {
+			if sec.ID == block.SectionID {
+				titles = append(titles, sec.Title)
+				break
+			}
+		}
+	}
+	return strings.Join(titles, " ")
 }
 
 // RunDocumentWriting 是 v4 的核心写作入口：工具驱动的文档写作会话。
@@ -303,7 +327,7 @@ func (m *Manager) RunDocumentWriting(
 	m.appendSubagentTurn(slug, saID, "architect", "请完成文档树写作任务：\n\n"+goal)
 	m.touchSubagent(slug, saID, func(sa *SubagentState) { sa.CurrentTool = "document_write" })
 
-	pack := m.BuildWriterPack(slug, goal, attachmentIDs)
+	pack := m.BuildWriterPack(slug, goal, attachmentIDs, targetSectionTitles(bb, doc, resolved))
 	store := attach.NewStore(slug)
 	extraTool := func(name string, args map[string]any) string {
 		switch name {

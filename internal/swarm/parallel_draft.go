@@ -80,7 +80,11 @@ func (m *Manager) RunParallelDocumentWriting(
 			return nil
 		}
 		// 整波共享同一份冻结的上下文包（除目标块外前缀字节 100% 相同 → 吃满 KV Cache）
-		sharedPack := m.BuildWriterPack(slug, goal, attachmentIDs)
+		waveTitles := make([]string, 0, len(secs))
+		for _, sec := range secs {
+			waveTitles = append(waveTitles, sec.Title)
+		}
+		sharedPack := m.BuildWriterPack(slug, goal, attachmentIDs, strings.Join(waveTitles, " "))
 		sem := make(chan struct{}, conc)
 		var wg sync.WaitGroup
 		var firstErr error

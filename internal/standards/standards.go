@@ -31,7 +31,7 @@ var assets embed.FS
 type Standard struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Category  string `json:"category"` // writing | revision | style | venue
+	Category  string `json:"category"` // writing | abstract | intro | related | method | results | discussion | conclusion | logic | evidence | style | revision | venue | integrity
 	Source    string `json:"source"`   // builtin | import | manual
 	Content   string `json:"content"`
 	Summary   string `json:"summary"`
@@ -476,7 +476,37 @@ func builtinRoutines(now string) []Standard {
 			Builtin: true, Chars: len([]rune(r.content)), UpdatedAt: now,
 		})
 	}
+	for _, spec := range builtinAssetSpecs {
+		raw, err := assets.ReadFile(spec.file)
+		if err != nil {
+			continue
+		}
+		content := strings.TrimSpace(string(raw))
+		out = append(out, Standard{
+			ID: spec.id, Name: spec.name, Category: spec.category, Source: "builtin",
+			Content: content, Summary: summarize(content, 160), Enabled: true,
+			Builtin: true, Chars: len([]rune(content)), UpdatedAt: now,
+		})
+	}
 	return out
+}
+
+var builtinAssetSpecs = []struct {
+	id, name, category, file string
+}{
+	{"std_arch_argument_chain", "文章架构：章节分工与论证链", "writing", "assets/writing-architecture.md"},
+	{"std_title_abstract_moves", "标题与摘要：一句话主张与五步证据链", "abstract", "assets/writing-title-abstract.md"},
+	{"std_intro_gap_funnel", "引言：漏斗、缺口与贡献定位", "intro", "assets/writing-introduction.md"},
+	{"std_related_mechanism_axes", "相关工作：机制轴综合而非逐篇罗列", "related", "assets/writing-related-work.md"},
+	{"std_method_three_elements", "方法：目的—机制—可复现", "method", "assets/writing-method.md"},
+	{"std_results_evidence_ladder", "结果：证据阶梯与数字口径", "results", "assets/writing-results.md"},
+	{"std_discussion_meaning_boundary", "讨论：解释、竞争解释与边界", "discussion", "assets/writing-discussion.md"},
+	{"std_conclusion_scope", "结论：贡献—证据—边界", "conclusion", "assets/writing-conclusion.md"},
+	{"std_logic_given_new", "行文逻辑：一段一义与已知到未知", "logic", "assets/writing-logic.md"},
+	{"std_evidence_citation_chain", "证据与引用：主张—证据—出处", "evidence", "assets/writing-evidence-citation.md"},
+	{"std_style_clarity_control", "语言表达：清晰、克制、去模板腔", "style", "assets/writing-style.md"},
+	{"std_integrity_ai_boundary", "学术诚信与 AI 使用边界", "integrity", "assets/writing-integrity.md"},
+	{"std_venue_reporting_checklist", "投稿规范：格式、报告清单与图表", "venue", "assets/writing-venue.md"},
 }
 
 func summarize(s string, n int) string {
