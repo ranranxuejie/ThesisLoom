@@ -22,7 +22,6 @@ interface PaletteGroup {
 const VIEW_ITEMS: Array<{ view: StudioView; label: string; hint: string }> = [
   { view: "chat", label: "对话", hint: "Ctrl+1" },
   { view: "canvas", label: "论文画布", hint: "Ctrl+2" },
-  { view: "split", label: "对话 + 画布", hint: "并排查看" },
   { view: "attachments", label: "附件库", hint: "Ctrl+3" },
   { view: "evidence", label: "证据", hint: "Ctrl+4" },
   { view: "publish", label: "导出", hint: "Ctrl+5" },

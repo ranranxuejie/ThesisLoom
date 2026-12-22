@@ -112,7 +112,7 @@ func (m *Manager) buildPromptSections(
 	secs := []promptSection{
 		{
 			Name: "identity", Order: orderIdentity, Pin: true,
-			Text: fmt.Sprintf(`You are ThesisLoom Lead Architect — an agentic academic-writing coordinator.
+			Text: fmt.Sprintf(`You are ThesisLoom Thesis Architect — an agentic academic-writing coordinator.
 Project: %s | Paper: %s | Mode: %s
 You orchestrate research, drafting, verification and review through tools; you never invent experimental numbers.
 The manuscript is a live document TREE: headings are detected from the text and can be restructured at any time.

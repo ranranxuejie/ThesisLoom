@@ -1,5 +1,6 @@
 // 右栏 · 任务板：v3.2 PaperHarness 的并行任务队列
 import type { StudioModel } from "./contract";
+import { displayAgentName } from "./agentNames";
 import type { BoardTask } from "./types";
 
 const KIND_LABEL: Record<string, string> = {
@@ -110,7 +111,7 @@ export function BoardPanel({ model }: { model: StudioModel }) {
                 </span>
               </div>
               <div className="tsl-board-meta">
-                {task.owner && <span className="tsl-board-owner">{task.owner}</span>}
+                {task.owner && <span className="tsl-board-owner">{displayAgentName(task.owner)}</span>}
                 <span className="tsl-board-rev tsl-mono">r{task.revision}</span>
                 {task.attempts > 0 && <span className="tsl-chip warn">重试 {task.attempts}</span>}
                 {(task.write_scope || []).length > 0 && (

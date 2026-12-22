@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { clearChatHistory } from "./api";
+import { THESIS_ARCHITECT_NAME } from "./agentNames";
 import { ClarificationCard } from "./ClarificationCard";
 import { Composer } from "./Composer";
 import type { ChatCenterProps } from "./contract";
@@ -495,8 +496,8 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
     <section className="tsl-chat">
       <div className="tsl-chat-head">
         <div className="tsl-chat-head-main">
-          <span className="tsl-chat-avatar">LA</span>
-          <strong className="tsl-chat-name">Lead Architect</strong>
+          <span className="tsl-chat-avatar">TA</span>
+          <strong className="tsl-chat-name">{THESIS_ARCHITECT_NAME}</strong>
           {busy && (
             <span className="tsl-chip run">
               <i className="tsl-spinner" />
@@ -637,7 +638,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
             }
             return (
               <div key={m.id} className="tsl-chat-msg tsl-chat-msg-assistant assistant">
-                <div className="tsl-chat-avatar">LA</div>
+                <div className="tsl-chat-avatar">TA</div>
                 <div className="tsl-chat-body">
                   {m.thinking && <ThinkingBlock text={m.thinking} />}
                   {m.tool_calls && m.tool_calls.length > 0 && <ToolCallSummaryGroup calls={m.tool_calls} />}
@@ -710,7 +711,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
 
           {streamingActive && (
             <div className="tsl-chat-msg tsl-chat-msg-assistant assistant">
-              <div className="tsl-chat-avatar">LA</div>
+              <div className="tsl-chat-avatar">TA</div>
               <div className="tsl-chat-body">
                 <div className="tsl-chat-activity">
                   <i className="tsl-spinner" />

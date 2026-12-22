@@ -1,5 +1,11 @@
 # ThesisLoom
 
+<p align="center">
+  <a href="https://thesisloom.me/"><strong>🌐 立即在线体验 ThesisLoom：https://thesisloom.me/</strong></a>
+</p>
+
+> **官网体验地址：[https://thesisloom.me/](https://thesisloom.me/)** — 无需安装，打开浏览器即可使用完整 Web 工作台。
+
 ThesisLoom（v4.8.2）是一个 AI 原生的全流程科研论文协作工作台，同时支持**本地单文件桌面端**（Windows WebView2）与**公网多用户 Web 工作台**（BYOK 隐私隔离模式）。它不是「一次性吐出全文」的黑盒生成器，而是一条**证据可溯源、过程可观察、人机可交互确认、可随时审阅批注**的论文工程流水线。
 
 | 暗色主题（默认） | 亮色主题 |
@@ -9,7 +15,7 @@ ThesisLoom（v4.8.2）是一个 AI 原生的全流程科研论文协作工作台
 ## 核心特性（v4.8.2）
 
 ### 1. 动笔前交互式需求确认（Codex 风格）
-- 用户首次发起新论文撰写任务时，系统先提示「正在理解您的需求与附件，并准备关键确认问题…」，随后由 Lead Architect 调用 `ask_user_clarification` 弹出逐题翻页的选择题卡片（`< 1 of N >`）：支持单选/多选、推荐标记、`↑`/`↓`/`Enter`/`Esc` 快捷键与每题末尾**手写补充栏**。
+- 用户首次发起新论文撰写任务时，系统先提示「正在理解您的需求与附件，并准备关键确认问题…」，随后由 Thesis Architect 调用 `ask_user_clarification` 弹出逐题翻页的选择题卡片（`< 1 of N >`）：支持单选/多选、推荐标记、`↑`/`↓`/`Enter`/`Esc` 快捷键与每题末尾**手写补充栏**。
 - 确认目标投稿期刊/会议后，系统自动查询**全局期刊模板库**（`venue_templates_library/`）：命中则直接绑定为本项目默认导出模板；未命中则在后台自动调用动态模板中心生成并缓存入库，后续项目零等待复用。
 
 ### 2. 多智能体全周期写作与双模型路由
@@ -20,7 +26,7 @@ ThesisLoom（v4.8.2）是一个 AI 原生的全流程科研论文协作工作台
 - **证据语义分层**：声明图明确区分「引文已解析」「数值已见材料」「未找到来源」「未检查」，不再把“能匹配 cite key”展示成“已核验语义支持”。
 
 ### 3. AI 自主触发的 Python 出版级科研绘图
-- Lead Architect 在撰写或审改实验章节时主动判断图表类型：定量结果图（误差增长曲线、动能谱、缩放 Pareto 前沿、路由热力图、对比柱状图等）直接编写基于内置 `editorial_theme` 的 `matplotlib`/`numpy` 脚本生成 **300 DPI PNG + SVG** 并自动嵌入正文；仅概念架构示意图保留结构化占位符与 AI 绘图提示词。
+- Thesis Architect 在撰写或审改实验章节时主动判断图表类型：定量结果图（误差增长曲线、动能谱、缩放 Pareto 前沿、路由热力图、对比柱状图等）直接编写基于内置 `editorial_theme` 的 `matplotlib`/`numpy` 脚本生成 **300 DPI PNG + SVG** 并自动嵌入正文；仅概念架构示意图保留结构化占位符与 AI 绘图提示词。
 
 ### 4. 双语对照论文画布与划词批注
 - **上下文感知英中对照翻译**：一键将英文稿件全篇翻译为简体中文对照本，结合全文大纲、原始素材与文献卡锁定领域术语，保留 LaTeX 公式、表格、图片与引用键，支持单语/双栏实时切换。
@@ -43,7 +49,7 @@ ThesisLoom（v4.8.2）是一个 AI 原生的全流程科研论文协作工作台
 - 落实 M02–M14 布局与交互准则：顶栏 `⌘K` 搜索胶囊与零表单控件、主视图标签收敛（5 个一级项 + `更多 ⌄` 下拉）、左右侧栏折叠状态持久化且展开按钮零遮挡、对话流 `max-width: 760px` 居中阅读宽、Markdown 标题/引用/超 12 行自动折叠代码块、不抢滚动 + 「回到底部 ↓」胶囊、固定高度操作栏防抖动、计划单步手风琴展开、状态栏 `tabular-nums` 与一键复制 Trace ID、用户消息头像与用户名显示及流式不吞消息、全站去 emoji。
 
 ### 8. 对话内交互式选择题（随堂自测）
-- 当用户要求「出几道可以交互的选择题 / 考考我 / 随堂测验」时，Lead Architect 调用 `ask_user_quiz`，在对话流内直接渲染可点击的单选卡片：逐题作答、即时判分、正确答案与解析、进度导航、键盘 `A–D` 选择与 `←/→` 切题。
+- 当用户要求「出几道可以交互的选择题 / 考考我 / 随堂测验」时，Thesis Architect 调用 `ask_user_quiz`，在对话流内直接渲染可点击的单选卡片：逐题作答、即时判分、正确答案与解析、进度导航、键盘 `A–D` 选择与 `←/→` 切题。
 - 若模型仍尝试输出纯文本题目，后端检测到后会自动要求其改用 `ask_user_quiz`；测验结果随项目持久化，刷新页面后仍可查看。
 
 ### 9. 关于页
@@ -58,7 +64,7 @@ ThesisLoom（v4.8.2）是一个 AI 原生的全流程科研论文协作工作台
 - 登录/注册使用胶囊分段控制器，支持密码显隐、记住登录状态、BYOK 提示、机构 SSO 与 GitHub 入口；常见问题收纳进帮助中心弹层，保证 1440×900 桌面端一屏呈现核心价值与登录入口；移动端单栏优先展示登录卡片并自适应标题与卡片头部。
 
 ### 12. 对话与画布并排、可调侧边栏
-- 顶栏新增「并排」视图：左侧对话、右侧论文画布同时可见；窄屏自动上下堆叠，画布隐藏侧边大纲以保留正文宽度。
+- 顶栏「对话」与「论文画布」可同时选中：同时选中时左右并排，再次点击其中一项取消选中并只显示另一项；单独选中时各自显示。窄屏自动上下堆叠，画布隐藏侧边大纲以保留正文宽度。
 - 左侧项目栏右边缘可拖动调整宽度（220–400px），双击恢复默认，也支持 `←/→`、`Home/End` 键盘调节；宽度保存在浏览器本地。
 
 ### 13. 侧边栏文档与附件缩略列表
@@ -71,7 +77,7 @@ ThesisLoom（v4.8.2）是一个 AI 原生的全流程科研论文协作工作台
 flowchart LR
     UI["desktop_ui (React + Vite + TS)\n三栏 Agent Studio · tokens.css 色彩守卫"] -->|HTTP / gzip / SSE| API["internal/api\n认证隔离 · 项目路由 · 澄清提交 · 导出"]
     API --> AUTH["internal/auth\nHMAC 会话 · u_<user>__<proj> 隔离"]
-    API --> SWARM["internal/swarm\nLead Architect · 双模型路由 · 翻译/批注"]
+    API --> SWARM["internal/swarm\nThesis Architect · 双模型路由 · 翻译/批注"]
     SWARM --> RAG["internal/rag & internal/attach\nHybrid RAG · 附件定位描述 · 引用核验"]
     SWARM --> PY["internal/pyexec\nPython 数值验算 & editorial_theme 绘图"]
     SWARM --> PUB["internal/publish\n全局期刊模板库 · PDF/DOCX/LaTeX 导出"]
@@ -162,7 +168,7 @@ go build -o launcher/build/ThesisLoomPublic.exe ./cmd/thesisloom
 | 路径 | 说明 |
 | :--- | :--- |
 | `cmd/thesisloom/` | 单文件应用入口（内嵌 `desktop_ui/dist` 与 WebView2 壳） |
-| `internal/swarm/` | Lead Architect 对话循环、双模型路由、翻译、划词批注、澄清工具 |
+| `internal/swarm/` | Thesis Architect 对话循环、双模型路由、翻译、划词批注、澄清工具 |
 | `internal/api/` | REST/SSE 服务、认证隔离、项目 CRUD、澄清提交、gzip 压缩 |
 | `internal/auth/` | 公网模式注册/登录、HMAC 会话与 `u_<user>__<project>` 隔离 |
 | `internal/publish/` | 动态期刊模板与全局缓存库、IEEE PDF / Word / LaTeX / BibTeX 导出 |

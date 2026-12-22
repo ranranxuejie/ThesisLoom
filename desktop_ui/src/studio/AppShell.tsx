@@ -24,9 +24,8 @@ const VIEW_TABS: Array<{
   shortcut?: string;
   adminOnly?: boolean;
 }> = [
-  { id: "chat", label: "对话", hint: "对话与人机协作主界面（Ctrl+1）", shortcut: "1" },
-  { id: "canvas", label: "论文画布", hint: "文档树：自由标题、折叠、逐块编辑（Ctrl+2）", shortcut: "2" },
-  { id: "split", label: "并排", hint: "左侧对话、右侧论文画布并排查看" },
+  { id: "chat", label: "对话", hint: "对话与人机协作主界面（Ctrl+1）；同时选中论文画布时并排，再次点击取消选中", shortcut: "1" },
+  { id: "canvas", label: "论文画布", hint: "文档树：自由标题、折叠、逐块编辑（Ctrl+2）；同时选中对话时并排，再次点击取消选中", shortcut: "2" },
   { id: "attachments", label: "附件库", hint: "上传实验材料、代码与 BibTeX（Ctrl+3）", shortcut: "3" },
   { id: "evidence", label: "证据", hint: "参考文献与论点-证据核验（Ctrl+4）", shortcut: "4" },
   { id: "publish", label: "导出", hint: "Markdown / LaTeX / DOCX / BibTeX（Ctrl+5）", shortcut: "5" },
@@ -36,7 +35,7 @@ const VIEW_TABS: Array<{
   { id: "about", label: "关于", hint: "版本号、应用简介、开发者与源代码" },
 ];
 
-const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "split", "attachments", "publish"]);
+const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "attachments", "publish"]);
 
 const SIDE_WIDTH_MIN = 220;
 const SIDE_WIDTH_MAX = 400;
@@ -237,6 +236,39 @@ export function AppShell({
     },
     [applyRouting, actions],
   );
+
+  const isTabSelected = (id: StudioView) =>
+    state.activeView === id ||
+    (state.activeView === "split" && (id === "chat" || id === "canvas"));
+
+  const selectViewTab = (id: StudioView) => {
+    if (id === "chat") {
+      if (state.activeView === "split") {
+        actions.setView("canvas");
+        return;
+      }
+      if (state.activeView === "canvas") {
+        actions.setView("split");
+        return;
+      }
+      if (state.activeView !== "chat") actions.setView("chat");
+      return;
+    }
+    if (id === "canvas") {
+      if (state.activeView === "split") {
+        actions.setView("chat");
+        return;
+      }
+      if (state.activeView === "chat") {
+        actions.setView("split");
+        return;
+      }
+      if (state.activeView !== "canvas") actions.setView("canvas");
+      return;
+    }
+    actions.setView(id);
+    if (id === "standards") void actions.loadStandards();
+  };
 
   const leadModel = runtime.model || "未配置模型";
   const workerModel = runtime.worker_model || "";
@@ -450,13 +482,10 @@ export function AppShell({
               <button
                 key={t.id}
                 role="tab"
-                aria-selected={state.activeView === t.id}
-                className={`tsl-viewtab ${state.activeView === t.id ? "active" : ""}`}
+                aria-selected={isTabSelected(t.id)}
+                className={`tsl-viewtab ${isTabSelected(t.id) ? "active" : ""}`}
                 title={t.hint}
-                onClick={() => {
-                  actions.setView(t.id);
-                  if (t.id === "standards") void actions.loadStandards();
-                }}
+                onClick={() => selectViewTab(t.id)}
               >
                 {t.label}
                 {t.id === "canvas" && pendingPatches > 0 && (
@@ -505,7 +534,7 @@ export function AppShell({
                       }}
                     >
                       {secondaryTabs.map((t) => {
-                        const sel = state.activeView === t.id;
+                        const sel = isTabSelected(t.id);
                         return (
                           <button
                             key={t.id}
@@ -527,8 +556,7 @@ export function AppShell({
                                 : undefined,
                             }}
                             onClick={() => {
-                              actions.setView(t.id);
-                              if (t.id === "standards") void actions.loadStandards();
+                              selectViewTab(t.id);
                               setMoreOpen(false);
                             }}
                           >

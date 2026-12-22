@@ -428,7 +428,7 @@ export function CanvasView({ model }: { model: StudioModel }) {
       "queue",
       state.activeAttachments,
     );
-    actions.toast("已交给 Lead Architect，稍后在画布查看改动");
+    actions.toast("已交给 Thesis Architect，稍后在画布查看改动");
   };
 
   const showOutline = !drawerOpen || (typeof window !== "undefined" && window.innerWidth >= 1520);

@@ -33,8 +33,8 @@
   --ink-inverse: #0B0B0C;
 
   /* 唯一强调色：墨蓝 A（暗 / 亮） */
-  --accent: #6E8FF5;
-  --accent-fill: #6E8FF5;
+  --accent: #818CF8;
+  --accent-fill: #818CF8;
   --on-accent: #0B0B0C;
 
   /* 唯一安全例外：失败 / 破坏性确认 / 失败步骤 */
@@ -70,8 +70,8 @@
   --ink-inverse: #FFFFFF;
 
   /* 唯一强调色：墨蓝 A（暗 / 亮） */
-  --accent: #2F5AE0;
-  --accent-fill: #2F5AE0;
+  --accent: #4F46E5;
+  --accent-fill: #4F46E5;
   --on-accent: #FFFFFF;
 
   /* 唯一安全例外：浅底上 #F87171 只做边条 / 图标 / 反白底，不直接做正文文字色 */

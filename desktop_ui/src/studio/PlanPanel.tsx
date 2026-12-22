@@ -1,6 +1,7 @@
 // 右栏 · 计划面板：本轮 Agent 的执行计划时间线
 import { useState } from "react";
 import type { StudioModel } from "./contract";
+import { displayAgentName } from "./agentNames";
 import type { PlanStepStatus } from "./types";
 
 const NODE_GLYPH: Record<PlanStepStatus, string> = {
@@ -94,7 +95,7 @@ export function PlanPanel({ model }: { model: StudioModel }) {
               <div className="tsl-plan-body">
                 <div className="tsl-plan-title-row">
                   <span className="tsl-plan-title">{step.title}</span>
-                  {step.owner && <span className="tsl-chip">{step.owner}</span>}
+                  {step.owner && <span className="tsl-chip">{displayAgentName(step.owner)}</span>}
                 </div>
                 {isOpen && <div className="tsl-plan-detail">{step.detail}</div>}
               </div>

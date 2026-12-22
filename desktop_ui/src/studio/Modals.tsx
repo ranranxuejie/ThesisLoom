@@ -119,7 +119,7 @@ export function SettingsModal({ runtime, onChange, onClose, onToast }: SettingsM
           <input className="studio-input" value={form.base_url} onChange={(e) => setForm({ ...form, base_url: e.target.value })} placeholder="https://api.deepseek.com/v1" />
           <label className="studio-muted">API Key（仅保存在您本地浏览器）</label>
           <input className="studio-input" type="password" value={form.model_api_key} onChange={(e) => setForm({ ...form, model_api_key: e.target.value })} placeholder="sk-..." />
-          <label className="studio-muted">主控模型 Model ID (Lead Architect & 撰写 & 审稿)</label>
+          <label className="studio-muted">主控模型 Model ID (Thesis Architect & 撰写 & 审稿)</label>
           <div style={{ display: "flex", gap: 6 }}>
             <input className="studio-input" style={{ flex: 1 }} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} placeholder="DeepSeek-V4.1-Flash / gemini-3.1-pro" />
             <button
