@@ -231,6 +231,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 	lastToolName := ""
 	sameToolRun := 0
 	hasExplicitPlan := false
+	figureNudges := 0
 
 	for step := 0; step < settings.MaxAgentSteps; step++ {
 		if ctx.Err() != nil {
@@ -327,6 +328,27 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 		}
 
 		if len(resp.ToolCalls) == 0 {
+			// Finalization gate: a manifest that says "Ready" is not an image
+			// asset. If the manuscript references figures but no Python figure
+			// or structured placeholder exists, send the model back to use the
+			// actual figure tools instead of accepting a text-only final answer.
+			if cur, e := m.WithBlackboard(slug, func(cur *Blackboard) error {
+				stripBrokenLocalFigureLinks(cur, projectDirOf(slug))
+				return nil
+			}); e == nil && cur != nil {
+				bb = cur
+			}
+			if missing := missingFigureNumbers(bb); len(missing) > 0 && figureNudges < 2 {
+				figureNudges++
+				msg := figureNudgeMessage(missing)
+				msgs = append(msgs, map[string]any{"role": "user", "content": msg})
+				m.Events.Publish(events.Event{
+					Project: slug, Type: "figure_generation_required", Agent: "Harness",
+					Message: fmt.Sprintf("系统校验：正文引用了 Fig. %v，但尚无对应图片资产，已要求模型调用绘图工具", missing),
+					Data:    map[string]any{"missing": missing, "attempt": figureNudges},
+				})
+				continue
+			}
 			finalReply = strings.TrimSpace(resp.Content)
 			m.setPlanStatus(slug, planIntentID, "done", "")
 			harness.RecordStepOutcome(true, "")

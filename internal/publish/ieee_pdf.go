@@ -2,8 +2,11 @@ package publish
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"html"
+	"mime"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,10 +19,11 @@ import (
 )
 
 var (
-	reIEEEBold   = regexp.MustCompile(`\*\*([^*]+)\*\*`)
-	reIEEECite   = regexp.MustCompile(`\[cite:([^\]]+)\]`)
-	reIEEECode   = regexp.MustCompile("`([^`\\n]+)`")
+	reIEEEBold    = regexp.MustCompile(`\*\*([^*]+)\*\*`)
+	reIEEECite    = regexp.MustCompile(`\[cite:([^\]]+)\]`)
+	reIEEECode    = regexp.MustCompile("`([^`\\n]+)`")
 	reIEEEHeading = regexp.MustCompile(`^(#{1,8})\s+(.+)$`)
+	reIEEEImage   = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]+)\)`)
 )
 
 func ieeeInlineHTML(raw string, citeIndex map[string]int) string {
@@ -47,6 +51,11 @@ func ieeeSectionBodyHTML(md string, citeIndex map[string]int) string {
 	for i < len(lines) {
 		tr := strings.TrimSpace(lines[i])
 		if tr == "" {
+			i++
+			continue
+		}
+		if strings.HasPrefix(tr, ieeeImageTokenPrefix) {
+			out.WriteString(tr + "\n")
 			i++
 			continue
 		}
@@ -161,6 +170,54 @@ func toRoman(n int) string {
 	return sb.String()
 }
 
+const ieeeImageTokenPrefix = "IEEEIMAGETOKEN"
+
+// embedFigureImages replaces Markdown image lines with data-URI <figure>
+// blocks. The renderer runs headless Chrome from a temporary directory, so
+// relative figure paths and the local API URL would otherwise not load.
+func embedFigureImages(md, workspaceRoot string, counter *int, tokens map[string]string) string {
+	return reIEEEImage.ReplaceAllStringFunc(md, func(match string) string {
+		sub := reIEEEImage.FindStringSubmatch(match)
+		if len(sub) < 3 {
+			return match
+		}
+		alt := strings.TrimSpace(sub[1])
+		src := figureDataURI(strings.TrimSpace(sub[2]), workspaceRoot)
+		if src == "" {
+			return match
+		}
+		token := fmt.Sprintf("%s%dX", ieeeImageTokenPrefix, *counter)
+		*counter = *counter + 1
+		tokens[token] = fmt.Sprintf(
+			`<figure class="ieee-figure"><img src="%s" alt="%s"><figcaption>%s</figcaption></figure>`,
+			src, html.EscapeString(alt), html.EscapeString(alt),
+		)
+		return "\n\n" + token + "\n\n"
+	})
+}
+
+func figureDataURI(target, workspaceRoot string) string {
+	u, err := url.Parse(target)
+	if err != nil || u.Path != "/api/v4/figures/file" {
+		return ""
+	}
+	project := filepath.Base(strings.TrimSpace(u.Query().Get("project")))
+	name := filepath.Base(strings.TrimSpace(u.Query().Get("name")))
+	if project == "" || project == "." || name == "" || name == "." {
+		return ""
+	}
+	path := filepath.Join(workspaceRoot, "projects", project, "figures", name)
+	data, err := os.ReadFile(path)
+	if err != nil || len(data) == 0 {
+		return ""
+	}
+	mimeType := mime.TypeByExtension(strings.ToLower(filepath.Ext(name)))
+	if mimeType == "" {
+		mimeType = "image/png"
+	}
+	return "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(data)
+}
+
 // ExportIEEEHTML 生成 IEEE Transactions 双栏学术排版 HTML（内置 KaTeX 数学公式自动渲染）。
 func ExportIEEEHTML(title string, sections []ExportSection, cards []research.PaperCard, workspaceRoot string) string {
 	ordered := append([]ExportSection(nil), sections...)
@@ -213,19 +270,22 @@ func ExportIEEEHTML(title string, sections []ExportSection, cards []research.Pap
 	}
 
 	var body strings.Builder
+	imageTokens := map[string]string{}
+	imageCounter := 0
 	secIdx := 0
 	for _, s := range ordered {
 		if strings.TrimSpace(s.Content) == "" {
 			continue
 		}
+		content := embedFigureImages(s.Content, workspaceRoot, &imageCounter, imageTokens)
 		if strings.EqualFold(s.ID, "abstract") || strings.EqualFold(strings.TrimSpace(s.Title), "Abstract") {
 			fmt.Fprintf(&body, `<div class="ieee-abstract"><strong>Abstract—</strong>%s</div>`+"\n",
-				ieeeInlineHTML(strings.TrimSpace(s.Content), citeIndex))
+				ieeeInlineHTML(strings.TrimSpace(content), citeIndex))
 			continue
 		}
 		secIdx++
 		cleanTitle := strings.TrimSpace(regexp.MustCompile(`^\d+[\.\s]+`).ReplaceAllString(strings.TrimSpace(s.Title), ""))
-		fmt.Fprintf(&body, "<h2>%s. %s</h2>\n%s\n", toRoman(secIdx), html.EscapeString(strings.ToUpper(cleanTitle)), ieeeSectionBodyHTML(s.Content, citeIndex))
+		fmt.Fprintf(&body, "<h2>%s. %s</h2>\n%s\n", toRoman(secIdx), html.EscapeString(strings.ToUpper(cleanTitle)), ieeeSectionBodyHTML(content, citeIndex))
 	}
 
 	if len(citedCards) > 0 {
@@ -235,6 +295,10 @@ func ExportIEEEHTML(title string, sections []ExportSection, cards []research.Pap
 				idx+1, html.EscapeString(c.Authors), html.EscapeString(c.Title), html.EscapeString(c.Venue), c.Year)
 		}
 		body.WriteString("</ol>\n")
+	}
+	bodyHTML := body.String()
+	for token, replacement := range imageTokens {
+		bodyHTML = strings.ReplaceAll(bodyHTML, token, replacement)
 	}
 
 	return fmt.Sprintf(`<!DOCTYPE html>
@@ -261,6 +325,9 @@ p { margin: 0 0 5pt; text-indent: 1.5em; }
 .ieee-table th { border-bottom: 0.6pt solid #000; padding: 3pt 4pt; text-align: left; font-weight: 700; }
 .ieee-table td { padding: 2.5pt 4pt; border-bottom: 0.3pt solid #ddd; }
 .ieee-figbox { border: 1pt dashed #2563eb; background: #f4f7ff; padding: 6pt 8pt; margin: 8pt 0; font-size: 8.2pt; line-height: 1.38; break-inside: avoid; }
+.ieee-figure { margin: 8pt 0; break-inside: avoid; }
+.ieee-figure img { width: 100%%; height: auto; display: block; }
+.ieee-figure figcaption { font-size: 8pt; line-height: 1.35; margin-top: 3pt; color: #333; }
 .ieee-quote { border-left: 2pt solid #888; padding-left: 6pt; margin: 6pt 0; font-size: 8.5pt; color: #333; }
 ol.ieee-refs { list-style: none; padding: 0; margin: 4pt 0 0; font-size: 8pt; line-height: 1.32; }
 ol.ieee-refs li { margin-bottom: 3pt; text-align: left; }
@@ -289,7 +356,7 @@ if (typeof renderMathInElement === "function") {
 }
 </script>
 </body>
-</html>`, html.EscapeString(title), katexHead, html.EscapeString(title), time.Now().Format("2006-01-02"), body.String())
+</html>`, html.EscapeString(title), katexHead, html.EscapeString(title), time.Now().Format("2006-01-02"), bodyHTML)
 }
 
 func findHeadlessBrowser() string {

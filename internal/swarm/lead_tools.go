@@ -638,6 +638,7 @@ func (m *Manager) executeLeadToolSwarm(
 					break
 				}
 			}
+			stripBrokenLocalFigureLinks(bb, projectDirOf(slug))
 			return nil
 		})
 		if updated {
@@ -652,6 +653,15 @@ func (m *Manager) executeLeadToolSwarm(
 		rationale := strArg("rationale", "")
 		if newTitle == "" {
 			return `{"ok":false,"error":"title is required"}`
+		}
+		missingFigures := []int(nil)
+		_, _ = m.WithBlackboard(slug, func(cur *Blackboard) error {
+			stripBrokenLocalFigureLinks(cur, projectDirOf(slug))
+			missingFigures = missingFigureNumbers(cur)
+			return nil
+		})
+		if len(missingFigures) > 0 {
+			return fmt.Sprintf(`{"ok":false,"error":%q}`, figureNudgeMessage(missingFigures))
 		}
 		if doc, err := m.LoadDocument(slug); err == nil && doc != nil {
 			doc.Title = newTitle
