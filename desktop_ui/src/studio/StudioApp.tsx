@@ -69,6 +69,16 @@ export function StudioApp() {
   }, []);
 
   const { state, actions } = useStudio(runtime, showToast);
+  // Admins land on the admin console after a fresh visit with an existing
+  // session, unless the URL explicitly points to another view.
+  const adminLandedRef = useRef(false);
+  useEffect(() => {
+    if (!authState.is_admin || adminLandedRef.current) return;
+    adminLandedRef.current = true;
+    if (!new URLSearchParams(window.location.search).get("view")) {
+      actions.setView("admin");
+    }
+  }, [authState.is_admin, actions]);
   // 每个项目只做一次「用后端路由覆盖本地 runtime」的初始化，避免刷新时覆盖用户手动选择
   const routingInitRef = useRef("");
 
