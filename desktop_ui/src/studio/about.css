@@ -1,0 +1,350 @@
+/* 关于页：版本、简介、开发者与源代码。只使用 tokens.css 的语义 token。 */
+
+.tsl-about {
+  padding: 0 26px 36px;
+  background: var(--bg-canvas);
+}
+
+.tsl-about-hero {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  margin-bottom: 20px;
+  padding: 30px 0 24px;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.tsl-about-hero::before {
+  content: "";
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 72px;
+  height: 2px;
+  background: var(--accent);
+}
+
+.tsl-about-hero-main {
+  min-width: 0;
+}
+
+.tsl-about-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  line-height: 1;
+}
+
+.tsl-about-eyebrow-line {
+  display: inline-block;
+  width: 34px;
+  height: 1px;
+  background: var(--border-strong);
+}
+
+.tsl-about-brandline {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 15px;
+}
+
+.tsl-about-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+
+.tsl-about-wordmark {
+  color: var(--text-1);
+  font-family: var(--font-serif);
+  font-size: 38px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.tsl-about-headline {
+  max-width: 720px;
+  margin: 20px 0 10px;
+  color: var(--text-1);
+  font-size: 25px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+}
+
+.tsl-about-lead {
+  max-width: 760px;
+  margin: 0;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.85;
+}
+
+.tsl-about-release {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 190px;
+  padding: 14px 16px 12px;
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+
+.tsl-about-release-kicker {
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+}
+
+.tsl-about-release-version {
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.tsl-about-release-date {
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+
+.tsl-about-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(280px, 0.85fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.tsl-about-panel {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  padding: 20px 22px;
+}
+
+.tsl-about-section-label {
+  margin-bottom: 14px;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+
+.tsl-about-copy {
+  max-width: 720px;
+  margin: 0;
+  color: var(--text-1);
+  font-size: 14.5px;
+  line-height: 1.85;
+}
+
+.tsl-about-principles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 24px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
+.tsl-about-principle {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.tsl-about-index {
+  flex: 0 0 auto;
+  padding-top: 3px;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
+.tsl-about-principle strong {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tsl-about-principle p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.tsl-about-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.tsl-about-facts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.tsl-about-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.tsl-about-facts > div:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.tsl-about-facts dt {
+  flex: 0 0 auto;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.tsl-about-facts dd {
+  margin: 0;
+  color: var(--text-1);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.tsl-about-repo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.tsl-about-repo:hover {
+  border-color: var(--accent);
+  background-image: linear-gradient(var(--overlay-hover), var(--overlay-hover));
+}
+
+.tsl-about-repo-domain {
+  color: var(--text-2);
+}
+
+.tsl-about-repo-path {
+  color: var(--accent);
+}
+
+.tsl-about-repo-arrow {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.tsl-about-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tsl-about-source-actions .tsl-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.tsl-about-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+}
+
+.tsl-about-foot-sep {
+  color: var(--border-strong);
+}
+
+.tsl-about-repo:focus-visible,
+.tsl-about-source-actions .tsl-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 1050px) {
+  .tsl-about-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .tsl-about-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+@media (max-width: 720px) {
+  .tsl-about {
+    padding: 0 16px 28px;
+  }
+
+  .tsl-about-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+    padding-top: 22px;
+  }
+
+  .tsl-about-release {
+    width: 100%;
+  }
+
+  .tsl-about-wordmark {
+    font-size: 32px;
+  }
+
+  .tsl-about-headline {
+    font-size: 22px;
+  }
+
+  .tsl-about-principles {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .tsl-about-side {
+    grid-template-columns: 1fr;
+  }
+}

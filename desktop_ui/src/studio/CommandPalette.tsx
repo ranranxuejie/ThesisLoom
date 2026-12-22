@@ -28,6 +28,7 @@ const VIEW_ITEMS: Array<{ view: StudioView; label: string; hint: string }> = [
   { view: "publish", label: "导出", hint: "Ctrl+6" },
   { view: "standards", label: "写作规范", hint: "Ctrl+7" },
   { view: "settings", label: "设置", hint: "Ctrl+8" },
+  { view: "about", label: "关于", hint: "版本与源代码" },
 ];
 
 export function CommandPalette(props: CommandPaletteProps) {

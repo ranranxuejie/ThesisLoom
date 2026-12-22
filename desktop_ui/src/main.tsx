@@ -6,6 +6,7 @@ import "./studio/chat.css";
 import "./studio/console.css";
 import "./studio/v4.css";
 import "./studio/quiz.css";
+import "./studio/about.css";
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>

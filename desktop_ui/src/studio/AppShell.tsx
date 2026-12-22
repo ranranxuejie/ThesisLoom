@@ -11,6 +11,7 @@ import { AttachmentsView } from "./AttachmentsView";
 import { SettingsView } from "./SettingsView";
 import { StandardsView } from "./StandardsView";
 import { AdminView } from "./AdminView";
+import { AboutView } from "./AboutView";
 import { shellAction } from "./shell";
 import type { ModelRouting, ProjectPreset, StudioView } from "./types";
 
@@ -24,6 +25,7 @@ const VIEW_TABS: Array<{ id: StudioView; label: string; hint: string; adminOnly?
   { id: "standards", label: "写作规范", hint: "写作套路、审稿框架、长期记忆（Ctrl+7）" },
   { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+8）" },
   { id: "admin", label: "管理后台", hint: "查看所有用户与项目（仅管理员）", adminOnly: true },
+  { id: "about", label: "关于", hint: "版本号、应用简介、开发者与源代码" },
 ];
 
 const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "attachments", "review", "publish"]);
@@ -532,11 +534,13 @@ export function AppShell({
             {state.activeView === "attachments" && <AttachmentsView model={model} />}
             {state.activeView === "settings" && <SettingsView model={model} />}
             {state.activeView === "admin" && <AdminView model={model} />}
+            {state.activeView === "about" && <AboutView model={model} />}
             {!bb &&
               state.activeView !== "settings" &&
               state.activeView !== "standards" &&
               state.activeView !== "attachments" &&
-              state.activeView !== "admin" && (
+              state.activeView !== "admin" &&
+              state.activeView !== "about" && (
                 <div className="tsl-empty" style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
                   <span className="tsl-spinner" />
                   <span>正在加载工作区…</span>
