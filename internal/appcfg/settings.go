@@ -39,6 +39,10 @@ type Settings struct {
 	RequestTimeout int     `json:"request_timeout"`      // 单次模型调用超时（秒）
 	ToolTimeout    int     `json:"tool_timeout_seconds"` // 单个工具执行超时（秒）
 	RetainRatio    float64 `json:"retain_ratio"`         // 压缩后逐字保留的比例
+	// ConsistencyGuard enables the deterministic canonical-fact ledger,
+	// post-draft numeric audit, and bounded repair pass. It is opt-in because
+	// the repair pass may add model calls and wall-clock time.
+	ConsistencyGuard bool `json:"consistency_guard"`
 
 	// 外观
 	FontScale float64 `json:"font_scale"` // 0.8 ~ 1.6，界面缩放

@@ -196,6 +196,9 @@ func (m *Manager) BuildWriterPack(slug string, goal string, attachmentIDs []stri
 	}
 	pack.Materials = truncateRaw(CombinedGroundTruthMaterials(slug, bb, 24000), 24000)
 	pack.FactSheet = BuildProjectFactSheet(slug, bb).RenderPromptBlock()
+	if settings.ConsistencyGuard {
+		pack.FactLedger = BuildProjectCanonicalLedger(slug, bb).RenderPromptBlock()
+	}
 	ids := attachmentIDs
 	if len(ids) == 0 {
 		ids = bb.ActiveAttachments
@@ -309,7 +312,11 @@ func (m *Manager) RunDocumentWriting(
 			}
 		}
 		if len(targetSecIDs) >= 3 {
-			return m.RunParallelDocumentWriting(ctx, slug, goal, constraints, targetSecIDs, attachmentIDs, effProf, baseReq, workerModel)
+			res, err := m.RunParallelDocumentWriting(ctx, slug, goal, constraints, targetSecIDs, attachmentIDs, effProf, baseReq, workerModel)
+			if err == nil && settings.ConsistencyGuard {
+				m.RunConsistencyGuard(ctx, slug, baseReq, workerModel)
+			}
+			return res, err
 		}
 	}
 
@@ -485,6 +492,9 @@ func (m *Manager) RunDocumentWriting(
 
 	if err := m.SaveDocument(slug, doc, true); err != nil {
 		return res, err
+	}
+	if settings.ConsistencyGuard {
+		m.RunConsistencyGuard(ctx, slug, baseReq, workerModel)
 	}
 	m.recordModelUsage(slug, firstNonEmptyStr(workerModel, baseReq.Model), ModelRoleExecutor, res.Tokens, 0, res.CostUSD)
 	fresh, _ := LoadBlackboard(slug)

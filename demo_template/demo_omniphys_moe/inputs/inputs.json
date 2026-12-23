@@ -3,10 +3,10 @@
   "openalex_api_key": "",
   "model_api_key": "",
   "paper_search_limit": 50,
-  "topic": "[示例 · 虚构数据] OmniPhys-MoE：面向多物理场耦合仿真的谱-小波物理引导稀疏专家神经算子",
+  "topic": "[示例 · 虚构数据] OmniPhys-MoE：面向多物理场耦合动力学的物理引导稀疏专家神经算子",
   "auto_resume": false,
   "model": "",
   "language": "Chinese",
   "ark_api_key": "",
-  "paper_preset": "zh_journal"
+  "paper_preset": "zh_thesis"
 }

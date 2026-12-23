@@ -214,9 +214,65 @@ func TestRunSurvivesLLMError(t *testing.T) {
 	}
 }
 
+func TestRunNudgesPlainTextBackToToolProtocol(t *testing.T) {
+	doc := newTestDocument()
+	target := firstParagraphBlockID(doc)
+	const newProse = "补写的实验段：nRMSE 为 0.0418，与原始材料一致。"
+	stub, srv := newStubLLM(t, func(call int) (int, string) {
+		switch call {
+		case 0:
+			// A real failure mode observed from some models: answer with a
+			// plan in plain text instead of calling any tool.
+			return 0, sseContent("Let me read the target block first, then write the section.")
+		case 1:
+			return 0, sseToolCall("call_write", "write_block", map[string]any{"block_id": target, "text": newProse})
+		default:
+			return 0, sseToolCall("call_finish", "finish", map[string]any{"summary": "已补写"})
+		}
+	})
+	res, err := Run(context.Background(), &Request{
+		Goal: "补写实验段", Document: doc, Targets: []string{target},
+		BaseReq: llm.CallRequest{
+			Provider: "base_url", BaseURL: srv.URL, APIKey: "test",
+			Model: "stub-model", MaxRetries: -1,
+		},
+		Model: "stub-model", MaxSteps: 6, MaxOut: 1000,
+	})
+	if err != nil {
+		t.Fatalf("Run 失败: %v", err)
+	}
+	if res.Applied != 1 || res.Steps != 3 {
+		t.Fatalf("应提醒后用工具写入并 finish：applied=%d steps=%d errors=%v", res.Applied, res.Steps, res.Errors)
+	}
+	if b := doc.FindBlock(target); b == nil || !strings.Contains(b.Content, "0.0418") {
+		t.Fatalf("提醒后目标块仍未写入: %+v", b)
+	}
+	stub.mu.Lock()
+	defer stub.mu.Unlock()
+	if len(stub.requests) < 2 {
+		t.Fatalf("未发起第二次请求")
+	}
+	raw, _ := json.Marshal(stub.requests[1])
+	if !strings.Contains(string(raw), "returned no tool call") {
+		t.Fatalf("第二次请求未包含工具协议纠正提示: %s", string(raw))
+	}
+}
+
 func TestRunRequiresDocument(t *testing.T) {
 	if _, err := Run(context.Background(), &Request{}); err == nil {
 		t.Fatalf("nil document 应返回错误")
+	}
+}
+
+func TestWriterPromptKeepsFigurePlaceholderCapability(t *testing.T) {
+	p := writerSystemPrompt()
+	if strings.Contains(p, "never write AI drawing prompts") {
+		t.Fatalf("figure placeholder/AI prompt capability must not be forbidden")
+	}
+	for _, want := range []string{"structured placeholder block", "AI drawing prompt", "remind the user to add the figure"} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("writer prompt missing figure-placeholder instruction %q", want)
+		}
 	}
 }
 

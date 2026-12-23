@@ -1,9 +1,5 @@
 # Project Memory（项目级记忆：架构决策 / 里程碑 / 已确认术语）
 
-- milestone：文档树写作：2 块 / 7 步（2026-12-17）
-- milestone：文档树写作：5 块 / 10 步（2026-12-17）
-- milestone：文档树写作：6 块 / 11 步（2026-12-17）
-- milestone：文档树写作：3 块 / 9 步（2026-12-17）
-- milestone：文档树写作：6 块 / 13 步（2026-12-17）
-- milestone：文档树写作：15 块 / 22 步（2026-12-17）
-- milestone：文档树写作：8 块 / 18 步（2026-12-17）
+- 示例项目：OmniPhys-MoE，全文 7 节，全部实验数据为虚构示例数据。
+- 图表：Fig. 2/3/4/6 为已嵌入的 Python 结果图；Fig. 1/5/7 为结构化占位符，含 AI 绘图提示词。
+- 术语：OmniPhys-MoE、SpectralWaveletOperator、PhysicsGuidedMoE、SymplecticRK4Block、HelmholtzProjection。

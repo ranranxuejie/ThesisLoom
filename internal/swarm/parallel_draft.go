@@ -2,7 +2,9 @@ package swarm
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -98,7 +100,7 @@ func (m *Manager) RunParallelDocumentWriting(
 				case <-ctx.Done():
 					return
 				}
-				res, werr := m.writeOneSectionIsolated(ctx, slug, target, goal, constraints, sharedPack, attachmentIDs, baseReq, workerModel, settings)
+				res, werr := m.writeOneSectionIsolated(ctx, slug, target, goal, constraints, sharedPack, attachmentIDs, baseReq, workerModel, settings, "")
 				mu.Lock()
 				if res != nil {
 					total.Applied += res.Applied
@@ -127,6 +129,10 @@ func (m *Manager) RunParallelDocumentWriting(
 	if err := runWave("总领与结论 Wave 2", wave2); err != nil && total.Applied == 0 {
 		return total, err
 	}
+	// Safety net for a model that returned plain text instead of tool calls:
+	// retry any target section that is still empty or too short. This turns a
+	// silent missing chapter into a bounded, explicit recovery attempt.
+	m.recoverEmptySections(ctx, slug, goal, constraints, targetSecIDs, attachmentIDs, baseReq, workerModel, settings, total)
 	total.Summary = fmt.Sprintf("两波并行撰写完成 %d 节（写入 %d 块 / 共 %d 步）。", len(wave1)+len(wave2), total.Applied, total.Steps)
 	if fresh, e := LoadBlackboard(slug); e == nil && fresh != nil {
 		m.offloadCompletedSections(slug, fresh)
@@ -147,6 +153,7 @@ func (m *Manager) writeOneSectionIsolated(
 	baseReq llm.CallRequest,
 	workerModel string,
 	settings appcfg.Settings,
+	retryNote string,
 ) (*writer.Result, error) {
 	saID := "sa_writer_" + target.ID
 	m.startSubagent(slug, saID, "Writer:"+target.Title, "Writer", "并行撰写 "+target.Title)
@@ -156,6 +163,9 @@ func (m *Manager) writeOneSectionIsolated(
 	}})
 	targets := miniDoc.SectionBlocks(target.ID)
 	secGoal := fmt.Sprintf("%s\n当前仅聚焦撰写本节：%s（section_id=%s），无需管其它章节。", goal, target.Title, target.ID)
+	if strings.TrimSpace(retryNote) != "" {
+		secGoal += "\n\n" + retryNote
+	}
 	m.appendSubagentTurn(slug, saID, "architect", "请撰写章节《"+target.Title+"》。\n\n"+secGoal)
 
 	res, err := writer.Run(ctx, &writer.Request{
@@ -180,9 +190,25 @@ func (m *Manager) writeOneSectionIsolated(
 		return res, err
 	}
 	mergedSecs := miniDoc.ToSections()
+	if debugPath := strings.TrimSpace(os.Getenv("THESISLOOM_WRITER_DEBUG")); debugPath != "" {
+		mergedLen, mergedText := 0, ""
+		if len(mergedSecs) > 0 {
+			mergedLen = len([]rune(mergedSecs[0].Content))
+			mergedText = firstRunes(mergedSecs[0].Content, 200)
+		}
+		raw, _ := json.Marshal(map[string]any{
+			"event": "parallel_merge", "section": target.ID, "applied": safeApplied(res),
+			"merged_sections": len(mergedSecs), "merged_chars": mergedLen, "preview": mergedText,
+			"target_blocks": targets,
+		})
+		if f, e := os.OpenFile(debugPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); e == nil {
+			_, _ = f.Write(append(raw, '\n'))
+			_ = f.Close()
+		}
+	}
 	if len(mergedSecs) > 0 {
 		clean := SanitizeAcademicProse(mergedSecs[0].Content)
-		_, _ = m.WithBlackboard(slug, func(bb *Blackboard) error {
+		_, saveErr := m.WithBlackboard(slug, func(bb *Blackboard) error {
 			for i := range bb.Sections {
 				if bb.Sections[i].ID == target.ID {
 					bb.Sections[i].Content = clean
@@ -200,6 +226,15 @@ func (m *Manager) writeOneSectionIsolated(
 			rebuildClaimsAndAudit(bb)
 			return nil
 		})
+		if debugPath := strings.TrimSpace(os.Getenv("THESISLOOM_WRITER_DEBUG")); debugPath != "" {
+			raw, _ := json.Marshal(map[string]any{
+				"event": "parallel_save", "section": target.ID, "clean_chars": len([]rune(clean)), "error": fmt.Sprint(saveErr),
+			})
+			if f, e := os.OpenFile(debugPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); e == nil {
+				_, _ = f.Write(append(raw, '\n'))
+				_ = f.Close()
+			}
+		}
 		if fresh, e := LoadBlackboard(slug); e == nil && fresh != nil {
 			for _, s := range fresh.Sections {
 				if s.ID == target.ID && strings.TrimSpace(s.Content) != "" {
@@ -221,4 +256,50 @@ func (m *Manager) writeOneSectionIsolated(
 	m.appendSubagentTurn(slug, saID, "subagent", answer)
 	m.finishSubagent(slug, saID, "done", fmt.Sprintf("完成 %s（%d 块）", target.Title, safeApplied(res)))
 	return res, nil
+}
+
+// recoverEmptySections retries target sections that are still empty or below
+// the minimum drafted length after the normal parallel waves. The retry uses
+// the same writer and evidence pack, with an explicit instruction to call
+// write_block instead of answering in plain text.
+func (m *Manager) recoverEmptySections(
+	ctx context.Context,
+	slug, goal, constraints string,
+	targetSecIDs []string,
+	attachmentIDs []string,
+	baseReq llm.CallRequest,
+	workerModel string,
+	settings appcfg.Settings,
+	total *writer.Result,
+) {
+	bb, err := LoadBlackboard(slug)
+	if err != nil || bb == nil {
+		return
+	}
+	byID := map[string]SectionDoc{}
+	for _, s := range bb.Sections {
+		byID[s.ID] = s
+	}
+	for _, id := range targetSecIDs {
+		target, ok := byID[id]
+		if !ok || len([]rune(strings.TrimSpace(target.Content))) >= minSectionChars {
+			continue
+		}
+		sharedPack := m.BuildWriterPack(slug, goal, attachmentIDs, target.Title)
+		note := "上一次写作没有在本节写入足够正文。请立即调用 write_block 或 append_paragraph 写入本节；不要只在聊天中输出计划或解释。完成正文后再调用 finish。"
+		res, werr := m.writeOneSectionIsolated(ctx, slug, target, goal, constraints, sharedPack, attachmentIDs, baseReq, workerModel, settings, note)
+		if res != nil {
+			total.Applied += res.Applied
+			total.Steps += res.Steps
+			total.Tokens += res.Tokens
+			total.CostUSD += res.CostUSD
+			total.Errors = append(total.Errors, res.Errors...)
+		}
+		if werr != nil {
+			m.Events.Publish(events.Event{
+				Project: slug, Type: "writer_progress", Agent: "EmptySectionRecovery",
+				Message: fmt.Sprintf("补写 %s 失败：%v", target.Title, werr),
+			})
+		}
+	}
 }

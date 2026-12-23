@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ type ContextPack struct {
 	Mode           string
 	Materials      string
 	FactSheet      string
+	FactLedger     string
 	Standards      string
 	Memory         string
 	Attachments    string
@@ -68,7 +70,7 @@ You do NOT receive a fixed "write section X" template. You receive a goal, const
 Hard rules:
 1. Never invent primary experimental numbers. Ground core metrics in the context pack or attachments, while freely stating straightforward derived deltas, speedups, or ratios for clear scientific narrative — do not behave defensively or stall over trivial arithmetic. If a core metric is genuinely missing, mark 【待补充】.
 2. Citations: only use keys listed in the context pack, formatted as [cite:key]. Never fabricate references.
-3. Write in the paper's language (Chinese materials → Chinese prose; English materials → English prose), academic register, no meta-commentary inside the document text.
+3. Write in the Language field specified in the user message, not the language of the source materials. If Language is Chinese, every section must be Chinese prose even when the materials are English; keep method names, formulas, metric names and dataset names in their original form. Never switch to English prose for a whole section. Academic register, no meta-commentary inside the document text.
 4. Use tools to write. Do not print the whole paper in one message. One tool call writes ONE block (<= 1200 Chinese characters or ~700 English words). Split long content across several append_paragraph calls.
 5. Keep terminology consistent with the context pack; do not rename the method between blocks.
 6. After you finish the targets, call finish with a short summary of what you wrote, which numbers are still missing, and what should be written next.
@@ -78,7 +80,7 @@ Hard rules:
    - Verify EVERY directional comparison ("快于/慢于/高于/低于") against actual numbers in the same clause (e.g., 4.82 h is SLOWER than 3.65 h, never faster).
    - Keep protocol qualifiers (e.g., baseline default window size, training vs. inference latency asymmetry, single-line small-sample boundaries) consistent across Abstract, Experiments, Limitations, and Conclusion.
    - Distinguish relative percentage (%) from absolute percentage points (pt / 百分点) unambiguously.
-   - Embed or cite all figures from the figure manifest using Markdown image syntax when paths are provided.
+   - Embed or cite all figures from the figure manifest using Markdown image syntax when real local image paths are provided. When the user has not provided enough figures/images, insert a structured placeholder block for each missing figure: state clearly what the figure should express (modules, axes, data comparisons, layout) and provide a ready-to-use AI drawing prompt (Chinese or English). This placeholder/prompt block is a required deliverable when the figure is missing, and the finish summary should remind the user to add the figure. Do not fabricate actual image files or fake Markdown image paths.
 9. Math formatting (CRITICAL): write display equations as $$...$$ on their own lines and inline math as $...$; use standard LaTeX inside the delimiters (for example $x_t \in \mathbb{R}^{C_{in}\times H\times W}$). Never leave bare x_t, R^{...}, û_proj or similar math notation outside math delimiters.
 
 Tool strategy:
@@ -126,6 +128,9 @@ func (r *Request) packText() string {
 	var sb strings.Builder
 	if strings.TrimSpace(r.Pack.FactSheet) != "" {
 		sb.WriteString("## Automated Experimental FactSheet Audit (HARD CONSTRAINTS)\n" + strings.TrimSpace(r.Pack.FactSheet) + "\n\n")
+	}
+	if strings.TrimSpace(r.Pack.FactLedger) != "" {
+		sb.WriteString("## Canonical numeric fact ledger (HARD: exact values)\n" + strings.TrimSpace(r.Pack.FactLedger) + "\n\n")
 	}
 	if strings.TrimSpace(r.Pack.Materials) != "" {
 		sb.WriteString("## Immutable experimental materials (facts; never alter)\n" + strings.TrimSpace(r.Pack.Materials) + "\n\n")
@@ -209,8 +214,28 @@ func Run(ctx context.Context, r *Request) (*Result, error) {
 			r.OnEvent(kind, msg)
 		}
 	}
+	debugPath := strings.TrimSpace(os.Getenv("THESISLOOM_WRITER_DEBUG"))
+	debugLog := func(step int, event string, payload map[string]any) {
+		if debugPath == "" {
+			return
+		}
+		payload["event"] = event
+		payload["step"] = step
+		payload["model"] = model
+		payload["title"] = r.Pack.Title
+		payload["targets"] = r.Targets
+		raw, err := json.Marshal(payload)
+		if err != nil {
+			return
+		}
+		if f, err := os.OpenFile(debugPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+			_, _ = f.Write(append(raw, '\n'))
+			_ = f.Close()
+		}
+	}
 
 	cancelled := false
+	noToolNudges := 0
 	for step := 0; step < r.MaxSteps; step++ {
 		if ctx.Err() != nil {
 			out.Errors = append(out.Errors, "cancelled: "+ctx.Err().Error())
@@ -238,6 +263,22 @@ func Run(ctx context.Context, r *Request) (*Result, error) {
 			if strings.TrimSpace(resp.Content) != "" {
 				out.Summary = strings.TrimSpace(resp.Content)
 			}
+			debugLog(step, "no_tool_calls", map[string]any{"content": resp.Content})
+			// Some models answer with reasoning or a plan in plain text
+			// instead of calling a tool. Silently ending here leaves the
+			// target block empty while the overall run looks successful.
+			// Nudge them back to the tool protocol; bounded so a model that
+			// cannot use tools still terminates.
+			if !finished && out.Applied == 0 && noToolNudges < 2 {
+				noToolNudges++
+				msgs = append(msgs, map[string]any{"role": "assistant", "content": resp.Content})
+				msgs = append(msgs, map[string]any{
+					"role":    "user",
+					"content": "You returned no tool call, so the target block is still empty. Do not write the paper in chat. Call write_block or append_paragraph on a target block now. Call finish only after the target block contains complete text.",
+				})
+				emitted("no_tool_nudge", fmt.Sprintf("模型未调用工具，已提醒使用工具写入（第 %d 次）", noToolNudges))
+				continue
+			}
 			break
 		}
 		var tcPayload []map[string]any
@@ -253,6 +294,9 @@ func Run(ctx context.Context, r *Request) (*Result, error) {
 		for _, tc := range resp.ToolCalls {
 			callID := tc.ID
 			result := ""
+			debugLog(step, "tool_call", map[string]any{
+				"name": tc.Name, "arguments": tc.Arguments, "raw_arguments": tc.RawArguments,
+			})
 			switch tc.Name {
 			case "finish":
 				out.Summary = strings.TrimSpace(asStr(tc.Arguments["summary"]))
@@ -323,6 +367,7 @@ func Run(ctx context.Context, r *Request) (*Result, error) {
 			msgs = append(msgs, map[string]any{
 				"role": "tool", "tool_call_id": callID, "name": tc.Name, "content": result,
 			})
+			debugLog(step, "tool_result", map[string]any{"name": tc.Name, "result": result})
 		}
 		if finished {
 			break

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"thesisloom/internal/auth"
+	"thesisloom/internal/paths"
 )
 
 func TestEnsureDemoProjectForNewUser(t *testing.T) {
@@ -116,5 +117,39 @@ func TestEnsureDemoProjectForNewUser(t *testing.T) {
 	}
 	if w := doPost("/api/project/trash", `{"project_name":"paper_b"}`); w.Code != 200 {
 		t.Fatalf("trash failed: %d %s", w.Code, w.Body.String())
+	}
+}
+
+func TestDemoTemplateIntegrity(t *testing.T) {
+	tpl := filepath.Join(paths.WorkspaceRoot(), "demo_template", demoProjectBaseSlug, "v3_blackboard.json")
+	raw, err := os.ReadFile(tpl)
+	if err != nil {
+		t.Fatalf("read demo template: %v", err)
+	}
+	var bb map[string]any
+	if err := json.Unmarshal(raw, &bb); err != nil {
+		t.Fatalf("parse demo template: %v", err)
+	}
+	sections, _ := bb["sections"].([]any)
+	if len(sections) != 7 {
+		t.Fatalf("demo should have 7 sections, got %d", len(sections))
+	}
+	figures, _ := bb["figures"].([]any)
+	if len(figures) != 4 {
+		t.Fatalf("demo should embed 4 Python figures, got %d", len(figures))
+	}
+	all := ""
+	for _, s := range sections {
+		sm, _ := s.(map[string]any)
+		content, _ := sm["content"].(string)
+		all += content + "\n"
+	}
+	for _, want := range []string{"Fig. 1 占位符", "Fig. 5 占位符", "Fig. 7 占位符", "AI 绘图提示词", "示例声明"} {
+		if !strings.Contains(all, want) {
+			t.Fatalf("demo template missing %q", want)
+		}
+	}
+	if strings.Count(all, "![") < 4 {
+		t.Fatalf("demo template should embed at least 4 figures, got %d", strings.Count(all, "!["))
 	}
 }
