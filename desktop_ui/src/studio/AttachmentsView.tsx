@@ -331,8 +331,7 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
         <div>
           <h1 className="tsl-page-title">附件库</h1>
           <p className="tsl-page-sub">
-            把参考材料拖进来，系统会解析正文并生成「这份材料能用在哪些章节 / 任务」的定位描述；
-            对话时勾选的附件才会进入本轮上下文。
+            解析参考材料并生成章节定位；开启「本轮启用」的材料会纳入当前对话与审稿上下文。
           </p>
         </div>
         <div className="tsl-page-actions">
@@ -494,19 +493,23 @@ export function AttachmentsView({ model }: { model: StudioModel }) {
           return (
             <section key={a.id} className={`tsl-attach-row ${open ? "is-open" : ""}`}>
               <div className="tsl-attach-rowhead">
-                <label
+                <div
                   className="tsl-attach-toggle"
-                  title={isActive ? "已启用：本轮对话与审稿会自动纳入该材料" : "未启用：勾选后纳入本轮上下文"}
+                  title={isActive ? "已启用：本轮对话与审稿会自动纳入该材料" : "未启用：开启后纳入本轮上下文"}
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <input
-                    type="checkbox"
-                    checked={isActive}
-                    disabled={a.status === "failed"}
-                    onChange={() => void actions.toggleActiveAttachment(a.id)}
-                  />
+                  <label className="tsl-switch">
+                    <input
+                      type="checkbox"
+                      checked={isActive}
+                      disabled={a.status === "failed"}
+                      aria-label={`本轮启用 ${a.name}`}
+                      onChange={() => void actions.toggleActiveAttachment(a.id)}
+                    />
+                    <span />
+                  </label>
                   <span>本轮启用</span>
-                </label>
+                </div>
                 <button className="tsl-attach-name" onClick={() => openItem(a)} title="展开 / 收起详情">
                   <span className="tsl-attach-caret">{open ? "▾" : "▸"}</span>
                   <span className="tsl-attach-filename">{a.name}</span>

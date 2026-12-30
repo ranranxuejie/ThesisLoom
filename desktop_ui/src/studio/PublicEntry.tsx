@@ -3,16 +3,11 @@ import type { ReactNode } from "react";
 import {
   ChartIcon,
   CheckIcon,
-  ChevronDownIcon,
   CloseIcon,
   CodeIcon,
-  FileCheckIcon,
   FileTextIcon,
   GithubIcon,
-  GlobeIcon,
   HelpCircleIcon,
-  LanguagesIcon,
-  ShieldCheckIcon,
 } from "./LoginIcons";
 import { ThesisLoomLogo } from "./ThesisLoomLogo";
 import { APP_REPO_URL } from "./version";
@@ -78,9 +73,8 @@ function ArchitectureDiagram() {
         <div className="tsl-login-chart-card">
           <div className="tsl-login-chart-head">
             <span>
-              <ChartIcon size={13} /> experiment
+              <ChartIcon size={13} /> metrics.csv
             </span>
-            <span className="tsl-login-chart-delta">+4.2%</span>
           </div>
           <svg className="tsl-login-chart" viewBox="0 0 128 38" preserveAspectRatio="none" aria-hidden="true">
             <path d="M2 31 H126 M2 20 H126 M2 9 H126" className="tsl-login-chart-grid" />
@@ -101,8 +95,7 @@ function ArchitectureDiagram() {
       <div className="tsl-login-diagram-col tsl-login-engine">
         <div className="tsl-login-step-pill">01 证据起草</div>
         <div className="tsl-login-engine-node">
-          <span className="tsl-login-engine-halo" aria-hidden="true" />
-          <ThesisLoomLogo variant="transparent" size={54} />
+          <ThesisLoomLogo variant="transparent" size={48} />
         </div>
         <div className="tsl-login-engine-name">ThesisLoom</div>
         <div className="tsl-login-engine-caption">Evidence → Draft</div>
@@ -194,46 +187,12 @@ export function PublicEntry({ children }: { children: ReactNode }) {
 
   return (
     <div className="tsl-login">
-      <div className="tsl-login-bg" aria-hidden="true" />
-
       <header className="tsl-login-nav">
         <div className="tsl-login-brand">
-          <ThesisLoomLogo variant="transparent" size={38} />
+          <ThesisLoomLogo variant="transparent" size={34} />
           <span>ThesisLoom</span>
         </div>
         <nav className="tsl-login-nav-links" aria-label="辅助导航">
-          <details className="tsl-login-lang">
-            <summary className="tsl-login-nav-link" title="当前语言：简体中文" aria-label="语言：简体中文">
-              <GlobeIcon size={15} />
-              <span>简体中文</span>
-              <ChevronDownIcon size={13} className="tsl-login-lang-chevron" />
-            </summary>
-            <div className="tsl-login-lang-menu" role="menu">
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked="true"
-                className="tsl-login-lang-item active"
-                onClick={(e) => {
-                  const details = e.currentTarget.closest("details");
-                  if (details) details.open = false;
-                }}
-              >
-                <span>简体中文</span>
-                <CheckIcon size={13} />
-              </button>
-              <button
-                type="button"
-                role="menuitemradio"
-                aria-checked="false"
-                disabled
-                className="tsl-login-lang-item"
-              >
-                <span>English</span>
-                <span>即将开放</span>
-              </button>
-            </div>
-          </details>
           <button type="button" className="tsl-login-nav-link" aria-label="帮助中心" onClick={() => setHelpOpen(true)}>
             <HelpCircleIcon size={15} />
             <span>帮助中心</span>
@@ -253,46 +212,29 @@ export function PublicEntry({ children }: { children: ReactNode }) {
 
       <main className="tsl-login-main">
         <section className="tsl-login-left">
-          <div className="tsl-login-eyebrow">
-            <span className="tsl-login-eyebrow-dash" aria-hidden="true" />
-            AI PAPER WORKBENCH / 科研论文工作台
-          </div>
+          <div className="tsl-login-eyebrow">科研论文协作工作台</div>
           <h1 className="tsl-login-title">
             <span className="tsl-login-title-line">把实验证据，</span>
             <span className="tsl-login-title-line">写成可投稿的论文。</span>
           </h1>
           <p className="tsl-login-lede">
-            ThesisLoom 把代码、数据与文献编织成一条可验证的写作流程：从证据起草、双语修订，到审稿核查与期刊交付。
+            把代码、实验数据与参考文献纳入同一工作流：从证据起草、双语划词修订，到审稿核查与期刊交付。
           </p>
-          <ul className="tsl-login-tags" aria-label="核心能力">
-            <li>
-              <ShieldCheckIcon size={15} /> 证据溯源
-            </li>
-            <li>
-              <LanguagesIcon size={15} /> 中英对照
-            </li>
-            <li>
-              <FileCheckIcon size={15} /> 审稿与导出
-            </li>
-          </ul>
 
           <ArchitectureDiagram />
 
           <div className="tsl-login-features">
-            <article className="tsl-login-feature tsl-login-feature-a">
-              <span className="tsl-login-feature-badge">A</span>
+            <article className="tsl-login-feature">
               <h3>从证据起草</h3>
               <p>导入代码、数据与文献，生成可溯源的结构化初稿。</p>
             </article>
-            <article className="tsl-login-feature tsl-login-feature-b">
-              <span className="tsl-login-feature-badge">B</span>
+            <article className="tsl-login-feature">
               <h3>边读边改</h3>
-              <p>中英对照、划词批注与逐条 Diff，让每一处修改都可审阅。</p>
+              <p>中英对照、划词批注与逐条 Diff，每处改动皆可审阅。</p>
             </article>
-            <article className="tsl-login-feature tsl-login-feature-c">
-              <span className="tsl-login-feature-badge">C</span>
+            <article className="tsl-login-feature">
               <h3>按期刊交付</h3>
-              <p>期刊模板、引用核验与 Word / LaTeX / PDF 导出。</p>
+              <p>期刊模板、引用核验与 Markdown / Word / LaTeX 导出。</p>
             </article>
           </div>
         </section>
@@ -300,20 +242,12 @@ export function PublicEntry({ children }: { children: ReactNode }) {
         <aside className="tsl-login-right" aria-label="登录或注册 ThesisLoom">
           {children}
           <div className="tsl-login-foot-links">
-            <a href={`${APP_REPO_URL}/blob/master/README.md`} target="_blank" rel="noreferrer noopener">
-              隐私政策
-            </a>
-            <span aria-hidden="true">·</span>
-            <a href={`${APP_REPO_URL}/blob/master/README.md`} target="_blank" rel="noreferrer noopener">
-              服务条款
-            </a>
-            <span aria-hidden="true">·</span>
             <a href={`${APP_REPO_URL}/tree/master/docs`} target="_blank" rel="noreferrer noopener">
-              文档指南
+              使用文档
             </a>
             <span aria-hidden="true">·</span>
             <a href={`${APP_REPO_URL}/issues`} target="_blank" rel="noreferrer noopener">
-              学术支持声明
+              问题反馈
             </a>
           </div>
         </aside>

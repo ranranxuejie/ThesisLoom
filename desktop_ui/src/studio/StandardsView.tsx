@@ -279,9 +279,8 @@ export function StandardsView({ model }: { model: StudioModel }) {
         <div>
           <h1 className="tsl-page-title">写作规范</h1>
           <p className="tsl-page-sub">
-            按写作阶段分类的规范库。AI 会按当前任务选择相关类别注入，不必每轮塞入全部提示词。
-            当前已启用 <strong>{enabled.length}</strong> / {standards.length} 条，约{" "}
-            <strong>{usedBudget.toLocaleString("en-US")}</strong> / {maxBudget.toLocaleString("en-US")} tokens（{budgetPct}%）。
+            按写作阶段按需注入 · 已启用 <strong className="tsl-mono">{enabled.length}/{standards.length}</strong> 条 · 约{" "}
+            <strong className="tsl-mono">{usedBudget.toLocaleString("en-US")}</strong> / {maxBudget.toLocaleString("en-US")} tokens（{budgetPct}%）
           </p>
         </div>
         <div className="tsl-page-actions">
@@ -330,9 +329,6 @@ export function StandardsView({ model }: { model: StudioModel }) {
                 {bulkBusy ? "启用中…" : "全部启用"}
               </button>
             )}
-            <span className="tsl-muted" style={{ marginLeft: "auto", fontSize: 12 }}>
-              已启用 {enabled.length} / {standards.length} 条
-            </span>
           </div>
 
           <div className="tsl-standards-layout">

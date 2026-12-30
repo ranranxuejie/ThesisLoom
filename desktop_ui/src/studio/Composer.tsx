@@ -372,8 +372,8 @@ export function Composer(props: ComposerProps) {
           placeholder={
             placeholder ||
             (running
-              ? "运行中：Enter 插话（下一步生效），Ctrl/⌘+Enter 排队到下一轮…"
-              : "描述要写的内容或要改的问题；可直接把参考文件拖进来，或用 / 触发命令…")
+              ? "运行中：Enter 插话，Ctrl/⌘+Enter 排队…"
+              : "输入写作要求、拖入参考材料，或键入 / 选择命令…")
           }
           onChange={(e) => onDraftChange(e.target.value)}
           onPaste={(e) => {

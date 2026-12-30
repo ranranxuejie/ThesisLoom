@@ -150,23 +150,17 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
   return (
     <div
       style={{
-        borderRadius: 16,
-        border: "1px solid var(--border)",
+        borderRadius: 8,
+        border: "1px solid var(--border-strong)",
         background: "var(--bg-surface)",
-        boxShadow: "var(--shadow-md)",
-        padding: "14px 16px 12px",
+        padding: "12px 14px 10px",
         display: "flex",
         flexDirection: "column",
         gap: 6,
       }}
     >
       {/* Header: Question title + < step of total > */}
-      <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, fontSize: 11.5, fontWeight: 600, color: "var(--text-2)" }}>
-        <span style={{ color: "var(--accent)", fontSize: 10 }} aria-hidden="true">◆</span>
-        <span>需要你的选择</span>
-        <span style={{ fontWeight: 400, color: "var(--text-3)" }}>· 你的选择会直接作为指令交给 Thesis Architect</span>
-      </div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 6 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, paddingBottom: 4 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           <strong style={{ fontSize: 13.5, fontWeight: 600, color: "var(--text-1)" }}>{q.title}</strong>
           {q.type === "multi" && (
@@ -219,8 +213,8 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
                 alignItems: "center",
                 justifyContent: "space-between",
                 gap: 10,
-                padding: "9px 12px",
-                borderRadius: 10,
+                padding: "8px 10px",
+                borderRadius: 6,
                 cursor: busy ? "wait" : "pointer",
                 background: isSelected || isFocused ? "var(--overlay-selected)" : "transparent",
                 color: "var(--text-1)",
@@ -282,8 +276,8 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
             display: "flex",
             alignItems: "center",
             gap: 10,
-            padding: "8px 12px",
-            borderRadius: 10,
+            padding: "7px 10px",
+            borderRadius: 6,
             background: focusedRow === opts.length ? "var(--overlay-selected)" : "transparent",
           }}
         >
@@ -327,10 +321,10 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
             className="tsl-btn primary"
             disabled={busy !== "" || !hasAnswer}
             onClick={() => void handleSubmit()}
-            style={{ borderRadius: 999, padding: "6px 16px", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 6 }}
+            style={{ borderRadius: 6, padding: "5px 14px", fontSize: 12.5, display: "inline-flex", alignItems: "center", gap: 6 }}
           >
             {busy === "submit" && <span className="tsl-spinner sm" />}
-            <span>{busy === "submit" ? "提交中…" : "确认选择 ↵"}</span>
+            <span>{busy === "submit" ? "提交中…" : "确认 ↵"}</span>
           </button>
         ) : (
           <button
@@ -338,7 +332,7 @@ export function ClarificationCard({ project, request, runtime, onSubmitted, onTo
             className="tsl-btn primary"
             disabled={busy !== "" || !hasAnswer}
             onClick={() => { setStep((s) => Math.min(questions.length - 1, s + 1)); setFocusedRow(-1); setInfoTip(""); }}
-            style={{ borderRadius: 999, padding: "6px 16px", fontSize: 13 }}
+            style={{ borderRadius: 6, padding: "5px 14px", fontSize: 12.5 }}
           >
             下一题 ↵
           </button>

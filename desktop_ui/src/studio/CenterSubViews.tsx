@@ -139,15 +139,19 @@ export function EvidenceView({ bb, onRefresh, onToast }: EvidenceProps) {
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10, flexWrap: "wrap" }}>
           <div>
             <strong style={{ fontSize: 13 }}>
-              证据与参考文献库（{cards.length} 篇文献 · {claims.length} 条声明 · {evidences.length} 条绑定证据）
+              证据与参考文献库
             </strong>
-            <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-              <span
-                className="tsl-chip ok"
-                title="仅表示引用标识能匹配到文献库条目，或数值能在材料中找到；不代表语义蕴含已核验。"
-              >
-                已绑定来源 {boundCount}
-              </span>
+            <div style={{ display: "flex", gap: 6, marginTop: 6, flexWrap: "wrap", alignItems: "center" }}>
+              <span className="tsl-chip mono">{cards.length} 篇文献</span>
+              <span className="tsl-chip mono">{claims.length} 条声明</span>
+              {boundCount > 0 && (
+                <span
+                  className="tsl-chip ok"
+                  title="仅表示引用标识能匹配到文献库条目，或数值能在材料中找到；不代表语义蕴含已核验。"
+                >
+                  已绑定来源 {boundCount}
+                </span>
+              )}
               {unresolvedCount > 0 && <span className="tsl-chip warn">未找到来源 {unresolvedCount}</span>}
               {uncheckedCount > 0 && <span className="tsl-chip">未检查 {uncheckedCount}</span>}
             </div>
@@ -441,17 +445,11 @@ export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView, readi
           {stableFormats.length === 0 && (
             <span className="tsl-chip warn">先完成正文，再导出稳定格式</span>
           )}
-          {unavailableFormats.map((f) => (
-            <span
-              key={f.id}
-              className="tsl-btn"
-              aria-disabled="true"
-              title={f.note}
-              style={{ opacity: 0.55, cursor: "not-allowed" }}
-            >
-              {f.label} · 暂不可用
+          {unavailableFormats.length > 0 && (
+            <span className="studio-muted" style={{ fontSize: 12 }} title={unavailableFormats.map((f) => f.note).filter(Boolean).join("；")}>
+              {unavailableFormats.map((f) => f.label).join(" / ")} 暂不可用
             </span>
-          ))}
+          )}
         </div>
 
         {exportState?.blockers?.length ? (

@@ -51,21 +51,17 @@ export function AboutView({ model }: { model: StudioModel }) {
     <div className="tsl-page tsl-about">
       <header className="tsl-about-hero">
         <div className="tsl-about-hero-main">
-          <div className="tsl-about-eyebrow">
-            <span>ABOUT</span>
-            <i className="tsl-about-eyebrow-line" aria-hidden="true" />
-          </div>
           <div className="tsl-about-brandline">
-            <BrandLogo size={36} className="tsl-about-logo" />
+            <BrandLogo size={34} className="tsl-about-logo" />
             <span className="tsl-about-wordmark">ThesisLoom</span>
           </div>
           <h1 className="tsl-about-headline">把论文写作，变成一条可验证的工程流程。</h1>
           <p className="tsl-about-lead">
-            ThesisLoom 是一个 AI 原生的全流程科研论文协作工作台。它把材料解析、文献检索、分节写作、双语对照、划词批注、同行审稿、引用核验、科研绘图与期刊导出放进同一个可观察、可追溯的工作流。
+            把材料解析、文献检索、分节写作、双语对照、划词批注、同行审稿、引用核验与期刊导出放进同一个可观察、可追溯的工作台。
           </p>
         </div>
         <div className="tsl-about-release" aria-label={`当前版本 ${APP_VERSION_LABEL}`}>
-          <span className="tsl-about-release-kicker">CURRENT RELEASE</span>
+          <span className="tsl-about-release-kicker">当前版本</span>
           <strong className="tsl-about-release-version">{APP_VERSION_LABEL}</strong>
           <span className="tsl-about-release-date">发布于 {APP_RELEASE_DATE}</span>
         </div>
@@ -73,9 +69,9 @@ export function AboutView({ model }: { model: StudioModel }) {
 
       <div className="tsl-about-grid">
         <section className="tsl-about-panel tsl-about-story">
-          <div className="tsl-about-section-label">WHAT IT IS</div>
+          <div className="tsl-about-section-label">工作方式</div>
           <p className="tsl-about-copy">
-            从代码、实验数据和文献出发，ThesisLoom 把科研写作拆成可以被检查、被审阅、被复用的步骤。你始终知道材料来自哪里、哪条主张还没有证据、下一步该交给谁。
+            从代码、实验数据和文献出发，把科研写作拆成可以被检查、被审阅、被复用的步骤。每条主张、每处修改与每次引用都留有记录。
           </p>
           <div className="tsl-about-principles">
             {PRINCIPLES.map((item) => (
@@ -92,7 +88,7 @@ export function AboutView({ model }: { model: StudioModel }) {
 
         <aside className="tsl-about-side">
           <section className="tsl-about-panel tsl-about-info">
-            <div className="tsl-about-section-label">COLOPHON</div>
+            <div className="tsl-about-section-label">版本信息</div>
             <dl className="tsl-about-facts">
               <div>
                 <dt>当前版本</dt>
@@ -100,7 +96,7 @@ export function AboutView({ model }: { model: StudioModel }) {
               </div>
               <div>
                 <dt>运行形态</dt>
-                <dd>Windows 桌面端 · Web 工作台</dd>
+                <dd>桌面端 · Web 工作台</dd>
               </div>
               <div>
                 <dt>开发者</dt>
@@ -110,7 +106,7 @@ export function AboutView({ model }: { model: StudioModel }) {
           </section>
 
           <section className="tsl-about-panel tsl-about-source">
-            <div className="tsl-about-section-label">SOURCE CODE</div>
+            <div className="tsl-about-section-label">源代码</div>
             <a
               className="tsl-about-repo"
               href={APP_REPO_URL}

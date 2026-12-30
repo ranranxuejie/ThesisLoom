@@ -242,14 +242,15 @@ export function MetadataTemplatePanel({
       <div className="studio-card tsl-export-form" style={{ gap: 14 }}>
         <div className="tsl-export-form-head">
           <div>
-            <div className="tsl-export-kicker">PRE-EXPORT CHECK</div>
             <strong className="tsl-export-title">导出前关键信息核查</strong>
-            <p className="tsl-export-sub">
-              直接点击字段修改；作者、机构与关键词支持随时添加、删除。修改后点击“保存并更新核查”。
-            </p>
           </div>
           <div className="tsl-export-actions">
-            <button className="tsl-btn primary" disabled={savingMeta} onClick={() => void handleSaveMeta()}>
+            {onOpenView && (
+              <button type="button" className="tsl-btn ghost" onClick={() => onOpenView("canvas")}>
+                去画布编辑标题与摘要
+              </button>
+            )}
+            <button className="tsl-btn" disabled={savingMeta} onClick={() => void handleSaveMeta()}>
               {savingMeta ? "保存中…" : "保存并更新核查"}
             </button>
           </div>
@@ -300,15 +301,6 @@ export function MetadataTemplatePanel({
             </div>
           </div>
         </div>
-
-        {onOpenView && (
-          <div className="tsl-export-canvas-hint">
-            <span>论文标题与摘要正文在论文画布中编辑；作者、机构、关键词和声明可直接在下方填写。</span>
-            <button type="button" className="tsl-btn ghost" onClick={() => onOpenView("canvas")}>
-              去论文画布修改标题与摘要
-            </button>
-          </div>
-        )}
 
         <div className="tsl-export-form-body">
           <section className="tsl-export-section">

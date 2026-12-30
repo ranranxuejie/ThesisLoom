@@ -714,12 +714,6 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
               </div>
             </div>
           )}
-
-          {pendingClarification && (
-            <div className="tsl-muted" style={{ fontSize: 12.5, padding: "4px 2px 8px" }}>
-              正在询问问题
-            </div>
-          )}
         </div>
       </div>
 
@@ -742,7 +736,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
       )}
 
       {pendingClarification && (
-        <div style={{ padding: "0 18px 10px" }}>
+        <div className="tsl-chat-clarify-wrap">
           <ClarificationCard
             project={current}
             request={pendingClarification}

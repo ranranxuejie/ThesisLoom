@@ -178,8 +178,12 @@ html {
 .tsl-side-kpis {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 0;
   margin-bottom: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--tsl-radius);
+  background: var(--bg-surface);
+  overflow: hidden;
 }
 
 .tsl-kpi {
@@ -187,22 +191,26 @@ html {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 8px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--tsl-radius-sm);
-  background: var(--bg-surface);
+  padding: 8px 9px;
+  border: none;
+  border-radius: 0;
+  background: transparent;
   cursor: default;
   font-family: inherit;
   color: inherit;
   text-align: left;
 }
 
+.tsl-kpi + .tsl-kpi {
+  border-left: 1px solid var(--border);
+}
+
 button.tsl-kpi {
   cursor: pointer;
 }
 
-.tsl-kpi:hover {
-  border-color: var(--border-strong);
+button.tsl-kpi:hover {
+  background-image: linear-gradient(var(--overlay-hover), var(--overlay-hover));
 }
 
 .tsl-kpi-value {
@@ -256,6 +264,7 @@ button.tsl-kpi {
 .tsl-page {
   height: 100%;
   overflow: auto;
+  scrollbar-gutter: stable;
   padding: 20px 26px 40px;
   background: var(--bg-canvas);
 }
@@ -315,20 +324,28 @@ button.tsl-kpi {
 }
 
 .tsl-tab {
-  padding: 6px 12px;
+  padding: 5px 11px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--tsl-radius-sm);
   background: var(--bg-surface);
   color: var(--text-2);
   font-family: inherit;
   font-size: var(--tsl-fs-sm);
+  font-weight: 500;
   cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.tsl-tab:hover:not(.active) {
+  color: var(--text-1);
+  border-color: var(--border-strong);
 }
 
 .tsl-tab.active {
   background: var(--text-1);
   color: var(--ink-inverse);
   border-color: var(--text-1);
+  font-weight: 600;
 }
 
 /* ---------------------------------------------------------------- 写作规范 */
@@ -439,10 +456,11 @@ button.tsl-kpi {
   top: 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   max-height: calc(100vh - 140px);
   overflow-y: auto;
-  padding: 6px;
+  scrollbar-gutter: stable;
+  padding: 4px;
   border: 1px solid var(--border);
   border-radius: var(--tsl-radius);
   background: var(--bg-surface);
@@ -1696,8 +1714,7 @@ button.tsl-kpi {
 }
 
 .tsl-attach-row.is-open {
-  border-color: var(--text-1);
-  box-shadow: var(--shadow-sm);
+  border-color: var(--border-strong);
 }
 
 .tsl-attach-rowhead {
@@ -1752,6 +1769,17 @@ button.tsl-kpi {
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+}
+
+.tsl-attach-rowactions .tsl-btn.danger {
+  border-color: transparent;
+  color: var(--text-2);
+}
+
+.tsl-attach-rowactions .tsl-btn.danger:hover:not(:disabled),
+.tsl-attach-rowactions .tsl-btn.danger:focus-visible {
+  border-color: var(--danger);
+  color: var(--danger-ink);
 }
 
 .tsl-attach-detail {
@@ -2222,17 +2250,12 @@ button.tsl-kpi {
 .tsl-attach-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 11.5px;
   color: var(--text-2);
   cursor: pointer;
   flex-shrink: 0;
-  padding: 2px 6px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--bg-surface);
 }
-.tsl-attach-toggle input { cursor: pointer; }
 
 .tsl-modelpop-truth {
   display: flex;

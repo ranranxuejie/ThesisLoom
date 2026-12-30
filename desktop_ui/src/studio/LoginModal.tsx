@@ -2,17 +2,13 @@ import { useEffect, useState } from "react";
 import { authLogin, authRegister } from "./api";
 import {
   ArrowRightIcon,
-  BuildingIcon,
   EyeIcon,
   EyeOffIcon,
-  GithubIcon,
   InfoIcon,
   LockIcon,
   UserIcon,
 } from "./LoginIcons";
-import { ThesisLoomLogo } from "./ThesisLoomLogo";
 import { PublicEntry } from "./PublicEntry";
-import { APP_REPO_URL } from "./version";
 
 const REMEMBER_KEY = "thesisloom:remember-username";
 
@@ -77,17 +73,8 @@ export function LoginModal({ onSuccess }: { onSuccess: (username: string, isAdmi
   return (
     <PublicEntry>
       <div className="tsl-login-card">
-      <div className="tsl-login-card-head">
-        <div className="tsl-login-card-brand">
-          <ThesisLoomLogo variant="solid" size={38} />
-          <span>ThesisLoom</span>
-        </div>
-        <span className="tsl-login-card-kicker">WEB WORKBENCH</span>
-      </div>
-
       <div className="tsl-login-card-title">
-        <h2>{isLogin ? "登录工作台" : "创建工作台账号"}</h2>
-        <p>{isLogin ? "欢迎回来，开启您的学术写作之旅" : "创建您的科研工作台账号，从证据开始协作。"}</p>
+        <h2>{isLogin ? "登录工作台" : "创建账号"}</h2>
       </div>
 
       <div className="tsl-login-segmented" role="tablist" aria-label="登录或注册">
@@ -136,15 +123,6 @@ export function LoginModal({ onSuccess }: { onSuccess: (username: string, isAdmi
         <div className="tsl-login-field">
           <div className="tsl-login-label-row">
             <span className="tsl-login-label">密码</span>
-            {isLogin && (
-              <button
-                type="button"
-                className="tsl-login-forgot"
-                onClick={() => setErr("密码重置请联系管理员，或使用机构账号登录。")}
-              >
-                忘记密码?
-              </button>
-            )}
           </div>
           <div className="tsl-login-input-wrap">
             <LockIcon size={17} className="tsl-login-input-icon" />
@@ -189,41 +167,15 @@ export function LoginModal({ onSuccess }: { onSuccess: (username: string, isAdmi
 
         <button type="submit" className="tsl-login-submit" disabled={busy}>
           {busy && <span className="tsl-login-spinner" />}
-          <span>{busy ? "处理中…" : isLogin ? "登录并进入工作台" : "注册并进入工作台"}</span>
-          {!busy && <ArrowRightIcon size={17} />}
+          <span>{busy ? "处理中…" : isLogin ? "进入工作台" : "注册并进入"}</span>
+          {!busy && <ArrowRightIcon size={16} />}
         </button>
       </form>
 
-      <div className="tsl-login-divider">
-        <span>或通过学术机构账号登录</span>
-      </div>
-
-      <div className="tsl-login-sso">
-        <button
-          type="button"
-          className="tsl-login-sso-btn"
-          title="机构 SSO 即将开放"
-          onClick={() => setErr("机构 SSO 即将开放，请先使用用户名密码登录。")}
-        >
-          <BuildingIcon size={18} />
-          <span>机构 SSO</span>
-        </button>
-        <a
-          className="tsl-login-sso-btn"
-          href={APP_REPO_URL}
-          target="_blank"
-          rel="noreferrer noopener"
-          title="打开 ThesisLoom GitHub 仓库"
-        >
-          <GithubIcon size={18} />
-          <span>GitHub</span>
-        </a>
-      </div>
-
       <div className="tsl-login-byok">
-        <InfoIcon size={16} className="tsl-login-byok-icon" />
+        <InfoIcon size={15} className="tsl-login-byok-icon" />
         <p>
-          <strong>BYOK 隐私模式</strong>：在浏览器本地配置自己的模型 API Key。新账号会自动获得一份只读示例项目，可复制为我的项目后编辑。
+          <strong>BYOK 本地密钥</strong>：模型 API Key 仅存浏览器本地；新账号附带一份可复制的示例论文。
         </p>
       </div>
       </div>

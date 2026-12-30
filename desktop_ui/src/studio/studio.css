@@ -10,7 +10,7 @@
   --tsl-console-w: 344px;
   --tsl-topbar-h: 48px;
   --tsl-status-h: 26px;
-  --tsl-radius: 9px;
+  --tsl-radius: 8px;
   --tsl-radius-sm: 6px;
   --tsl-gap: 10px;
 
@@ -405,6 +405,7 @@ body,
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
 }
 
 .tsl-card {
@@ -1128,6 +1129,7 @@ body,
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 12px;
   display: flex;
   flex-direction: column;

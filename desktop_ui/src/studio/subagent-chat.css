@@ -8,24 +8,25 @@
   padding: 3px 0;
   border: none;
   background: transparent;
-  color: var(--accent);
+  color: var(--text-2);
   font: inherit;
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
 }
 
 .tsl-agent-open:hover {
+  color: var(--text-1);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
 
 .tsl-subagent-event {
   margin: 10px 0 6px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--tsl-radius);
   background: var(--bg-surface);
 }
 
@@ -116,10 +117,15 @@
 }
 
 .tsl-subagent-event-arrow {
-  color: var(--accent);
-  font-size: 10px;
-  font-weight: 600;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 500;
   white-space: nowrap;
+  transition: color 120ms ease;
+}
+
+.tsl-subagent-event-item:hover .tsl-subagent-event-arrow {
+  color: var(--text-1);
 }
 
 .tsl-subagent-event-more {
@@ -148,7 +154,7 @@
   max-height: min(760px, 86vh);
   overflow: hidden;
   border: 1px solid var(--border-strong);
-  border-radius: 16px;
+  border-radius: 10px;
   background: var(--bg-surface);
   box-shadow: var(--shadow-md);
   animation: tsl-subchat-in 180ms var(--tsl-ease-out, cubic-bezier(0.22, 1, 0.36, 1)) both;
@@ -253,6 +259,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -309,7 +316,7 @@
 .tsl-subchat-bubble {
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: 8px;
   background: var(--bg-surface);
   color: var(--text-1);
   font-size: 13px;
@@ -322,7 +329,7 @@
 }
 
 .tsl-subchat-msg.is-subagent .tsl-subchat-bubble {
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--border-strong);
 }
 
 .tsl-subchat-text {

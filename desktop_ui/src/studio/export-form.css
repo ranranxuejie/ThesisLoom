@@ -2,6 +2,7 @@
 
 .tsl-export-form {
   gap: 14px;
+  container-type: inline-size;
 }
 
 .tsl-export-form-head {
@@ -47,10 +48,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 18px;
-  padding: 11px 13px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-elevated);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: transparent;
 }
 
 .tsl-export-check-item {
@@ -182,21 +183,22 @@
   gap: 10px;
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-elevated);
+  border-radius: 8px;
+  background: var(--bg-canvas);
 }
 
 .tsl-export-row-index {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
   margin-bottom: 4px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: 6px;
   color: var(--text-2);
   font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 10px;
 }
 
@@ -231,8 +233,8 @@
   align-items: end;
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg-elevated);
+  border-radius: 8px;
+  background: var(--bg-canvas);
 }
 
 .tsl-export-keyword-list {
@@ -271,6 +273,21 @@
   color: var(--text-2);
   font-size: 12px;
   line-height: 1.5;
+}
+
+@container (max-width: 780px) {
+  .tsl-export-author-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tsl-export-affiliation-row {
+    grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .tsl-export-affiliation-row .tsl-export-remove {
+    grid-column: 3;
+    justify-self: end;
+  }
 }
 
 @media (max-width: 1180px) {
