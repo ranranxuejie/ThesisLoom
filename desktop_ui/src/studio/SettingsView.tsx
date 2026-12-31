@@ -258,10 +258,22 @@ export function SettingsView({ model }: { model: StudioModel }) {
           <div className="tsl-settings-2col">
             <Field label="主题">
               <div className="tsl-settings-row">
-                <button className={`tsl-btn ${theme === "mono-light" ? "primary" : ""}`} onClick={() => theme !== "mono-light" && onToggleTheme()}>
+                <button
+                  className={`tsl-btn ${(model.themePref ?? theme) === "system" ? "primary" : ""}`}
+                  onClick={() => model.onSetThemePref?.("system")}
+                >
+                  跟随系统
+                </button>
+                <button
+                  className={`tsl-btn ${(model.themePref ?? theme) === "mono-light" ? "primary" : ""}`}
+                  onClick={() => (model.onSetThemePref ? model.onSetThemePref("mono-light") : theme !== "mono-light" && onToggleTheme())}
+                >
                   浅色
                 </button>
-                <button className={`tsl-btn ${theme === "mono-dark" ? "primary" : ""}`} onClick={() => theme !== "mono-dark" && onToggleTheme()}>
+                <button
+                  className={`tsl-btn ${(model.themePref ?? theme) === "mono-dark" ? "primary" : ""}`}
+                  onClick={() => (model.onSetThemePref ? model.onSetThemePref("mono-dark") : theme !== "mono-dark" && onToggleTheme())}
+                >
                   深色
                 </button>
               </div>

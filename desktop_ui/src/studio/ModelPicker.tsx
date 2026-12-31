@@ -12,6 +12,13 @@ import {
   type ModelProfile,
 } from "./api";
 import type { ModelRouting, ModelRoutingPayload, ModelUsage, RuntimeModelSettings } from "./types";
+import {
+  loadMeetingPool,
+  makePoolId,
+  removeMeetingPoolEntry,
+  toggleMeetingPoolEntry,
+  type MeetingModelEntry,
+} from "./meetingPool";
 
 export interface ModelPickerProps {
   project: string;
@@ -168,6 +175,7 @@ export function ModelPicker({
   const [reviewer, setReviewer] = useState(runtime.reviewer_model || "");
   const [fast, setFast] = useState(runtime.fast_model || "");
   const [models, setModels] = useState<string[]>([]);
+  const [meetingPool, setMeetingPool] = useState<MeetingModelEntry[]>(() => loadMeetingPool());
   const [usageRows, setUsageRows] = useState<ModelUsage[]>(usage || []);
   const [err, setErr] = useState("");
   const [status, setStatus] = useState("");
@@ -942,6 +950,77 @@ export function ModelPicker({
               规划 {planner.calls} 次 / {fmtTokens(planner.tokens)} tok · 执行 {executor.calls} 次 /{" "}
               {fmtTokens(executor.tokens)} tok
             </div>
+
+            <details className="tsl-modelpop-row" open={models.length > 0 || meetingPool.length > 0}>
+              <summary className="tsl-modelpop-label" style={{ cursor: "pointer", userSelect: "none" }}>
+                多模型会议候选池（已选 {meetingPool.length} 个 · 支持跨配置多选）
+              </summary>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
+                {models.length > 0 ? (
+                  <div>
+                    <div className="tsl-modelpop-note" style={{ marginBottom: 6 }}>
+                      点击下方已拉取模型，加入或移出当前端点的会议候选池：
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 5, maxHeight: 132, overflowY: "auto" }}>
+                      {models.map((m) => {
+                        const bu = provider === "deepseek" ? DEEPSEEK_BASE_URL : trimUrl(baseUrl);
+                        const id = makePoolId(bu, m);
+                        const inPool = meetingPool.some((x) => x.id === id);
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            className={`tsl-btn ${inPool ? "primary" : ""}`}
+                            style={{ padding: "3px 8px", fontSize: 11.5 }}
+                            onClick={() => {
+                              if (apiKey.trim()) {
+                                saveLocalProfileKey(trimUrl(bu), apiKey.trim());
+                                if (profileId) saveLocalProfileKey(profileId, apiKey.trim());
+                              }
+                              const next = toggleMeetingPoolEntry({
+                                id,
+                                label: `${m} (${name.trim() || (provider === "deepseek" ? "DeepSeek" : "OpenAI兼容")})`,
+                                profileId: profileId || undefined,
+                                profileName: name.trim() || (provider === "deepseek" ? "DeepSeek" : "OpenAI兼容"),
+                                provider: provider === "deepseek" ? "deepseek" : "base_url",
+                                base_url: bu,
+                                model: m,
+                              });
+                              setMeetingPool(next);
+                            }}
+                          >
+                            {inPool ? `✓ ${m}` : `＋ ${m}`}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="tsl-modelpop-note">
+                    先点下方「拉取模型列表」，即可在此勾选多个可用模型（可切换不同已保存配置继续添加）；在对话中用 /meeting 即可召集开会。
+                  </div>
+                )}
+
+                {meetingPool.length > 0 && (
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 5, paddingTop: 6, borderTop: "1px solid var(--border)" }}>
+                    {meetingPool.map((item) => (
+                      <span key={item.id} className="tsl-chip" style={{ gap: 5 }}>
+                        <span>{item.model}</span>
+                        <span style={{ opacity: 0.7 }}>· {item.profileName}</span>
+                        <button
+                          type="button"
+                          aria-label={`移出 ${item.model}`}
+                          style={{ border: "none", background: "transparent", color: "inherit", cursor: "pointer", padding: 0, fontSize: 11 }}
+                          onClick={() => setMeetingPool(removeMeetingPoolEntry(item.id))}
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </details>
 
             {err && <div className="tsl-modelpop-err">{err}</div>}
             {!err && status && <div className="tsl-modelpop-ok">{status}</div>}

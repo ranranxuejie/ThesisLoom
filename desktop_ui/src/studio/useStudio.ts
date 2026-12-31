@@ -318,22 +318,37 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
             ...s,
             text: "",
             thinking: "",
-            activity: "正在理解需求并规划…",
+            activity: String(d.activity || "正在理解需求并规划…"),
             pendingUser: s.pendingUser || String(ev.message || ""),
             startedAt: s.startedAt || Date.now(),
+            lastEventAt: Date.now(),
           }));
           setLiveToolCalls([]);
           break;
         case "chat_started":
           setRunning(true);
-          setStreaming((s) => ({ ...s, text: "", thinking: "", activity: "正在规划与检索…", startedAt: s.startedAt || Date.now() }));
+          setStreaming((s) => ({
+            ...s,
+            text: "",
+            thinking: "",
+            activity: "正在规划与检索…",
+            startedAt: s.startedAt || Date.now(),
+            lastEventAt: Date.now(),
+          }));
           setLiveToolCalls([]);
           break;
         case "chat_delta":
-          setStreaming((s) => ({ ...s, text: s.text + String(d.delta || ""), activity: "" }));
+        case "text_delta":
+          setStreaming((s) => ({ ...s, text: s.text + String(d.delta || ""), activity: "", lastEventAt: Date.now() }));
           break;
         case "thinking":
-          setStreaming((s) => ({ ...s, thinking: s.thinking + String(d.delta || "") }));
+        case "thinking_delta":
+          setStreaming((s) => ({
+            ...s,
+            thinking: s.thinking + String(d.delta || ""),
+            activity: s.activity || "模型正在思考…",
+            lastEventAt: Date.now(),
+          }));
           break;
         case "tool_call_started": {
           const rec: ToolCallRecord = {
@@ -347,7 +362,7 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
             started_at: ev.timestamp,
           };
           setLiveToolCalls((prev) => upsertById(prev, rec));
-          setStreaming((s) => ({ ...s, activity: `调用 ${rec.tool}` }));
+          setStreaming((s) => ({ ...s, activity: `调用 ${rec.tool}`, lastEventAt: Date.now() }));
           break;
         }
         case "tool_call_finished": {
@@ -367,21 +382,27 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
                 : c,
             ),
           );
-          setStreaming((s) => ({ ...s, activity: "" }));
+          setStreaming((s) => ({ ...s, activity: "", lastEventAt: Date.now() }));
           break;
         }
         case "tool_call":
-          setStreaming((s) => ({ ...s, activity: String(ev.message || "执行中…") }));
+          setStreaming((s) => ({ ...s, activity: String(ev.message || "执行中…"), lastEventAt: Date.now() }));
           break;
         case "retry":
           setHarness((h) => ({ ...h, total_retries: h.total_retries + 1 }));
-          setStreaming((s) => ({ ...s, activity: `重试 ${String(d.scope || "llm")} (第 ${String(d.attempt || 1)} 次)` }));
+          setStreaming((s) => ({
+            ...s,
+            activity: `重试 ${String(d.scope || "llm")} (第 ${String(d.attempt || 1)} 次)`,
+            lastEventAt: Date.now(),
+          }));
           break;
         case "plan_update":
           if (Array.isArray(d.plan)) setPlan(d.plan as PlanStep[]);
+          setStreaming((s) => (s.startedAt ? { ...s, lastEventAt: Date.now() } : s));
           break;
         case "subagent_update":
           if (d.subagent) setSubagents((prev) => upsertById(prev, d.subagent as SubagentState));
+          setStreaming((s) => (s.startedAt ? { ...s, lastEventAt: Date.now() } : s));
           break;
         case "context_update":
           if (d.context) setContext(d.context as ContextMetrics);
@@ -418,7 +439,11 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
           break;
         case "worker_status":
         case "task_update":
-          setStreaming((s) => (s.activity ? s : { ...s, activity: String(ev.message || "执行中…") }));
+          setStreaming((s) => ({
+            ...s,
+            activity: String(ev.message || s.activity || "执行中…"),
+            lastEventAt: Date.now(),
+          }));
           break;
         case "chat_done":
         case "chat_error":

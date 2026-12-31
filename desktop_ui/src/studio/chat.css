@@ -1145,6 +1145,58 @@
   color: var(--text-1);
 }
 
+/* 运行中实时过程卡片（默认折叠细节，方便判断模型输出状态与是否卡住） */
+.tsl-live-proc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--tsl-radius);
+  background: var(--bg-surface);
+}
+
+.tsl-live-proc-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.tsl-live-proc-title {
+  font-size: var(--tsl-fs-sm);
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsl-live-proc-meta {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.tsl-live-proc-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+}
+
+.tsl-live-proc-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
 @container (max-width: 520px) {
   .tsl-chat-inbox-split,
   .tsl-composer-hint {

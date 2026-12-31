@@ -36,7 +36,7 @@ interface UploadChip {
   status: UploadChipStatus;
 }
 
-const SLASH_COMMANDS = ["/research", "/draft", "/review", "/audit", "/figure"];
+const SLASH_COMMANDS = ["/research", "/draft", "/review", "/audit", "/figure", "/meeting"];
 /** 4–5 行左右的上限（15px / 1.72 行高 + 内边距） */
 const MAX_HEIGHT = 120;
 
@@ -55,6 +55,7 @@ const SLASH_META: Array<{ cmd: string; tip: string }> = [
   { cmd: "/review", tip: "多视角盲审与 Rebuttal" },
   { cmd: "/audit", tip: "数值一致性与方向逻辑审计" },
   { cmd: "/figure", tip: "生成学术插图或占位提示词" },
+  { cmd: "/meeting", tip: "召集多个模型开会讨论并投票表决" },
 ];
 
 /** Enter=steer / Ctrl(⌘)+Enter=queue / Ctrl(⌘)+Shift+Enter=interrupt */

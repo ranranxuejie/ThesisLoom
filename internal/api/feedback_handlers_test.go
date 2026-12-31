@@ -86,6 +86,7 @@ func TestFeedbackSubmissionAndAdminRead(t *testing.T) {
 	var payload struct {
 		OK    bool `json:"ok"`
 		Items []struct {
+			ID     string `json:"id"`
 			Text   string `json:"text"`
 			Images []struct {
 				URL string `json:"url"`
@@ -109,6 +110,19 @@ func TestFeedbackSubmissionAndAdminRead(t *testing.T) {
 	rec = feedbackRequest(t, h, alice, http.MethodGet, payload.Items[0].Images[0].URL, nil)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("non-admin image fetch must be forbidden, got %d", rec.Code)
+	}
+
+	// Non-admin cannot adopt feedback; admin can mark adopted and revert.
+	fbID := payload.Items[0].ID
+	rec = feedbackRequest(t, h, alice, http.MethodPost, "/api/admin/feedback/status", map[string]any{"id": fbID, "status": "adopted"})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin status update must be forbidden, got %d", rec.Code)
+	}
+	rec = feedbackRequest(t, h, admin, http.MethodPost, "/api/admin/feedback/status", map[string]any{
+		"id": fbID, "status": "adopted", "admin_note": "已在 v4.8.4 实现",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"adopted"`) {
+		t.Fatalf("admin adopt failed: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

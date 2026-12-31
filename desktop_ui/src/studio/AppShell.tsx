@@ -41,6 +41,9 @@ const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "attachments", "p
 const SIDE_WIDTH_MIN = 220;
 const SIDE_WIDTH_MAX = 400;
 const SIDE_WIDTH_KEY = "thesisloom:side-width";
+const CONSOLE_WIDTH_MIN = 260;
+const CONSOLE_WIDTH_MAX = 640;
+const CONSOLE_WIDTH_KEY = "thesisloom:console-width";
 
 function defaultSideWidth(): number {
   if (typeof window === "undefined") return 268;
@@ -51,6 +54,23 @@ function clampSideWidth(value: number): number {
   if (!Number.isFinite(value)) return defaultSideWidth();
   return Math.min(SIDE_WIDTH_MAX, Math.max(SIDE_WIDTH_MIN, Math.round(value)));
 }
+
+function defaultConsoleWidth(): number {
+  if (typeof window === "undefined") return 344;
+  return window.innerWidth <= 1440 ? 312 : 344;
+}
+
+function clampConsoleWidth(value: number): number {
+  if (!Number.isFinite(value)) return defaultConsoleWidth();
+  return Math.min(CONSOLE_WIDTH_MAX, Math.max(CONSOLE_WIDTH_MIN, Math.round(value)));
+}
+
+const PRESET_CARDS: Array<{ id: ProjectPreset; title: string; desc: string }> = [
+  { id: "zh_thesis", title: "中文学位论文", desc: "中文骨架 + GB/T 7714" },
+  { id: "zh_journal", title: "中文期刊论文", desc: "中文期刊结构 + GB/T 7714" },
+  { id: "en_ieee", title: "IEEE 英文论文", desc: "英文 IMRaD 标准结构" },
+  { id: "blank", title: "空白项目", desc: "自定义章节结构" },
+];
 
 function fmtTokens(n: number): string {
   if (!n) return "0";
@@ -98,6 +118,18 @@ export function AppShell({
   });
   const [resizingSide, setResizingSide] = useState(false);
   const sideDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
+  const [consoleWidth, setConsoleWidth] = useState<number>(() => {
+    if (typeof window === "undefined") return 344;
+    try {
+      const saved = Number(localStorage.getItem(CONSOLE_WIDTH_KEY));
+      if (Number.isFinite(saved) && saved > 0) return clampConsoleWidth(saved);
+    } catch {
+      /* ignore */
+    }
+    return defaultConsoleWidth();
+  });
+  const [resizingConsole, setResizingConsole] = useState(false);
+  const consoleDragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const [consoleCollapsed, setConsoleCollapsed] = useState(() => {
     if (typeof window === "undefined") return false;
     const saved = localStorage.getItem("thesisloom:console-collapsed");
@@ -113,6 +145,10 @@ export function AppShell({
   useEffect(() => {
     try { localStorage.setItem(SIDE_WIDTH_KEY, String(sideWidth)); } catch { /* ignore */ }
   }, [sideWidth]);
+
+  useEffect(() => {
+    try { localStorage.setItem(CONSOLE_WIDTH_KEY, String(consoleWidth)); } catch { /* ignore */ }
+  }, [consoleWidth]);
 
   useEffect(() => {
     try { localStorage.setItem("thesisloom:console-collapsed", consoleCollapsed ? "1" : "0"); } catch { /* ignore */ }
@@ -296,6 +332,35 @@ export function AppShell({
     }
   };
 
+  const startConsoleResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    consoleDragRef.current = { startX: e.clientX, startWidth: consoleWidth };
+    setResizingConsole(true);
+  };
+
+  const moveConsoleResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = consoleDragRef.current;
+    if (!drag) return;
+    setConsoleWidth(clampConsoleWidth(drag.startWidth - (e.clientX - drag.startX)));
+  };
+
+  const endConsoleResize = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!consoleDragRef.current) return;
+    consoleDragRef.current = null;
+    setResizingConsole(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
   const bodyClass = useMemo(
     () =>
       [
@@ -303,12 +368,16 @@ export function AppShell({
         sideCollapsed ? "is-side-collapsed" : "",
         consoleCollapsed ? "is-console-collapsed" : "",
         resizingSide ? "is-side-resizing" : "",
+        resizingConsole ? "is-console-resizing" : "",
       ]
         .filter(Boolean)
         .join(" "),
-    [sideCollapsed, consoleCollapsed, resizingSide],
+    [sideCollapsed, consoleCollapsed, resizingSide, resizingConsole],
   );
-  const bodyStyle = { "--tsl-side-w": `${sideWidth}px` } as CSSProperties;
+  const bodyStyle = {
+    "--tsl-side-w": `${sideWidth}px`,
+    "--tsl-console-w": `${consoleWidth}px`,
+  } as CSSProperties;
 
   const ctxPct = Math.min(100, Math.max(1, Math.round(ctx.utilization_pct || 0)));
 
@@ -401,11 +470,17 @@ export function AppShell({
           </button>
           <button
             className="tsl-btn ghost icon"
-            title={theme === "mono-light" ? "切换深色" : "切换浅色"}
-            aria-label="切换主题"
+            title={
+              (model.themePref ?? theme) === "system"
+                ? `跟随系统（当前${theme === "mono-light" ? "浅色" : "深色"}）· 点击切为深色`
+                : (model.themePref ?? theme) === "mono-dark"
+                  ? "深色主题 · 点击切为浅色"
+                  : "浅色主题 · 点击切为跟随系统"
+            }
+            aria-label="切换主题（跟随系统 / 深色 / 浅色）"
             onClick={onToggleTheme}
           >
-            {theme === "mono-light" ? "◐" : "◑"}
+            {(model.themePref ?? theme) === "system" ? "◒" : theme === "mono-light" ? "◐" : "◑"}
           </button>
           {desktopShell && (
             <div className="tsl-win-controls">
@@ -429,6 +504,7 @@ export function AppShell({
           projects={state.ws?.projects || []}
           collapsed={sideCollapsed}
           onToggleCollapse={() => setSideCollapsed((v) => !v)}
+          onNewProject={onNewProject}
         />
 
         {!sideCollapsed && (
@@ -704,6 +780,40 @@ export function AppShell({
           </div>
         </main>
 
+        {!consoleCollapsed && (
+          <div
+            className={`tsl-console-resizer${resizingConsole ? " is-active" : ""}`}
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="调整右侧栏宽度"
+            aria-valuemin={CONSOLE_WIDTH_MIN}
+            aria-valuemax={CONSOLE_WIDTH_MAX}
+            aria-valuenow={consoleWidth}
+            tabIndex={0}
+            title={`拖动调整右侧栏宽度（${consoleWidth}px）；双击恢复默认`}
+            onPointerDown={startConsoleResize}
+            onPointerMove={moveConsoleResize}
+            onPointerUp={endConsoleResize}
+            onPointerCancel={endConsoleResize}
+            onDoubleClick={() => setConsoleWidth(defaultConsoleWidth())}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                setConsoleWidth((w) => clampConsoleWidth(w + (e.shiftKey ? 24 : 8)));
+              } else if (e.key === "ArrowRight") {
+                e.preventDefault();
+                setConsoleWidth((w) => clampConsoleWidth(w - (e.shiftKey ? 24 : 8)));
+              } else if (e.key === "Home") {
+                e.preventDefault();
+                setConsoleWidth(CONSOLE_WIDTH_MIN);
+              } else if (e.key === "End") {
+                e.preventDefault();
+                setConsoleWidth(CONSOLE_WIDTH_MAX);
+              }
+            }}
+          />
+        )}
+
         <RunConsole model={model} collapsed={consoleCollapsed} onToggleCollapse={() => setConsoleCollapsed((v) => !v)} />
       </div>
 
@@ -795,69 +905,105 @@ export function AppShell({
 
       {newProjOpen && (
         <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 1000,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            background: "var(--overlay-scrim)",
+          className="studio-modal-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setNewProjOpen(false);
           }}
-          onClick={() => setNewProjOpen(false)}
         >
           <div
+            className="studio-modal tsl-feedback-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="新建或打开项目"
+            aria-labelledby="tsl-newproj-title"
             onClick={(e) => e.stopPropagation()}
-            style={{
-              width: 400,
-              maxWidth: "92vw",
-              padding: 20,
-              borderRadius: 16,
-              border: "1px solid var(--border-strong)",
-              background: "var(--bg-elevated)",
-              color: "var(--text-1)",
-              boxShadow: "var(--shadow-md)",
-              display: "flex",
-              flexDirection: "column",
-              gap: 12,
-            }}
+            style={{ width: 460, maxWidth: "92vw" }}
           >
-            <strong style={{ fontSize: 15 }}>新建或打开项目</strong>
-            <input
-              className="tsl-input"
-              autoFocus
-              value={newProjDraft}
-              placeholder="输入项目名称（英文 / 数字 / 下划线）"
-              onChange={(e) => setNewProjDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") submitNewProject();
-                if (e.key === "Escape") setNewProjOpen(false);
-              }}
-            />
-            <label className="studio-muted" style={{ fontSize: 12 }}>
-              论文预设
-              <select
-                className="tsl-select"
-                style={{ width: "100%", marginTop: 6 }}
-                value={newProjPreset}
-                onChange={(e) => setNewProjPreset(e.target.value as ProjectPreset)}
+            <div className="tsl-feedback-head">
+              <div>
+                <strong id="tsl-newproj-title" style={{ fontSize: 14.5 }}>
+                  新建项目
+                </strong>
+                <div className="tsl-feedback-hint" style={{ marginTop: 3 }}>
+                  输入英文、数字或下划线名称，并选择初始论文结构预设。
+                </div>
+              </div>
+              <button
+                className="tsl-btn ghost icon"
+                type="button"
+                title="关闭"
+                aria-label="关闭新建项目窗口"
+                onClick={() => setNewProjOpen(false)}
               >
-                <option value="zh_thesis">中文学位论文（中文骨架 + GB/T 7714）</option>
-                <option value="zh_journal">中文期刊论文（中文骨架 + GB/T 7714）</option>
-                <option value="en_ieee">IEEE 英文论文（英文 IMRaD）</option>
-                <option value="blank">空白项目（自行搭建结构）</option>
-              </select>
-            </label>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" className="tsl-btn ghost" onClick={() => setNewProjOpen(false)}>
-                取消
+                ✕
               </button>
-              <button type="button" className="tsl-btn primary" disabled={!newProjDraft.trim()} onClick={submitNewProject}>
-                创建
-              </button>
+            </div>
+
+            <div className="tsl-feedback-body">
+              <div className="tsl-feedback-label">
+                <span>项目名称</span>
+              </div>
+              <input
+                className="tsl-input"
+                autoFocus
+                value={newProjDraft}
+                placeholder="例如：my_paper_2026"
+                onChange={(e) => setNewProjDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") submitNewProject();
+                  if (e.key === "Escape") setNewProjOpen(false);
+                }}
+              />
+
+              <div className="tsl-feedback-label" style={{ marginTop: 4 }}>
+                <span>论文结构预设</span>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                {PRESET_CARDS.map((card) => {
+                  const selected = newProjPreset === card.id;
+                  return (
+                    <button
+                      key={card.id}
+                      type="button"
+                      onClick={() => setNewProjPreset(card.id)}
+                      style={{
+                        textAlign: "left",
+                        padding: "9px 11px",
+                        borderRadius: 6,
+                        border: selected ? "1px solid var(--text-1)" : "1px solid var(--border)",
+                        background: selected ? "var(--bg-surface)" : "transparent",
+                        backgroundImage: selected
+                          ? "linear-gradient(var(--overlay-selected), var(--overlay-selected))"
+                          : "none",
+                        cursor: "pointer",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 2,
+                      }}
+                    >
+                      <strong style={{ fontSize: 12.5, color: "var(--text-1)" }}>{card.title}</strong>
+                      <span style={{ fontSize: 11, color: "var(--text-2)" }}>{card.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="tsl-feedback-footer">
+              <span className="tsl-feedback-hint">按 Enter 立即创建</span>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button type="button" className="tsl-btn ghost" onClick={() => setNewProjOpen(false)}>
+                  取消
+                </button>
+                <button
+                  type="button"
+                  className="tsl-btn primary"
+                  disabled={!newProjDraft.trim()}
+                  onClick={submitNewProject}
+                >
+                  创建项目
+                </button>
+              </div>
             </div>
           </div>
         </div>

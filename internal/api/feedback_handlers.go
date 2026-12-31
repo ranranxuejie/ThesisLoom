@@ -13,8 +13,24 @@ import (
 )
 
 // handleFeedbackPOST accepts feedback from any signed-in user (or the local
-// single-user workspace). The UI exposes it only to non-administrators.
+// single-user workspace), and lets administrators update feedback status.
 func handleFeedbackPOST(w http.ResponseWriter, r *http.Request, p string, payload map[string]any) bool {
+	if p == "/api/admin/feedback/status" {
+		if !feedbackAdminGuard(w, r) {
+			return true
+		}
+		entry, err := feedback.UpdateStatus(
+			asStr(payload["id"]),
+			asStr(payload["status"]),
+			asStr(payload["admin_note"]),
+		)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": err.Error()})
+			return true
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "item": entry})
+		return true
+	}
 	if p != "/api/feedback" {
 		return false
 	}

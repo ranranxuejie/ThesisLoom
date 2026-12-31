@@ -6,9 +6,11 @@ import { THESIS_ARCHITECT_NAME } from "./agentNames";
 import { ClarificationCard } from "./ClarificationCard";
 import { Composer } from "./Composer";
 import type { ChatCenterProps } from "./contract";
+import { MeetingModal } from "./MeetingModal";
+import { isMeetingIntent } from "./meetingPool";
 import { SubagentConversation, SubagentInvocationCard } from "./SubagentConversation";
 import { ToolCallCard } from "./ToolCallCard";
-import type { ChatMessage, InboxMode } from "./types";
+import type { ChatMessage, InboxMode, SubagentState, ToolCallRecord } from "./types";
 
 const EXAMPLES = [
   "分析我上传的实验数据/代码，规划论文大纲并开始撰写初稿",
@@ -351,6 +353,96 @@ function renderMarkdown(src: string, onCopy?: (text: string) => void): ReactNode
   return <>{out}</>;
 }
 
+/** 运行中实时过程概览：展示耗时、最近输出心跳、思考状态、工具调用与子智能体摘要，默认折叠细节以便判断是否卡住。 */
+function LiveProcessCard({
+  activity,
+  thinking,
+  tools,
+  subagents,
+  startedAt,
+  lastEventAt,
+}: {
+  activity: string;
+  thinking: string;
+  tools: ToolCallRecord[];
+  subagents: SubagentState[];
+  startedAt?: number;
+  lastEventAt?: number;
+}) {
+  const [now, setNow] = useState(() => Date.now());
+  const [showTools, setShowTools] = useState(false);
+
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const elapsedSec = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0;
+  const idleSec = lastEventAt ? Math.max(0, Math.floor((now - lastEventAt) / 1000)) : elapsedSec;
+  const runningTools = tools.filter((t) => t.status === "running");
+  const doneTools = tools.filter((t) => t.status !== "running");
+  const runningAgents = subagents.filter((a) => a.status === "running");
+
+  const heartbeat =
+    idleSec <= 2
+      ? "正在输出"
+      : idleSec < 15
+        ? `${idleSec}s 前有响应`
+        : `已等待 ${idleSec}s（模型思考或调用中）`;
+
+  return (
+    <div className="tsl-live-proc">
+      <div className="tsl-live-proc-head">
+        <i className="tsl-spinner sm" />
+        <span className="tsl-live-proc-title">
+          {activity ||
+            (runningTools[0]
+              ? `调用工具：${runningTools[0].tool}`
+              : thinking
+                ? "模型正在思考…"
+                : "正在生成回复…")}
+        </span>
+        <span className="tsl-live-proc-meta">
+          已运行 {elapsedSec}s · {heartbeat}
+        </span>
+      </div>
+
+      {(tools.length > 0 || runningAgents.length > 0 || thinking.length > 0) && (
+        <div className="tsl-live-proc-pills">
+          {thinking.length > 0 && (
+            <span className="tsl-chip mono">思考 {thinking.length} 字</span>
+          )}
+          {tools.length > 0 && (
+            <button
+              type="button"
+              className="tsl-chip mono"
+              style={{ cursor: "pointer" }}
+              onClick={() => setShowTools((v) => !v)}
+              title="点击展开或收起本轮工具调用明细"
+            >
+              {runningTools.length > 0 ? `工具 ${runningTools.length} 运行中 / ` : ""}
+              工具 {doneTools.length} 完成 {showTools ? "▾" : "▸"}
+            </button>
+          )}
+          {runningAgents.length > 0 && (
+            <span className="tsl-chip">
+              <i className="tsl-dot run" /> 子智能体 {runningAgents.length} 运行中（{runningAgents.map((a) => a.name).join("、")}）
+            </span>
+          )}
+        </div>
+      )}
+
+      {showTools && tools.length > 0 && (
+        <div className="tsl-live-proc-tools">
+          {tools.map((c) => (
+            <ToolCallCard key={c.id} call={c} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** 思考过程折叠块，默认收起。 */
 function ThinkingBlock({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -398,6 +490,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
   const [inboxOpen, setInboxOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [openSubagentId, setOpenSubagentId] = useState("");
+  const [meetingPrompt, setMeetingPrompt] = useState<{ topic: string; fromNatural: boolean } | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -432,7 +525,7 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
     el.scrollTop = el.scrollHeight;
   }, [messages.length, streaming.text, streaming.thinking, streaming.activity, streaming.pendingUser, state.subagents.length]);
 
-  const handleSubmit = useCallback(
+  const sendDirectly = useCallback(
     (text: string, mode?: InboxMode, attachmentIds?: string[]) => {
       if (!model.readiness.send.ready) {
         actions.toast(model.readiness.send.reason || "当前无法发送");
@@ -443,6 +536,19 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
       void actions.sendChat(text, mode, attachmentIds);
     },
     [actions, model.readiness],
+  );
+
+  const handleSubmit = useCallback(
+    (text: string, mode?: InboxMode, attachmentIds?: string[]) => {
+      if (!busy && isMeetingIntent(text)) {
+        const isSlash = /^\/meeting(\s|$)/i.test(text.trim());
+        setDraft("");
+        setMeetingPrompt({ topic: text.trim(), fromNatural: !isSlash });
+        return;
+      }
+      sendDirectly(text, mode, attachmentIds);
+    },
+    [busy, sendDirectly],
   );
 
   const handleClear = useCallback(async () => {
@@ -545,6 +651,14 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
               )}
             </div>
           )}
+          <button
+            className="tsl-btn ghost"
+            title="召集多个可用模型开会讨论并投票表决（也可在输入框键入 /meeting）"
+            disabled={busy || !current || readonly}
+            onClick={() => setMeetingPrompt({ topic: draft.trim(), fromNatural: false })}
+          >
+            多模型开会
+          </button>
           <button
             className="tsl-btn ghost"
             title="清空当前项目的对话历史"
@@ -700,14 +814,18 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
             <SubagentInvocationCard agents={state.subagents} onOpen={setOpenSubagentId} />
           )}
 
-          {streamingActive && (
+          {(busy || streamingActive) && (
             <div className="tsl-chat-msg tsl-chat-msg-assistant assistant">
               <div className="tsl-chat-avatar">TA</div>
               <div className="tsl-chat-body">
-                <div className="tsl-chat-activity">
-                  <i className="tsl-spinner" />
-                  {streaming.activity || "正在生成…"}
-                </div>
+                <LiveProcessCard
+                  activity={streaming.activity}
+                  thinking={streaming.thinking}
+                  tools={state.liveToolCalls}
+                  subagents={state.subagents}
+                  startedAt={streaming.startedAt}
+                  lastEventAt={streaming.lastEventAt}
+                />
                 {streaming.thinking && <ThinkingBlock text={streaming.thinking} />}
                 {streaming.text && <div className="tsl-chat-text">{renderMarkdown(streaming.text, handleCopy)}</div>}
                 <span className="tsl-chat-cursor" />
@@ -769,6 +887,17 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
       />
 
       <SubagentConversation agent={openSubagent} onClose={() => setOpenSubagentId("")} />
+
+      {meetingPrompt && (
+        <MeetingModal
+          model={model}
+          initialTopic={meetingPrompt.topic}
+          allowSingleFallback={meetingPrompt.fromNatural}
+          onSendSingle={(t) => sendDirectly(t)}
+          onOpenView={onOpenView}
+          onClose={() => setMeetingPrompt(null)}
+        />
+      )}
     </section>
   );
 }

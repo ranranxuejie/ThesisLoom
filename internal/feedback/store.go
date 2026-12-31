@@ -49,6 +49,9 @@ type Entry struct {
 	Project   string  `json:"project,omitempty"`
 	Page      string  `json:"page,omitempty"`
 	Images    []Image `json:"images"`
+	Status    string  `json:"status,omitempty"` // ""|"pending"|"adopted"
+	AdoptedAt string  `json:"adopted_at,omitempty"`
+	AdminNote string  `json:"admin_note,omitempty"`
 }
 
 type Input struct {
@@ -250,6 +253,79 @@ func List(limit int) ([]Entry, error) {
 		}
 	}
 	return out, nil
+}
+
+// UpdateStatus updates the adoption status and optional admin note of a feedback
+// entry in feedback.jsonl atomically.
+func UpdateStatus(id, status, note string) (Entry, error) {
+	id = strings.TrimSpace(id)
+	if id == "" {
+		return Entry{}, errors.New("反馈 ID 不能为空")
+	}
+	status = strings.ToLower(strings.TrimSpace(status))
+	if status != "adopted" && status != "pending" {
+		return Entry{}, errors.New("状态仅支持 adopted 或 pending")
+	}
+	note = clipRunes(note, 500)
+
+	storeMu.Lock()
+	defer storeMu.Unlock()
+
+	raw, err := os.ReadFile(logPath())
+	if err != nil {
+		return Entry{}, err
+	}
+	lines := strings.Split(string(raw), "\n")
+	var updated Entry
+	found := false
+	outLines := make([]string, 0, len(lines))
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			continue
+		}
+		var entry Entry
+		if err := json.Unmarshal([]byte(trimmed), &entry); err != nil {
+			outLines = append(outLines, trimmed)
+			continue
+		}
+		if entry.ID == id {
+			found = true
+			entry.Status = status
+			if status == "adopted" {
+				entry.AdoptedAt = time.Now().UTC().Format(time.RFC3339)
+			} else {
+				entry.AdoptedAt = ""
+			}
+			if note != "" || status == "pending" {
+				entry.AdminNote = note
+			}
+			if entry.Images == nil {
+				entry.Images = []Image{}
+			}
+			updated = entry
+			b, err := json.Marshal(entry)
+			if err != nil {
+				return Entry{}, err
+			}
+			outLines = append(outLines, string(b))
+			continue
+		}
+		outLines = append(outLines, trimmed)
+	}
+	if !found {
+		return Entry{}, fmt.Errorf("未找到反馈条目: %s", id)
+	}
+	tmp := logPath() + ".tmp"
+	content := strings.Join(outLines, "\n") + "\n"
+	if err := os.WriteFile(tmp, []byte(content), 0o600); err != nil {
+		return Entry{}, err
+	}
+	if err := os.Rename(tmp, logPath()); err != nil {
+		_ = os.Remove(tmp)
+		return Entry{}, err
+	}
+	return updated, nil
 }
 
 // ImagePath resolves a stored image basename to a regular file inside the

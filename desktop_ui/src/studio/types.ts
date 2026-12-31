@@ -4,6 +4,7 @@
 export type PaperMode = "drafting" | "revision" | "polish";
 export type ProjectPreset = "zh_thesis" | "zh_journal" | "en_ieee" | "blank";
 export type ThemeMode = "mono-light" | "mono-dark";
+export type ThemePreference = "system" | ThemeMode;
 export type StudioView =
   | "chat"
   | "canvas"

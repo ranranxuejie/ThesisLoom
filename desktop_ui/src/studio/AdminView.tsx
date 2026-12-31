@@ -3,6 +3,7 @@ import {
   API_BASE_URL,
   fetchAdminFeedback,
   fetchAdminOverview,
+  updateAdminFeedbackStatus,
   type AdminFeedbackItem,
   type AdminOverview,
   type AdminProjectRow,
@@ -44,6 +45,8 @@ export function AdminView({ model }: { model: StudioModel }) {
   const [feedbackItems, setFeedbackItems] = useState<AdminFeedbackItem[]>([]);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [feedbackError, setFeedbackError] = useState("");
+  const [feedbackFilter, setFeedbackFilter] = useState<"all" | "pending" | "adopted">("all");
+  const [updatingFbId, setUpdatingFbId] = useState("");
 
   const load = useCallback(async () => {
     if (!model.isAdmin) return;
@@ -111,6 +114,26 @@ export function AdminView({ model }: { model: StudioModel }) {
       </div>
     );
   }
+
+  const toggleAdopt = async (item: AdminFeedbackItem) => {
+    const nextStatus = item.status === "adopted" ? "pending" : "adopted";
+    setUpdatingFbId(item.id);
+    try {
+      const res = await updateAdminFeedbackStatus(item.id, nextStatus, item.admin_note || "");
+      setFeedbackItems((prev) => prev.map((x) => (x.id === item.id ? { ...x, ...res.item } : x)));
+      model.actions.toast(nextStatus === "adopted" ? "已标记为已采纳" : "已恢复待处理");
+    } catch (e) {
+      model.actions.toast(e instanceof Error ? e.message : String(e));
+    } finally {
+      setUpdatingFbId("");
+    }
+  };
+
+  const visibleFeedback = useMemo(() => {
+    if (feedbackFilter === "adopted") return feedbackItems.filter((x) => x.status === "adopted");
+    if (feedbackFilter === "pending") return feedbackItems.filter((x) => x.status !== "adopted");
+    return feedbackItems;
+  }, [feedbackItems, feedbackFilter]);
 
   const totalProjects = data?.totals?.projects ?? 0;
   const refreshCurrent = () => {
@@ -276,55 +299,97 @@ export function AdminView({ model }: { model: StudioModel }) {
             </div>
           )}
           {feedbackItems.length > 0 && (
-            <div className="tsl-admin-feedback-list">
-              {feedbackItems.map((item) => (
-                <section key={item.id} className="studio-card tsl-admin-feedback-card">
-                  <div className="tsl-admin-feedback-head">
-                    <span
-                      style={{
-                        width: 26,
-                        height: 26,
-                        borderRadius: 999,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: 11.5,
-                        fontWeight: 700,
-                        background: "var(--bg-elevated)",
-                        border: "1px solid var(--border)",
-                      }}
-                    >
-                      {(item.username || "?").slice(0, 1).toUpperCase()}
-                    </span>
-                    <strong style={{ fontSize: 13.5 }}>{item.username || "本地用户"}</strong>
-                    <span className="tsl-chip mono">{item.is_admin ? "管理员反馈" : "用户反馈"}</span>
-                    {item.page && <span className="tsl-chip">页面：{item.page}</span>}
-                    <span className="studio-muted" style={{ marginLeft: "auto", fontSize: 12 }}>
-                      {fmtTime(item.created_at)}
-                    </span>
-                  </div>
-                  {item.project && (
-                    <div className="studio-muted" style={{ fontSize: 12 }}>
-                      项目：{item.project}
-                    </div>
-                  )}
-                  {item.text && <p className="tsl-admin-feedback-text">{item.text}</p>}
-                  {item.images.length > 0 && (
-                    <div className="tsl-admin-feedback-images">
-                      {item.images.map((image) => {
-                        if (!image.url) return null;
-                        const src = image.url.startsWith("/api/") ? `${API_BASE_URL}${image.url}` : image.url;
-                        return (
-                          <a key={image.file} href={src} target="_blank" rel="noreferrer" title={image.name}>
-                            <img src={src} alt={image.name} loading="lazy" />
-                          </a>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
-              ))}
-            </div>
+            <>
+              <div style={{ display: "flex", gap: 6, marginBottom: 12, alignItems: "center" }}>
+                <button
+                  type="button"
+                  className={`tsl-tab ${feedbackFilter === "all" ? "active" : ""}`}
+                  onClick={() => setFeedbackFilter("all")}
+                >
+                  全部 ({feedbackItems.length})
+                </button>
+                <button
+                  type="button"
+                  className={`tsl-tab ${feedbackFilter === "pending" ? "active" : ""}`}
+                  onClick={() => setFeedbackFilter("pending")}
+                >
+                  待处理 ({feedbackItems.filter((x) => x.status !== "adopted").length})
+                </button>
+                <button
+                  type="button"
+                  className={`tsl-tab ${feedbackFilter === "adopted" ? "active" : ""}`}
+                  onClick={() => setFeedbackFilter("adopted")}
+                >
+                  已采纳 ({feedbackItems.filter((x) => x.status === "adopted").length})
+                </button>
+              </div>
+              <div className="tsl-admin-feedback-list">
+                {visibleFeedback.map((item) => {
+                  const adopted = item.status === "adopted";
+                  return (
+                    <section key={item.id} className="studio-card tsl-admin-feedback-card">
+                      <div className="tsl-admin-feedback-head">
+                        <span
+                          style={{
+                            width: 26,
+                            height: 26,
+                            borderRadius: 999,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            background: "var(--bg-elevated)",
+                            border: "1px solid var(--border)",
+                          }}
+                        >
+                          {(item.username || "?").slice(0, 1).toUpperCase()}
+                        </span>
+                        <strong style={{ fontSize: 13.5 }}>{item.username || "本地用户"}</strong>
+                        <span className="tsl-chip mono">{item.is_admin ? "管理员反馈" : "用户反馈"}</span>
+                        {adopted && <span className="tsl-chip ok">✓ 已采纳</span>}
+                        {item.page && <span className="tsl-chip">页面：{item.page}</span>}
+                        <span className="studio-muted" style={{ marginLeft: "auto", fontSize: 12 }}>
+                          {fmtTime(item.created_at)}
+                        </span>
+                        <button
+                          type="button"
+                          className={`tsl-btn ${adopted ? "ghost" : ""}`}
+                          disabled={updatingFbId === item.id}
+                          onClick={() => void toggleAdopt(item)}
+                        >
+                          {updatingFbId === item.id ? "处理中…" : adopted ? "取消采纳" : "标记已采纳"}
+                        </button>
+                      </div>
+                      {item.project && (
+                        <div className="studio-muted" style={{ fontSize: 12 }}>
+                          项目：{item.project}
+                        </div>
+                      )}
+                      {item.text && <p className="tsl-admin-feedback-text">{item.text}</p>}
+                      {item.admin_note && (
+                        <div className="studio-muted" style={{ fontSize: 12, paddingTop: 4, borderTop: "1px solid var(--border)" }}>
+                          采纳说明：{item.admin_note}
+                        </div>
+                      )}
+                      {item.images.length > 0 && (
+                        <div className="tsl-admin-feedback-images">
+                          {item.images.map((image) => {
+                            if (!image.url) return null;
+                            const src = image.url.startsWith("/api/") ? `${API_BASE_URL}${image.url}` : image.url;
+                            return (
+                              <a key={image.file} href={src} target="_blank" rel="noreferrer" title={image.name}>
+                                <img src={src} alt={image.name} loading="lazy" />
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            </>
           )}
         </>
       )}

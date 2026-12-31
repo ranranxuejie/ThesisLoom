@@ -772,6 +772,9 @@ export interface AdminFeedbackItem {
   project?: string;
   page?: string;
   images: AdminFeedbackImage[];
+  status?: "pending" | "adopted" | string;
+  adopted_at?: string;
+  admin_note?: string;
 }
 
 export function submitFeedback(payload: {
@@ -785,6 +788,35 @@ export function submitFeedback(payload: {
 
 export function fetchAdminFeedback(): Promise<{ ok: boolean; items: AdminFeedbackItem[] }> {
   return getJSON(`/api/admin/feedback`);
+}
+
+export function updateAdminFeedbackStatus(
+  id: string,
+  status: "adopted" | "pending",
+  adminNote = "",
+): Promise<{ ok: boolean; item: AdminFeedbackItem }> {
+  return postJSON(`/api/admin/feedback/status`, { id, status, admin_note: adminNote });
+}
+
+export interface MeetingParticipantPayload {
+  id: string;
+  label: string;
+  provider: string;
+  base_url: string;
+  api_key: string;
+  model: string;
+}
+
+export function startModelMeeting(payload: {
+  project: string;
+  topic: string;
+  participants: MeetingParticipantPayload[];
+  rounds?: number;
+  vote?: boolean;
+  include_context?: boolean;
+  runtime?: RuntimeModelSettings;
+}): Promise<{ ok: boolean; started?: boolean; participants?: number; message?: string }> {
+  return postJSON(`/api/v4/meeting/run`, payload);
 }
 
 export function authLogout(): Promise<{ ok: boolean }> {

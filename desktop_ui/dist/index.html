@@ -100,17 +100,22 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=Noto+Serif+SC:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
     <script>
-      // 首屏前恢复用户已保存的亮色主题，避免启动兜底从暗色闪一下
+      // 首屏前恢复用户已保存的主题偏好（支持跟随系统），避免启动兜底闪烁
       (function () {
         try {
-          if (localStorage.getItem("thesisloom:theme-mode") === "mono-light") {
+          var pref = localStorage.getItem("thesisloom:theme-mode") || "system";
+          var resolved = pref;
+          if (pref === "system") {
+            resolved = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "mono-light" : "mono-dark";
+          }
+          if (resolved === "mono-light") {
             document.documentElement.setAttribute("data-theme", "mono-light");
           }
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-Cdn3KpSm.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CLYR-9jk.css">
+    <script type="module" crossorigin src="/assets/index-Do1_ZIxt.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Dnipbg4O.css">
   </head>
   <body>
     <div id="root">

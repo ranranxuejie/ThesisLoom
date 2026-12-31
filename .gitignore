@@ -37,6 +37,7 @@ Thumbs.db
 /config.yaml
 /deploy_24h.log
 /deploy_24h.lock
+/LOCAL_OPS_MANUAL.md
 
 # 附件库（用户上传的原始文件，可能含未公开数据；仅保留脱敏示例模板）
 **/inputs/attachments/

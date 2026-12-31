@@ -31,7 +31,7 @@ function relTime(iso?: string): string {
 }
 
 export function LeftSidebar(props: LeftSidebarProps) {
-  const { model, projects, collapsed, onToggleCollapse } = props;
+  const { model, projects, collapsed, onToggleCollapse, onNewProject } = props;
   const { state, actions } = model;
   const [query, setQuery] = useState("");
   const [pinned, setPinned] = useState<string[]>(loadPinned);
@@ -133,6 +133,10 @@ export function LeftSidebar(props: LeftSidebarProps) {
   };
 
   const onNew = () => {
+    if (onNewProject) {
+      onNewProject();
+      return;
+    }
     setCreating((v) => !v);
     setNewName("");
     setNewPreset("zh_thesis");

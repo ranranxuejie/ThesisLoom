@@ -22,6 +22,7 @@ import type {
   StudioView,
   StudioWorkspacePayload,
   SubagentState,
+  ThemePreference,
   ToolCallRecord,
   TracesPayload,
 } from "./types";
@@ -37,6 +38,8 @@ export interface StreamingState {
   /** 本轮用户输入（用于乐观展示） */
   pendingUser?: string;
   startedAt?: number;
+  /** 最近一次收到流式/工具/状态事件的时间戳（用于判断模型是否仍在活跃输出） */
+  lastEventAt?: number;
 }
 
 export interface StudioDerived {
@@ -120,7 +123,9 @@ export interface StudioModel {
   actions: StudioActions;
   runtime: RuntimeModelSettings;
   theme: "mono-light" | "mono-dark";
+  themePref?: ThemePreference;
   onToggleTheme: () => void;
+  onSetThemePref?: (pref: ThemePreference) => void;
   onOpenMaterials: () => void;
   desktopShell: boolean;
   settings: AppSettings;
@@ -139,6 +144,7 @@ export interface LeftSidebarProps {
   projects: ProjectSummary[];
   collapsed: boolean;
   onToggleCollapse: () => void;
+  onNewProject?: () => void;
 }
 
 export interface ChatCenterProps {

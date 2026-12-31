@@ -8,11 +8,26 @@ import { MaterialsModal } from "./MaterialsModal";
 import { computeReadiness } from "./readiness";
 import { inShell, installShellHotkeys, notifyShellTheme, onShellState } from "./shell";
 import { KeyOnboardingModal } from "./KeyOnboardingModal";
-import type { ModelRouting, RuntimeModelSettings, ThemeMode } from "./types";
+import type { ModelRouting, RuntimeModelSettings, ThemeMode, ThemePreference } from "./types";
 import { useStudio } from "./useStudio";
 
 const THEME_KEY = "thesisloom:theme-mode";
 const RUNTIME_KEY = "thesisloom:v3-runtime";
+
+function loadThemePreference(): ThemePreference {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === "mono-light" || saved === "mono-dark" || saved === "system") return saved;
+  } catch {
+    /* ignore */
+  }
+  return "system";
+}
+
+function getSystemTheme(): ThemeMode {
+  if (typeof window === "undefined" || !window.matchMedia) return "mono-dark";
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "mono-light" : "mono-dark";
+}
 
 function loadSavedRuntime(): RuntimeModelSettings {
   try {
@@ -44,9 +59,9 @@ function saveRuntimeStorage(next: RuntimeModelSettings, publicMode: boolean) {
 }
 
 export function StudioApp() {
-  const [theme, setTheme] = useState<ThemeMode>(() =>
-    localStorage.getItem(THEME_KEY) === "mono-light" ? "mono-light" : "mono-dark",
-  );
+  const [themePref, setThemePref] = useState<ThemePreference>(loadThemePreference);
+  const [systemTheme, setSystemTheme] = useState<ThemeMode>(getSystemTheme);
+  const theme: ThemeMode = themePref === "system" ? systemTheme : themePref;
   const [runtime, setRuntime] = useState<RuntimeModelSettings>(loadSavedRuntime);
   const [toast, setToast] = useState("");
   const [showMaterials, setShowMaterials] = useState(false);
@@ -95,10 +110,27 @@ export function StudioApp() {
   const routingInitRef = useRef("");
 
   useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onChange = (e: MediaQueryListEvent) => setSystemTheme(e.matches ? "mono-light" : "mono-dark");
+    setSystemTheme(mq.matches ? "mono-light" : "mono-dark");
+    if (mq.addEventListener) mq.addEventListener("change", onChange);
+    else mq.addListener(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener("change", onChange);
+      else mq.removeListener(onChange);
+    };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem(THEME_KEY, theme);
+    try {
+      localStorage.setItem(THEME_KEY, themePref);
+    } catch {
+      /* ignore */
+    }
     notifyShellTheme(theme);
-  }, [theme]);
+  }, [theme, themePref]);
 
   useEffect(() => {
     const offState = onShellState(setShellMaximized);
@@ -237,12 +269,24 @@ export function StudioApp() {
     [actions, state.ws?.project, syncRuntimeConnection, authState.public_mode],
   );
 
-  // 设置里的主题变化同步到界面
+  // 设置里的主题变化同步到界面（用户手动选“跟随系统”时不被后端单色值覆盖）
   useEffect(() => {
-    const t = state.settings.theme;
-    if (t && t !== theme) setTheme(t);
+    const t = state.settings.theme as ThemePreference | undefined;
+    if (!t || themePref === "system") return;
+    if ((t === "mono-light" || t === "mono-dark" || t === "system") && t !== themePref) {
+      setThemePref(t);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.settings.theme]);
+
+  const applyThemePref = useCallback(
+    (next: ThemePreference) => {
+      setThemePref(next);
+      const persistTheme: ThemeMode = next === "system" ? getSystemTheme() : next;
+      void actions.saveSettings({ theme: persistTheme });
+    },
+    [actions],
+  );
 
   const model: StudioModel = {
     state,
@@ -250,10 +294,12 @@ export function StudioApp() {
     runtime,
     readiness: computeReadiness(state.ws, runtime),
     theme,
+    themePref,
+    onSetThemePref: applyThemePref,
     onToggleTheme: () => {
-      const next: ThemeMode = theme === "mono-light" ? "mono-dark" : "mono-light";
-      setTheme(next);
-      void actions.saveSettings({ theme: next });
+      const next: ThemePreference =
+        themePref === "system" ? "mono-dark" : themePref === "mono-dark" ? "mono-light" : "system";
+      applyThemePref(next);
     },
     onOpenMaterials: () => setShowMaterials(true),
     desktopShell,
