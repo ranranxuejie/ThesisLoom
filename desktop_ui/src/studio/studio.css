@@ -728,19 +728,26 @@ body,
 .tsl-viewtabs {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 0 12px;
   height: 40px;
   border-bottom: 1px solid var(--border);
   background: var(--bg-canvas);
   flex-shrink: 0;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tsl-viewtabs::-webkit-scrollbar {
+  display: none;
 }
 
 .tsl-viewtab {
   position: relative;
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   height: 40px;
   padding: 0 6px;
   border: none;

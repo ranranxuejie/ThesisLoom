@@ -36,6 +36,7 @@ type Settings struct {
 	MaxRunTokens   int     `json:"max_run_tokens"`       // 单轮 token 上限
 	Concurrency    int     `json:"concurrency"`          // 并行写作并发度
 	Temperature    float64 `json:"temperature"`          // 采样温度，-1 表示不发送
+	ThinkingDepth  string  `json:"thinking_depth"`       // 思考深度：off | low | medium | high | max
 	RequestTimeout int     `json:"request_timeout"`      // 单次模型调用超时（秒）
 	ToolTimeout    int     `json:"tool_timeout_seconds"` // 单个工具执行超时（秒）
 	RetainRatio    float64 `json:"retain_ratio"`         // 压缩后逐字保留的比例
@@ -63,7 +64,7 @@ func Default() Settings {
 		MaxOutputTokens:     65_536,
 		CompactionRatio:     0.78,
 		RetainTurns:         12,
-		AttachmentTokens:    64_000,
+		AttachmentTokens:    120_000,
 		StandardsTokens:     32_000,
 
 		MaxAgentSteps:  64,
@@ -74,6 +75,7 @@ func Default() Settings {
 		MaxRunTokens:   4_000_000,
 		Concurrency:    4,
 		Temperature:    0.3,
+		ThinkingDepth:  "medium",
 		RequestTimeout: 300,
 		ToolTimeout:    180,
 		RetainRatio:    0.20,
@@ -149,6 +151,12 @@ func (s *Settings) Normalize() {
 	}
 	if s.Temperature > 2 {
 		s.Temperature = 2
+	}
+	switch strings.ToLower(strings.TrimSpace(s.ThinkingDepth)) {
+	case "off", "low", "medium", "high", "max":
+		s.ThinkingDepth = strings.ToLower(strings.TrimSpace(s.ThinkingDepth))
+	default:
+		s.ThinkingDepth = d.ThinkingDepth
 	}
 	if s.RequestTimeout < 10 {
 		s.RequestTimeout = d.RequestTimeout

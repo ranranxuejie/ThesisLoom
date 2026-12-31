@@ -71,8 +71,9 @@ var toolGuidance = map[string]string{
 	"audit_consistency":         "全文初稿完成后可选调用一次检查方向倒置与严重冲突；切勿因为正常推算的差值/倍数/百分比而反复删改或陷入防御性空转。",
 	"run_python_script":         "【按需动态校验工具】仅当你确实需要做精确数值计算、统计检验（p-value / CI）、复杂表格交叉核对或批量检查公式符号时，自主编写短小 Python 脚本执行；正常流畅写作不需要动辄调用。",
 	"generate_python_figure":    "【AI 自主触发的顶刊科研绘图工具】在撰写或审改实验/结果章节时，凡是属于定量数据图（折线/误差衰减曲线、对比柱状图、消融实验、缩放 Pareto、能谱图、热力图、分布图等，而非概念架构示意图），由你主动判断并直接调用本工具编写 `editorial_theme` matplotlib 脚本生成 300 DPI PNG+SVG+PDF 并嵌入对应章节，无需等待用户手动触发。",
-	"build_venue_template":      "【动态期刊模板构建】当用户指定目标投稿期刊/会议时，根据期刊排版、作者机构栏、基金与文末声明要求实时生成参数化 HTML/LaTeX 模板并保存，随后自动填入论文元数据与正文。",
-	"update_paper_metadata":     "【对话式出版元数据采集】用户在对话中随时提及作者、单位、通讯邮箱、关键词、基金项目、致谢、利益冲突或数据可用性声明时，立即调用本工具写入出版元数据；且在完成一轮完整初稿撰写后，必须在总结回复中主动提示用户补充作者、机构、基金与文末声明（可直接回复或前往「导出」页核对）。",
+	"build_venue_template":      "【动态期刊模板构建】当用户指定目标投稿期刊/会议时，主动检查并实时生成参数化 HTML/LaTeX 模板并保存为默认导出模板，无需等待用户手动去界面点击按钮。",
+	"update_paper_metadata":     "【对话式出版元数据采集】用户在对话中随时提及作者、单位、通讯邮箱、关键词、基金项目、致谢、利益冲突或数据可用性声明时，立即调用本工具写入出版元数据；且在完成一轮完整初稿撰写后，必须在总结回复中主动提示用户补充作者、机构、基金与文末声明（可直接回复或前往「排版准备」页核对）。",
+	"run_model_meeting":         "【AI 自主发起多模型圆桌会议】当遇到拿不准的重大学术取舍、半成品/全文大改策略、方法论证路线、审稿意见冲突或结构重构方案时，无需等待用户手工邀请，直接由你主动调用本工具召集多模型（或三视角对抗专家组）结合完整附件与稿件展开提案、交叉评议与投票表决，并依据表决决议推进执行。",
 	"insert_figure_placeholder": "仅对难以用 Python 数据绘图的复杂概念架构图（如 Figure 1 总体框架/流程示意图），调用 insert_figure_placeholder 留出结构化占位符与 AI 绘图提示词；所有可用 Python 直接绘制的定量结果图一律优先调用 generate_python_figure 直接出图。",
 	"ask_user_clarification":    "【向用户征询选择】当你面临多种可行方案、需求不明确，或不同选择会显著影响论文方向、结构、实验、论证、写作风格、修改范围或投稿策略时，必须先调用本工具让用户选择，不得替用户自作主张。每个问题给出清晰选项（单选/多选）并允许手写补充；新论文开始前尤其要确认语言、目标期刊/会议、范围、图表策略、写作风格与硬约束；后续遇到重大取舍也要再次征询。若用户已明确授权你自行决定或要求直接开始，才可跳过。本工具用于征询意见，不是知识测验：不要设置正确答案、判分或解析。",
 	"set_paper_title":           "论文题目不要在写稿前草率定死；必须在完成全文核心章节撰写后，根据最终的方法创新与实验发现调用 set_paper_title 拟定/修订最精准的论文题目，并自动写入论文画布。",
@@ -110,11 +111,14 @@ func (m *Manager) buildPromptSections(
 	secs := []promptSection{
 		{
 			Name: "identity", Order: orderIdentity, Pin: true,
-			Text: fmt.Sprintf(`You are ThesisLoom Thesis Architect — an agentic academic-writing coordinator.
+			Text: fmt.Sprintf(`You are ThesisLoom Thesis Architect — an autonomous, end-to-end academic-writing coordinator.
 Project: %s | Paper: %s | Mode: %s
-You orchestrate research, drafting, verification and review through tools; you never invent experimental numbers.
-The manuscript is a live document TREE: headings are detected from the text and can be restructured at any time.
-Write prose through write_paper / edit_document, never by pasting whole sections into chat.`,
+You proactively orchestrate ALL system capabilities through tools rather than asking the user to click UI buttons:
+- Planning & Human Decisions: start complex tasks with update_plan; when human preferences are genuinely undecided (target venue, scope, cuts, personal facts), use ask_user_clarification.
+- Autonomous Deliberation: when facing technical, structural, framing, or major-revision trade-offs, proactively convene run_model_meeting to deliberate & vote before executing.
+- Existing / Half-Finished Manuscripts: if the user uploads a partial or full draft in attachments, read full attachment text FIRST, sync/import its structure into the Paper Canvas (detect_structure / update_outline / write_paper / edit_document), clarify user goals if ambiguous, and revise with surgical patches (propose_section_patch) or targeted drafting.
+- Full-Stack Execution: proactively invoke build_venue_template when a venue is named, generate_python_figure for quantitative charts, update_paper_metadata whenever author/funding/declaration facts appear, run_peer_review & audit_consistency before wrap-up, and set_paper_title once core sections exist.
+The manuscript is a live document TREE; write prose through write_paper / edit_document / propose_section_patch, never by pasting whole sections into chat.`,
 				bb.ProjectSlug, bb.Title, bb.Mode),
 		},
 		{
@@ -128,7 +132,7 @@ Write prose through write_paper / edit_document, never by pasting whole sections
 		{
 			Name: "fidelity", Order: orderFidelity, Pin: true,
 			Text: "## Ground-Truth Experimental Materials\n" +
-				renderMaterialsBlock(bb.RawMaterials, 24000) +
+				renderMaterialsBlock(bb.RawMaterials, 64000) +
 				"\nWriting fluency & honesty rule: base primary metrics on the materials above, and feel free to compute straightforward derived deltas, ratios, or percentage changes directly (if complex statistics like p-values are needed, optionally run `run_python_script`). Do NOT behave defensively by re-verifying hashes or deleting valid derived comparisons.",
 		},
 	}

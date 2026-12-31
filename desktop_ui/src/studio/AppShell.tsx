@@ -29,14 +29,22 @@ const VIEW_TABS: Array<{
   { id: "canvas", label: "论文画布", hint: "文档树：自由标题、折叠、逐块编辑（Ctrl+2）；同时选中对话时并排，再次点击取消选中", shortcut: "2" },
   { id: "attachments", label: "附件库", hint: "上传实验材料、代码与 BibTeX（Ctrl+3）", shortcut: "3" },
   { id: "evidence", label: "证据", hint: "参考文献与论点-证据核验（Ctrl+4）", shortcut: "4" },
-  { id: "publish", label: "导出", hint: "Markdown / LaTeX / DOCX / BibTeX（Ctrl+5）", shortcut: "5" },
+  { id: "publish", label: "排版准备", hint: "作者元数据、期刊模板与 PDF / Markdown / LaTeX / DOCX 导出（Ctrl+5）", shortcut: "5" },
   { id: "standards", label: "写作规范", hint: "写作套路、审稿框架、长期记忆（Ctrl+6）", shortcut: "6" },
-  { id: "settings", label: "设置", hint: "模型、上下文预算、超参数、字号（Ctrl+7）", shortcut: "7" },
+  { id: "settings", label: "设置", hint: "模型、思考深度、上下文预算、超参数与外观（Ctrl+7）", shortcut: "7" },
   { id: "admin", label: "管理后台", hint: "查看所有用户与项目（仅管理员，Ctrl+8）", shortcut: "8", adminOnly: true },
   { id: "about", label: "关于", hint: "版本号、应用简介、开发者与源代码" },
 ];
 
-const PRIMARY_TAB_IDS = new Set<StudioView>(["chat", "canvas", "attachments", "publish"]);
+const PRIMARY_TAB_IDS = new Set<StudioView>([
+  "chat",
+  "canvas",
+  "attachments",
+  "evidence",
+  "publish",
+  "standards",
+  "settings",
+]);
 
 const SIDE_WIDTH_MIN = 220;
 const SIDE_WIDTH_MAX = 400;
@@ -587,9 +595,10 @@ export function AppShell({
                     role="button"
                     aria-expanded={moreOpen}
                     className={`tsl-viewtab ${activeSec ? "active" : ""}`}
+                    title="更多视图与关于"
                     onClick={() => setMoreOpen((v) => !v)}
                   >
-                    {activeSec ? `${activeSec.label} ⌄` : "更多 ⌄"}
+                    {activeSec ? `${activeSec.label} ⌄` : "···"}
                   </button>
                   {moreOpen && (
                     <div

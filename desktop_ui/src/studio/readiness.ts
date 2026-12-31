@@ -86,7 +86,7 @@ export const EXPORT_FORMAT_CAPABILITIES: ExportFormatCapability[] = [
   },
 ];
 
-export function buildExportReadiness(bb?: Blackboard): ExportReadiness {
+export function buildExportReadiness(bb?: Blackboard, pdfAvailable = false): ExportReadiness {
   const sections = bb?.sections || [];
   const hasBody = sections.some(
     (s) => (s.word_count || 0) > 0 || Boolean((s.content || "").trim()),
@@ -109,6 +109,15 @@ export function buildExportReadiness(bb?: Blackboard): ExportReadiness {
     } else if (format.id === "rebuttal") {
       available = hasReview;
     } else if (format.id === "pdf") {
+      if (pdfAvailable) {
+        return {
+          ...format,
+          label: "PDF (.pdf)",
+          level: "stable" as ExportLevel,
+          available: hasBody,
+          note: "按当前期刊模板、作者元数据、公式与高清图表直接渲染 PDF。",
+        };
+      }
       available = false;
     }
     return { ...format, available };
@@ -157,7 +166,7 @@ export function computeReadiness(
       actionView: "settings",
     },
     send: { ready: !sendReason, reason: sendReason, actionView },
-    export: buildExportReadiness(ws?.blackboard),
+    export: buildExportReadiness(ws?.blackboard, Boolean(ws?.pdf_available)),
     project: { origin, readonly },
   };
 }

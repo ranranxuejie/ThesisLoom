@@ -119,7 +119,7 @@ export function MeetingModal({
               多模型圆桌会议
             </strong>
             <div className="tsl-feedback-hint" style={{ marginTop: 3 }}>
-              组织当前论文上下文，让多个模型依次提案、结合他人发言讨论并投票定案。
+              自动携带完整附件、论文草稿与对话上下文，让多个模型依次提案、交叉讨论并投票定案（也可由 AI 在需要时自主发起）。
             </div>
           </div>
           <button className="tsl-btn ghost icon" type="button" aria-label="关闭" onClick={onClose} disabled={busy}>
@@ -213,7 +213,7 @@ export function MeetingModal({
                 <input type="checkbox" checked={includeContext} onChange={(e) => setIncludeContext(e.target.checked)} />
                 <span />
               </span>
-              <span>携带论文上下文</span>
+              <span>携带完整论文与附件上下文</span>
             </label>
           </div>
 

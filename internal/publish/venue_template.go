@@ -368,6 +368,21 @@ MANDATORY PLACEHOLDERS in latex_template:
 
 var reMDImgPub = regexp.MustCompile(`!\[([^\]]*)\]\(([^)]+)\)`)
 
+func isChineseManuscript(title, absText string) bool {
+	sample := title + " " + absText
+	cjk, total := 0, 0
+	for _, r := range sample {
+		if r <= ' ' {
+			continue
+		}
+		total++
+		if r >= 0x4E00 && r <= 0x9FFF {
+			cjk++
+		}
+	}
+	return total > 0 && cjk*5 >= total
+}
+
 // RenderWithVenueTemplate 把真实论文元数据、章节正文、图片与编号参考文献确定性填充到目标期刊模板中。
 func RenderWithVenueTemplate(tmpl VenueTemplate, title string, meta PaperMetadata, sections []ExportSection, cards []research.PaperCard) (htmlDoc string, latexDoc string) {
 	secs := sortedSections(sections)
@@ -411,21 +426,47 @@ func RenderWithVenueTemplate(tmpl VenueTemplate, title string, meta PaperMetadat
 		fmt.Fprintf(&bodyLaTeX, "\\section{%s}\n%s\n\n", s.Title, strings.TrimSpace(s.Content))
 	}
 	authorsHTML, affHTML, corrHTML, authorsLaTeX := formatAuthorsAndAffs(meta)
-	absHTML := ""
-	if absText != "" {
-		absHTML = fmt.Sprintf(`<section class="abstract-box"><strong>Abstract / 摘要：</strong>%s</section>`, ieeeInlineHTML(absText, citeIdx))
-	}
-	kwHTML, kwLaTeX := "", strings.Join(meta.Keywords, ", ")
-	if len(meta.Keywords) > 0 {
-		kwHTML = fmt.Sprintf(`<div class="keywords-line"><strong>Keywords / 关键词：</strong>%s</div>`, html.EscapeString(strings.Join(meta.Keywords, "; ")))
-	}
-	declHTML, declLaTeX := formatDeclarations(meta)
-	refHTML := formatReferencesHTML(cited)
-
+	zh := isChineseManuscript(title, absText)
 	htmlTpl := tmpl.HTMLTemplate
 	if !strings.Contains(htmlTpl, "{{BODY_HTML}}") {
 		htmlTpl = defaultVenueHTMLTemplate(false, "Times New Roman, 'Noto Serif SC', serif", "10.5pt")
 	}
+	absHTML := ""
+	if absText != "" {
+		// 若自定义模板已在 {{ABSTRACT_HTML}} 前自带 Abstract— / Abstract&mdash;，不重复叠加前缀
+		absSlot := strings.Index(htmlTpl, "{{ABSTRACT_HTML}}")
+		preAbs := ""
+		if absSlot > 0 {
+			preAbs = htmlTpl[:absSlot]
+		}
+		tplHasAbsLabel := strings.Contains(preAbs, "Abstract—") || strings.Contains(preAbs, "Abstract&mdash;") || strings.Contains(preAbs, "Abstract&#8212;")
+		if tplHasAbsLabel {
+			absHTML = fmt.Sprintf(`<section class="abstract-box">%s</section>`, ieeeInlineHTML(absText, citeIdx))
+		} else if zh {
+			absHTML = fmt.Sprintf(`<section class="abstract-box"><strong>摘要：</strong>%s</section>`, ieeeInlineHTML(absText, citeIdx))
+		} else {
+			absHTML = fmt.Sprintf(`<section class="abstract-box"><strong>Abstract—</strong>%s</section>`, ieeeInlineHTML(absText, citeIdx))
+		}
+	}
+	kwHTML, kwLaTeX := "", strings.Join(meta.Keywords, ", ")
+	if len(meta.Keywords) > 0 {
+		kwSlot := strings.Index(htmlTpl, "{{KEYWORDS_HTML}}")
+		preKw := ""
+		if kwSlot > 0 {
+			preKw = htmlTpl[:kwSlot]
+		}
+		tplHasKwLabel := strings.Contains(preKw, "Index Terms—") || strings.Contains(preKw, "Index Terms&mdash;") || strings.Contains(preKw, "Index Terms&#8212;")
+		if tplHasKwLabel {
+			kwHTML = fmt.Sprintf(`<div class="keywords-line">%s</div>`, html.EscapeString(strings.Join(meta.Keywords, "; ")))
+		} else if zh {
+			kwHTML = fmt.Sprintf(`<div class="keywords-line"><strong>关键词：</strong>%s</div>`, html.EscapeString(strings.Join(meta.Keywords, "；")))
+		} else {
+			kwHTML = fmt.Sprintf(`<div class="keywords-line"><strong>Index Terms—</strong>%s</div>`, html.EscapeString(strings.Join(meta.Keywords, ", ")))
+		}
+	}
+	declHTML, declLaTeX := formatDeclarations(meta, zh)
+	refHTML := formatReferencesHTML(cited, zh)
+
 	htmlDoc = strings.NewReplacer(
 		"{{TITLE}}", html.EscapeString(title),
 		"{{AUTHORS_HTML}}", authorsHTML,
@@ -535,27 +576,35 @@ func formatAuthorsAndAffs(meta PaperMetadata) (authorsHTML, affHTML, corrHTML, a
 	return
 }
 
-func formatDeclarations(meta PaperMetadata) (string, string) {
-	rows := []struct{ title, body string }{
-		{"Funding / 基金资助", meta.Funding},
-		{"Acknowledgements / 致谢", meta.Acknowledgements},
-		{"Author Contributions (CRediT) / 作者贡献", meta.AuthorContributions},
-		{"Competing Interests / 利益冲突声明", meta.CompetingInterests},
-		{"Data and Code Availability / 数据与代码可用性", meta.DataAvailability},
-		{"Ethics Statement / 伦理声明", meta.EthicsStatement},
+func formatDeclarations(meta PaperMetadata, zh bool) (string, string) {
+	rows := []struct{ en, cn, body string }{
+		{"Funding", "基金资助", meta.Funding},
+		{"Acknowledgements", "致谢", meta.Acknowledgements},
+		{"Author Contributions (CRediT)", "作者贡献", meta.AuthorContributions},
+		{"Competing Interests", "利益冲突声明", meta.CompetingInterests},
+		{"Data and Code Availability", "数据与代码可用性", meta.DataAvailability},
+		{"Ethics Statement", "伦理声明", meta.EthicsStatement},
 	}
 	var hb, lb strings.Builder
 	any := false
+	heading := "Declarations &amp; Statements"
+	if zh {
+		heading = "声明与致谢"
+	}
 	for _, r := range rows {
 		if strings.TrimSpace(r.body) == "" {
 			continue
 		}
 		if !any {
-			hb.WriteString(`<section class="declarations-box"><h2>Declarations &amp; Statements / 声明与致谢</h2>`)
+			hb.WriteString(`<section class="declarations-box"><h2>` + heading + `</h2>`)
 			any = true
 		}
-		fmt.Fprintf(&hb, "<h3>%s</h3><p>%s</p>\n", html.EscapeString(r.title), html.EscapeString(r.body))
-		fmt.Fprintf(&lb, "\\subsection*{%s}\n%s\n\n", r.title, strings.TrimSpace(r.body))
+		label := r.en
+		if zh {
+			label = r.cn
+		}
+		fmt.Fprintf(&hb, "<h3>%s</h3><p>%s</p>\n", html.EscapeString(label), html.EscapeString(r.body))
+		fmt.Fprintf(&lb, "\\subsection*{%s}\n%s\n\n", label, strings.TrimSpace(r.body))
 	}
 	if any {
 		hb.WriteString("</section>")
@@ -563,12 +612,16 @@ func formatDeclarations(meta PaperMetadata) (string, string) {
 	return hb.String(), lb.String()
 }
 
-func formatReferencesHTML(cited []research.PaperCard) string {
+func formatReferencesHTML(cited []research.PaperCard, zh bool) string {
 	if len(cited) == 0 {
 		return ""
 	}
+	heading := "References"
+	if zh {
+		heading = "参考文献"
+	}
 	var sb strings.Builder
-	sb.WriteString(`<section class="references-box"><h2>References / 参考文献</h2><ol>`)
+	sb.WriteString(`<section class="references-box"><h2>` + heading + `</h2><ol>`)
 	for _, c := range cited {
 		fmt.Fprintf(&sb, "<li>%s (%d). <em>%s</em>. %s</li>\n",
 			html.EscapeString(formatAuthorsShort(c.Authors)), c.Year, html.EscapeString(c.Title), html.EscapeString(c.Venue))

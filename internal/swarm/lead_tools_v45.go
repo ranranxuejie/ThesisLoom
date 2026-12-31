@@ -128,6 +128,14 @@ func leadArchitectV45Tools(fn func(name, desc string, props map[string]any, req 
 					},
 				},
 			}, []string{"intro", "questions"}),
+		fn("run_model_meeting",
+			"Autonomously convene a multi-model (or multi-perspective expert panel) roundtable meeting with full paper & attachment context, executing independent proposals, cross-discussion, voting, and chair consensus. Proactively invoke this when facing non-trivial academic framing, structural restructuring of a half-finished/full draft, methodology/ablation trade-offs, or competing revision strategies where multiple perspectives reduce blind spots.",
+			map[string]any{
+				"topic":           map[string]any{"type": "string", "description": "Clear, focused academic/structural question or trade-off for the panel to debate and vote on."},
+				"rounds":          map[string]any{"type": "integer", "description": "Discussion rounds: 1 (proposals only) or 2 (proposals + cross-critique, default 2)."},
+				"vote":            map[string]any{"type": "boolean", "description": "Whether to run voting and chair consensus resolution (default true)."},
+				"include_context": map[string]any{"type": "boolean", "description": "Whether to attach full project materials, attachments, draft sections & chat context (default true)."},
+			}, []string{"topic"}),
 	}
 }
 
@@ -139,6 +147,7 @@ func (m *Manager) execV45LeadTool(
 	strArg func(k, def string) string,
 	baseReq llm.CallRequest,
 	workerModel string,
+	ov RuntimeOverrides,
 ) (bool, string) {
 	switch name {
 	case "run_python_script":
@@ -303,6 +312,19 @@ func (m *Manager) execV45LeadTool(
 		})
 		out, _ := json.Marshal(map[string]any{"ok": true, "clarification_id": req.ID, "status": "pending", "intro": intro})
 		return true, string(out)
+
+	case "run_model_meeting":
+		topic := strArg("topic", "")
+		rounds := intArg(args["rounds"], 2)
+		vote := true
+		if v, ok := args["vote"].(bool); ok {
+			vote = v
+		}
+		incCtx := true
+		if v, ok := args["include_context"].(bool); ok {
+			incCtx = v
+		}
+		return true, m.ExecuteMeetingForTool(ctx, slug, topic, rounds, vote, incCtx, ov)
 
 	}
 	return false, ""

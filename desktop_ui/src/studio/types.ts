@@ -5,6 +5,7 @@ export type PaperMode = "drafting" | "revision" | "polish";
 export type ProjectPreset = "zh_thesis" | "zh_journal" | "en_ieee" | "blank";
 export type ThemeMode = "mono-light" | "mono-dark";
 export type ThemePreference = "system" | ThemeMode;
+export type ThinkingDepth = "off" | "low" | "medium" | "high" | "max";
 export type StudioView =
   | "chat"
   | "canvas"
@@ -534,6 +535,7 @@ export interface RuntimeModelSettings {
   fast_model?: string;
   embed_model?: string;
   rerank_model?: string;
+  thinking_depth?: ThinkingDepth;
 }
 
 export interface ProjectSummary {
@@ -568,6 +570,7 @@ export interface StudioWorkspacePayload {
   document?: DocumentPayload;
   settings?: AppSettings;
   standards_meta?: StandardMeta[];
+  pdf_available?: boolean;
 }
 
 export interface MemoryPayload {
@@ -790,6 +793,7 @@ export interface AppSettings {
   max_run_tokens: number;
   concurrency: number;
   temperature: number;
+  thinking_depth?: ThinkingDepth;
   request_timeout: number;
   font_scale: number;
   theme: ThemeMode;

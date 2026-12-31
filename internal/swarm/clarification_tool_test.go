@@ -31,7 +31,7 @@ func TestAskUserClarificationStoresDecisionWindow(t *testing.T) {
 		}
 		return def
 	}
-	handled, out := mgr.execV45LeadTool(context.Background(), slug, "ask_user_clarification", args, strArg, llm.CallRequest{}, "")
+	handled, out := mgr.execV45LeadTool(context.Background(), slug, "ask_user_clarification", args, strArg, llm.CallRequest{}, "", RuntimeOverrides{})
 	if !handled {
 		t.Fatal("ask_user_clarification was not handled")
 	}
@@ -57,7 +57,7 @@ func TestAskUserClarificationStoresDecisionWindow(t *testing.T) {
 	}
 
 	// The old quiz tool must no longer be handled by the agent.
-	handled, _ = mgr.execV45LeadTool(context.Background(), slug, "ask_user_quiz", map[string]any{}, strArg, llm.CallRequest{}, "")
+	handled, _ = mgr.execV45LeadTool(context.Background(), slug, "ask_user_quiz", map[string]any{}, strArg, llm.CallRequest{}, "", RuntimeOverrides{})
 	if handled {
 		t.Fatal("ask_user_quiz should be removed")
 	}

@@ -323,7 +323,7 @@ func (m *Manager) prepareLedger(slug string, bb *Blackboard, eff profile.Writing
 	if ledger == nil {
 		ledger = ctxeng.NewConstraintLedger()
 	}
-	ledger.IngestTextConstraints(CombinedGroundTruthMaterials(slug, bb, 48000))
+	ledger.IngestTextConstraints(CombinedGroundTruthMaterials(slug, bb, 120000))
 	for _, rule := range eff.CustomRules {
 		ledger.AddNegativeConstraint(rule)
 	}
@@ -401,7 +401,20 @@ func (m *Manager) buildLeadContext(
 	memoryBlock := renderLongTermMemory()
 	projectMemory := m.renderProjectMemory(slug)
 	episodicBlock := renderEpisodicBlock(bb, userText, settings.EpisodicInjectTopN)
-	attBlock, _ := attach.NewStore(slug).ContextBlock(bb.ActiveAttachments, userText, settings.AttachmentTokens)
+	attStore := attach.NewStore(slug)
+	activeAttIDs := bb.ActiveAttachments
+	if len(activeAttIDs) == 0 && len(bb.MutedAttachments) == 0 {
+		for _, a := range attStore.List() {
+			if a.Status == "ready" || a.Status == "partial" || a.HasText() {
+				activeAttIDs = append(activeAttIDs, a.ID)
+			}
+		}
+	}
+	attBudget := settings.AttachmentTokens
+	if attBudget < 32000 {
+		attBudget = 32000
+	}
+	attBlock, _ := attStore.ContextBlock(activeAttIDs, userText, attBudget)
 	standardCategories := standardCategoriesForText(bb.Mode, userText)
 	standardsBlock, _ := standards.NewStore().RenderPromptBlockForCategories(settings.StandardsTokens, standardCategories...)
 

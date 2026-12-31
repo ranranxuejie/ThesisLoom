@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"thesisloom/internal/appcfg"
 	"thesisloom/internal/attach"
@@ -126,11 +128,6 @@ func handleV4POST(w http.ResponseWriter, r *http.Request, p string, payload map[
 			writeJSON(w, 200, map[string]any{"ok": false, "message": err.Error(), "attachment": att})
 			return true
 		}
-		// 上传即生成定位描述（失败也不阻塞上传）
-		_, workerModel, baseReq, _ := swarm.DefaultManager.ResolveModelRoles(slug, swarm.RuntimeOverrides{})
-		if att.HasText() && att.Positioning == nil {
-			_, _ = swarm.DefaultManager.DescribeAttachment(r.Context(), slug, att.ID, baseReq, workerModel)
-		}
 		// 若上传的是 .bib 文件，自动解析并保留原始 cite_key 导入 PaperCards，彻底打通引用核验与导出
 		bibImported := 0
 		if att.Kind == "bib" {
@@ -139,6 +136,15 @@ func handleV4POST(w http.ResponseWriter, r *http.Request, p string, payload map[
 			}
 		}
 		swarm.DefaultManager.SyncAttachments(slug)
+		// 异步生成定位描述（不阻塞上传 HTTP 返回，完成后通过 SSE attachment_described 通知前端刷新）
+		if att.HasText() && att.Positioning == nil {
+			go func(projSlug, attID string, ov swarm.RuntimeOverrides) {
+				bgCtx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+				defer cancel()
+				_, workerModel, baseReq, _ := swarm.DefaultManager.ResolveModelRoles(projSlug, ov)
+				_, _ = swarm.DefaultManager.DescribeAttachment(bgCtx, projSlug, attID, baseReq, workerModel)
+			}(slug, att.ID, extractRuntimeOverrides(payload))
+		}
 		if fresh, ok := store.Get(att.ID); ok {
 			att = fresh
 		}

@@ -130,6 +130,6 @@ export function resolveParticipantPayload(
 export function isMeetingIntent(text: string): boolean {
   const s = text.trim();
   if (!s) return false;
-  if (/^\/meeting(\s|$)/i.test(s)) return true;
-  return /(让|请|召集|组织).*(多个|多种|几个|不同)模型.*(开会|讨论|表决|投票|圆桌)|多模型(开会|讨论|投票|表决|圆桌)|模型们.*开(个)?会/.test(s);
+  // 仅拦截显式 /meeting 命令；自然语言交由 Thesis Architect 自主规划并在需要时主动调用 run_model_meeting
+  return /^\/meeting(\s|$)/i.test(s);
 }

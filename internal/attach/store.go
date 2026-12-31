@@ -332,30 +332,50 @@ func overlapScore(para string, qTokens []string) float64 {
 	return float64(hit) / float64(len(qTokens))
 }
 
-// ContextBlock 渲染选中附件的上下文块：元信息 + 定位描述 + 按查询挑选的摘录。
+// ContextBlock 渲染选中附件的上下文块：优先完整注入全部附件原文（不因省 token 而丢细节），
+// 仅当总体积超出预算时才按比例保留并回退至相关性摘录。
 func (s *Store) ContextBlock(ids []string, query string, budgetTokens int) (string, []string) {
 	if len(ids) == 0 {
 		return "", nil
+	}
+	if budgetTokens < 8000 {
+		budgetTokens = 8000
 	}
 	items := s.List()
 	byID := make(map[string]Attachment, len(items))
 	for _, a := range items {
 		byID[a.ID] = a
 	}
-	var sb strings.Builder
-	sb.WriteString("<Attachments selected for this task>\n")
-	used := 0
-	included := make([]string, 0, len(ids))
-	perFile := budgetTokens / maxInt(1, len(ids))
+	type entry struct {
+		att    Attachment
+		text   string
+		tokens int
+	}
+	var entries []entry
+	totalTok := 0
 	for _, id := range ids {
 		a, ok := byID[id]
 		if !ok {
 			continue
 		}
-		text := s.ReadText(a)
-		if strings.TrimSpace(text) == "" {
+		text := strings.TrimSpace(s.ReadText(a))
+		if text == "" {
 			continue
 		}
+		tk := rag.EstimateTokens(text) + 64
+		entries = append(entries, entry{att: a, text: text, tokens: tk})
+		totalTok += tk
+	}
+	if len(entries) == 0 {
+		return "", nil
+	}
+	fullFit := totalTok <= budgetTokens
+	var sb strings.Builder
+	sb.WriteString("<Attachments selected for this task>\n")
+	used := 0
+	included := make([]string, 0, len(entries))
+	for idx, e := range entries {
+		a := e.att
 		header := fmt.Sprintf("\n### %s (%s, %d 字, id=%s)\n", a.Name, a.Kind, a.Chars, a.ID)
 		block := header
 		if a.Positioning != nil {
@@ -375,9 +395,20 @@ func (s *Store) ContextBlock(ids []string, query string, budgetTokens int) (stri
 				}
 			}
 		}
-		block += "摘录:\n" + Excerpt(text, query, perFile*3) + "\n"
+		if fullFit {
+			block += "完整内容:\n" + e.text + "\n"
+		} else {
+			remFiles := maxInt(1, len(entries)-idx)
+			remBudget := maxInt(1000, budgetTokens-used)
+			perFile := remBudget / remFiles
+			if e.tokens <= perFile {
+				block += "完整内容:\n" + e.text + "\n"
+			} else {
+				block += "摘录:\n" + Excerpt(e.text, query, perFile*3) + "\n"
+			}
+		}
 		tk := rag.EstimateTokens(block)
-		if used+tk > budgetTokens && len(included) > 0 {
+		if used+tk > budgetTokens+1024 && len(included) > 0 {
 			break
 		}
 		sb.WriteString(block)

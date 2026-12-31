@@ -3,7 +3,15 @@ import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { StudioModel } from "./contract";
 import { ModelPicker } from "./ModelPicker";
-import type { AppSettings } from "./types";
+import type { AppSettings, ThinkingDepth } from "./types";
+
+const THINKING_OPTIONS: Array<{ value: ThinkingDepth; label: string; desc: string }> = [
+  { value: "off", label: "关闭", desc: "最快响应，不做额外深度推理" },
+  { value: "low", label: "低", desc: "轻量思考，适合快速润色与常规问答" },
+  { value: "medium", label: "中", desc: "均衡深度与速度（推荐默认）" },
+  { value: "high", label: "高", desc: "深度推理，适合架构规划、推导与审稿" },
+  { value: "max", label: "Max", desc: "最大推理预算，适合复杂创新点与全局大改" },
+];
 
 const CONTEXT_PRESETS = [256_000, 512_000, 1_000_000, 2_000_000, 4_000_000];
 const OUTPUT_PRESETS = [16_384, 32_768, 65_536, 131_072, 262_144];
@@ -13,7 +21,7 @@ const DEFAULTS: AppSettings = {
   max_output_tokens: 65_536,
   compaction_ratio: 0.78,
   retain_turns: 12,
-  attachment_tokens: 64_000,
+  attachment_tokens: 120_000,
   standards_tokens: 32_000,
   max_agent_steps: 64,
   max_tool_retries: 3,
@@ -23,6 +31,7 @@ const DEFAULTS: AppSettings = {
   max_run_tokens: 4_000_000,
   concurrency: 4,
   temperature: 0.3,
+  thinking_depth: "medium",
   request_timeout: 300,
   font_scale: 1.05,
   theme: "mono-dark",
@@ -283,6 +292,36 @@ export function SettingsView({ model }: { model: StudioModel }) {
                 论文正文示例：本文提出 SemiGNN，在标签稀缺场景下把故障诊断准确率从 88.4% 提升到 92.18%。
               </div>
             </Field>
+          </div>
+        </section>
+
+        <section className="tsl-settings-card">
+          <h2>推理与思考深度</h2>
+          <p className="tsl-muted">
+            控制模型在规划、写作、圆桌会议与审稿时的思考深度（支持在对话输入框右下角随时快速切换）。不支持推理参数的端点将自动兼容降级。
+          </p>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
+            {THINKING_OPTIONS.map((opt) => {
+              const curDepth: ThinkingDepth = draft.thinking_depth || runtime.thinking_depth || "medium";
+              const active = curDepth === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`tsl-btn ${active ? "primary" : ""}`}
+                  title={opt.desc}
+                  onClick={() => {
+                    set("thinking_depth", opt.value);
+                    model.onUpdateRuntime?.({ thinking_depth: opt.value });
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="tsl-muted" style={{ fontSize: 12, marginTop: 6 }}>
+            {THINKING_OPTIONS.find((o) => o.value === (draft.thinking_depth || runtime.thinking_depth || "medium"))?.desc}
           </div>
         </section>
 

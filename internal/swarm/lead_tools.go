@@ -193,7 +193,7 @@ func leadToolNames() []string {
 		"list_standards", "read_standard",
 		"update_plan", "list_local_files", "read_local_file",
 		"run_python_script", "generate_python_figure", "update_paper_metadata", "build_venue_template",
-		"translate_manuscript", "process_annotations", "ask_user_clarification",
+		"translate_manuscript", "process_annotations", "ask_user_clarification", "run_model_meeting",
 	}
 }
 
@@ -205,6 +205,7 @@ func (m *Manager) executeLeadTool(
 	effProf *profile.WritingProfile,
 	baseReq llm.CallRequest,
 	workerModel string,
+	ov RuntimeOverrides,
 ) string {
 	if args == nil {
 		args = map[string]any{}
@@ -473,9 +474,9 @@ func (m *Manager) executeLeadTool(
 		if strings.TrimSpace(text) == "" {
 			return `{"ok":false,"error":"attachment has no extractable text"}`
 		}
-		maxChars := intArg(args["max_chars"], 5000)
-		if maxChars > 16000 {
-			maxChars = 16000
+		maxChars := intArg(args["max_chars"], 24000)
+		if maxChars > 64000 {
+			maxChars = 64000
 		}
 		body := attach.Excerpt(text, strArg("query", ""), maxChars)
 		if body == "" {
@@ -521,7 +522,7 @@ func (m *Manager) executeLeadTool(
 		})
 		return string(payload)
 	}
-	return m.executeLeadToolSwarm(ctx, slug, name, args, strArg, effProf, baseReq, workerModel)
+	return m.executeLeadToolSwarm(ctx, slug, name, args, strArg, effProf, baseReq, workerModel, ov)
 }
 
 func (m *Manager) executeLeadToolSwarm(
@@ -533,6 +534,7 @@ func (m *Manager) executeLeadToolSwarm(
 	effProf *profile.WritingProfile,
 	baseReq llm.CallRequest,
 	workerModel string,
+	ov RuntimeOverrides,
 ) string {
 	switch name {
 	case "run_deep_research":
@@ -823,7 +825,7 @@ func (m *Manager) executeLeadToolSwarm(
 		return string(payload)
 
 	default:
-		if handled, out := m.execV45LeadTool(ctx, slug, name, args, strArg, baseReq, workerModel); handled {
+		if handled, out := m.execV45LeadTool(ctx, slug, name, args, strArg, baseReq, workerModel, ov); handled {
 			return out
 		}
 		return fmt.Sprintf(`{"ok":false,"error":"unknown tool %s"}`, name)

@@ -33,9 +33,43 @@ const TOOL_ZH: Record<string, string> = {
   list_attachments: "检索附件",
   read_attachment: "读取附件",
   insert_figure_placeholder: "插图占位",
+  generate_python_figure: "Python科研绘图",
+  build_venue_template: "构建期刊模板",
+  update_paper_metadata: "更新出版元数据",
+  run_model_meeting: "多模型圆桌会议",
   set_paper_title: "拟定题目",
   query_knowledge_base: "知识检索",
 };
+
+const CHAT_DRAFTS_KEY = "thesisloom:chat-drafts";
+
+function readProjectDraft(project: string): string {
+  if (!project) return "";
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHAT_DRAFTS_KEY) || "{}") as Record<string, string>;
+    return typeof raw?.[project] === "string" ? raw[project] : "";
+  } catch {
+    return "";
+  }
+}
+
+function writeProjectDraft(project: string, value: string): void {
+  if (!project) return;
+  try {
+    const raw = JSON.parse(localStorage.getItem(CHAT_DRAFTS_KEY) || "{}") as Record<string, string>;
+    const map = raw && typeof raw === "object" ? { ...raw } : {};
+    if (value) map[project] = value;
+    else delete map[project];
+    // 最多保留最近 40 个项目的草稿，避免占用过多存储
+    const keys = Object.keys(map);
+    if (keys.length > 40) {
+      for (const k of keys.slice(0, keys.length - 40)) delete map[k];
+    }
+    localStorage.setItem(CHAT_DRAFTS_KEY, JSON.stringify(map));
+  } catch {
+    /* ignore */
+  }
+}
 
 function ToolCallSummaryGroup({ calls }: { calls: NonNullable<ChatMessage["tool_calls"]> }) {
   const [open, setOpen] = useState(false);
@@ -486,7 +520,8 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
   const queueCount = queuedInbox.filter((m) => m.mode === "queue").length;
   const interruptCount = queuedInbox.filter((m) => m.mode === "interrupt").length;
 
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState<string>(() => readProjectDraft(current));
+  const prevProjectRef = useRef<string>(current);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [openSubagentId, setOpenSubagentId] = useState("");
@@ -495,6 +530,23 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const inboxRef = useRef<HTMLDivElement>(null);
+
+  const setDraft = useCallback(
+    (val: string) => {
+      setDraftState(val);
+      if (current) writeProjectDraft(current, val);
+    },
+    [current],
+  );
+
+  // 切换项目时自动恢复该项目上次未发送的输入草稿
+  useEffect(() => {
+    const prev = prevProjectRef.current;
+    if (prev === current) return;
+    prevProjectRef.current = current;
+    if (!current) return;
+    setDraftState(readProjectDraft(current));
+  }, [current]);
 
   // 点击收件箱外部关闭 popover；队列清空时也自动收起
   useEffect(() => {
@@ -874,6 +926,8 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         disabled={!current || readonly}
         disabledNote={readonly ? "示例项目为只读；请先点击上方「复制为我的项目」后编辑" : undefined}
         modelName={runtime.model}
+        thinkingDepth={runtime.thinking_depth || model.settings.thinking_depth || "medium"}
+        onThinkingDepthChange={(depth) => model.onUpdateRuntime?.({ thinking_depth: depth })}
         textareaRef={taRef}
         attachments={state.attachments}
         activeIds={state.activeAttachments}

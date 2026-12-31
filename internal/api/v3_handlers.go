@@ -55,6 +55,41 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 		inputsCfg := readProjectRuntimeInputsMap(slug)
 		if auth.IsPublicMode() {
 			inputsCfg = map[string]any{}
+		} else {
+			// 本地模式下新建项目自动继承全局激活的 model_profiles.json 配置，避免新项目误显示「模型未就绪」
+			if strings.TrimSpace(asStr(inputsCfg["base_url"])) == "" || strings.TrimSpace(asStr(inputsCfg["model_api_key"])) == "" {
+				activeID, profs := swarm.DefaultManager.ListModelProfiles()
+				var chosen *swarm.ModelProfile
+				for i := range profs {
+					if profs[i].ID == activeID {
+						chosen = &profs[i]
+						break
+					}
+				}
+				if chosen == nil && len(profs) > 0 {
+					chosen = &profs[0]
+				}
+				if chosen != nil {
+					if strings.TrimSpace(asStr(inputsCfg["base_url"])) == "" {
+						inputsCfg["base_url"] = chosen.BaseURL
+					}
+					if strings.TrimSpace(asStr(inputsCfg["model_api_key"])) == "" {
+						inputsCfg["model_api_key"] = chosen.APIKey
+					}
+					if strings.TrimSpace(asStr(inputsCfg["model_provider"])) == "" {
+						inputsCfg["model_provider"] = "base_url"
+					}
+					if strings.TrimSpace(asStr(inputsCfg["model"])) == "" && chosen.LeadModel != "" {
+						inputsCfg["model"] = chosen.LeadModel
+					}
+					if strings.TrimSpace(asStr(inputsCfg["worker_model"])) == "" && chosen.WorkerModel != "" {
+						inputsCfg["worker_model"] = chosen.WorkerModel
+					}
+					if strings.TrimSpace(asStr(inputsCfg["reviewer_model"])) == "" && chosen.ReviewerModel != "" {
+						inputsCfg["reviewer_model"] = chosen.ReviewerModel
+					}
+				}
+			}
 		}
 		user := auth.UsernameFromRequest(r)
 		origin := projectOrigin(slug)
@@ -81,6 +116,7 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 			"document":          documentPayload(slug),
 			"settings":          appcfg.Load(),
 			"standards_meta":    standardsMetaRows(),
+			"pdf_available":     publish.HasHeadlessBrowser(),
 		})
 		return true
 
@@ -200,12 +236,24 @@ func handleV3GET(w http.ResponseWriter, r *http.Request, p string) bool {
 		case "tex":
 			sendDownload(w, slug+".tex", "application/x-tex; charset=utf-8", []byte(publish.ExportLaTeX(bb.Title, tmpl, secs, bb.PaperCards)))
 		case "pdf":
-			data, err := publish.ExportIEEEPDF(bb.Title, secs, bb.PaperCards, paths.WorkspaceRoot())
+			tplID := strings.TrimSpace(tmpl)
+			if tplID == "" {
+				tplID = strings.TrimSpace(bb.Metadata.SelectedTemplateID)
+			}
+			templates := publish.ListVenueTemplates(projectDirAPI(slug))
+			chosen := templates[0]
+			for _, t := range templates {
+				if t.ID == tplID {
+					chosen = t
+					break
+				}
+			}
+			data, err := publish.ExportTemplatePDF(chosen, bb.Title, bb.Metadata, secs, bb.PaperCards, paths.WorkspaceRoot())
 			if err != nil {
 				writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
 				return true
 			}
-			sendDownload(w, slug+"_ieee.pdf", "application/pdf", data)
+			sendDownload(w, slug+".pdf", "application/pdf", data)
 		case "ieee_html":
 			docHTML := publish.ExportIEEEHTML(bb.Title, secs, bb.PaperCards, paths.WorkspaceRoot())
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -296,7 +344,7 @@ func extractRuntimeOverrides(payload map[string]any) swarm.RuntimeOverrides {
 	if raw == nil {
 		raw = payload
 	}
-	return swarm.RuntimeOverrides{
+	ov := swarm.RuntimeOverrides{
 		Provider:      asStr(raw["model_provider"]),
 		BaseURL:       asStr(raw["base_url"]),
 		APIKey:        asStr(raw["model_api_key"]),
@@ -306,7 +354,17 @@ func extractRuntimeOverrides(payload map[string]any) swarm.RuntimeOverrides {
 		FastModel:     asStr(raw["fast_model"]),
 		EmbedModel:    asStr(raw["embed_model"]),
 		RerankModel:   asStr(raw["rerank_model"]),
+		ThinkingDepth: firstStr(asStr(raw["thinking_depth"]), asStr(payload["thinking_depth"])),
 	}
+	if mp := payload["meeting_participants"]; mp != nil {
+		if b, err := json.Marshal(mp); err == nil {
+			var list []swarm.MeetingParticipant
+			if json.Unmarshal(b, &list) == nil {
+				ov.MeetingParticipants = list
+			}
+		}
+	}
+	return ov
 }
 
 func handleV3POST(w http.ResponseWriter, r *http.Request, p string, payload map[string]any) bool {

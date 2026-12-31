@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"thesisloom/internal/attach"
 	"thesisloom/internal/events"
 	"thesisloom/internal/llm"
 	"thesisloom/internal/paths"
@@ -35,7 +36,7 @@ func (p MeetingParticipant) displayName() string {
 	return strings.TrimSpace(p.Model)
 }
 
-func buildMeetingProjectBrief(bb *Blackboard) string {
+func buildMeetingProjectBrief(slug string, bb *Blackboard) string {
 	if bb == nil {
 		return ""
 	}
@@ -46,31 +47,86 @@ func buildMeetingProjectBrief(bb *Blackboard) string {
 	if v := strings.TrimSpace(bb.Metadata.TargetVenue); v != "" {
 		b.WriteString("【目标期刊/会议】" + v + "\n")
 	}
+	if len(bb.Metadata.Keywords) > 0 {
+		b.WriteString("【关键词】" + strings.Join(bb.Metadata.Keywords, ", ") + "\n")
+	}
+	if raw := strings.TrimSpace(bb.RawMaterials); raw != "" {
+		b.WriteString("【原始实验材料/说明】\n" + clipText(raw, 24000) + "\n\n")
+	}
+	// 完整纳入项目附件上下文（优先 ActiveAttachments；若为空则自动纳入全部可用附件）
+	if strings.TrimSpace(slug) != "" {
+		store := attach.NewStore(slug)
+		all := store.List()
+		activeSet := map[string]bool{}
+		for _, id := range bb.ActiveAttachments {
+			activeSet[id] = true
+		}
+		mutedSet := map[string]bool{}
+		for _, id := range bb.MutedAttachments {
+			mutedSet[id] = true
+		}
+		var attParts []string
+		attChars := 0
+		const maxAttChars = 64000
+		for _, a := range all {
+			if len(activeSet) > 0 {
+				if !activeSet[a.ID] {
+					continue
+				}
+			} else if mutedSet[a.ID] {
+				continue
+			}
+			txt := strings.TrimSpace(store.ReadText(a))
+			if txt == "" {
+				continue
+			}
+			rem := maxAttChars - attChars
+			if rem < 800 {
+				break
+			}
+			body := clipText(txt, rem)
+			attParts = append(attParts, fmt.Sprintf("--- 附件：%s (%s, %d字) ---\n%s", a.Name, a.Kind, a.Chars, body))
+			attChars += len([]rune(body))
+		}
+		if len(attParts) > 0 {
+			b.WriteString("【项目附件完整内容】\n" + strings.Join(attParts, "\n\n") + "\n\n")
+		}
+	}
 	if len(bb.Sections) > 0 {
-		b.WriteString("【当前章节结构】\n")
+		b.WriteString("【当前手稿章节内容】\n")
+		secChars := 0
+		const maxSecChars = 32000
 		for _, sec := range bb.Sections {
 			st := sec.Status
 			if st == "" {
 				st = "pending"
 			}
 			b.WriteString(fmt.Sprintf("- %s (%d字, %s)\n", sec.Title, sec.WordCount, st))
-			if sec.ID == "abstract" && strings.TrimSpace(sec.Content) != "" {
-				b.WriteString("  摘要摘录：" + clipText(sec.Content, 360) + "\n")
+			if body := strings.TrimSpace(sec.Content); body != "" && secChars < maxSecChars {
+				rem := maxSecChars - secChars
+				limit := 4500
+				if rem < limit {
+					limit = rem
+				}
+				snippet := clipText(body, limit)
+				b.WriteString("  内容：\n" + snippet + "\n")
+				secChars += len([]rune(snippet))
 			}
 		}
+		b.WriteString("\n")
 	}
 	if len(bb.ChatHistory) > 0 {
-		start := len(bb.ChatHistory) - 4
+		start := len(bb.ChatHistory) - 8
 		if start < 0 {
 			start = 0
 		}
-		b.WriteString("【最近对话摘要】\n")
+		b.WriteString("【最近对话上下文】\n")
 		for _, msg := range bb.ChatHistory[start:] {
 			role := "用户"
 			if msg.Role == "assistant" {
 				role = "助手"
 			}
-			b.WriteString(fmt.Sprintf("- %s：%s\n", role, clipText(msg.Content, 240)))
+			b.WriteString(fmt.Sprintf("- %s：%s\n", role, clipText(msg.Content, 600)))
 		}
 	}
 	return strings.TrimSpace(b.String())
@@ -96,8 +152,8 @@ func (m *Manager) callMeetingModel(
 	req.Model = strings.TrimSpace(p.Model)
 	req.SystemInput = systemPrompt
 	req.UserInput = userPrompt
-	req.MaxCompletionTokens = 2048
-	req.Timeout = 120 * time.Second
+	req.MaxCompletionTokens = 4096
+	req.Timeout = 150 * time.Second
 	req.Node = "meeting:" + p.displayName()
 	req.OnDelta = func(contentDelta, reasoningDelta string) {
 		if reasoningDelta != "" {
@@ -140,7 +196,7 @@ func (m *Manager) runMeeting(ctx context.Context, slug string, req MeetingReques
 	var projectBrief string
 	_, _ = m.WithBlackboard(safe, func(bb *Blackboard) error {
 		if req.IncludeContext {
-			projectBrief = buildMeetingProjectBrief(bb)
+			projectBrief = buildMeetingProjectBrief(safe, bb)
 		}
 		bb.ChatHistory = append(bb.ChatHistory, ChatMessage{
 			ID:        fmt.Sprintf("msg_u_mtg_%d", time.Now().UnixNano()),
@@ -310,7 +366,7 @@ func (m *Manager) runMeeting(ctx context.Context, slug string, req MeetingReques
 		transcript.WriteString(sumHead)
 		emitChunk(sumHead)
 		sumSys := "你是学术会议主持人。请根据各模型的讨论与投票结果，输出简明、结构化的最终决议：1）表决胜出方案及票数分布；2）采纳的核心理由与保留分歧；3）下一步可执行动作建议（250 字以内）。"
-		sumUser := fmt.Sprintf("【议题】%s\n\n【讨论记录】\n%s\n【投票情况】\n%s", req.Topic, clipText(fullDisc.String(), 6000), votesText.String())
+		sumUser := fmt.Sprintf("【议题】%s\n\n【讨论记录】\n%s\n【投票情况】\n%s", req.Topic, clipText(fullDisc.String(), 24000), votesText.String())
 		summary, err := m.callMeetingModel(ctx, safe, chair, sumSys, sumUser, baseReq)
 		if err != nil {
 			summary = "各模型讨论与投票记录已完整汇总如上，您可以直接指定采用其中某项方案继续推进。"

@@ -44,6 +44,7 @@ type CallRequest struct {
 	BaseURL             string
 	APIKey              string
 	Thinking            bool
+	ThinkingDepth       string // "" | "off" | "low" | "medium" | "high" | "max"
 	MaxCompletionTokens int
 	Timeout             time.Duration
 	Node                string
@@ -51,6 +52,24 @@ type CallRequest struct {
 	MaxRetries          int
 	FallbackModel       string
 	OnRetry             func(attempt int, err error, delay time.Duration)
+}
+
+// NormalizeThinkingDepth 将用户输入收敛为 off / low / medium / high / max（空串表示未指定）。
+func NormalizeThinkingDepth(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "off", "none", "disabled", "0":
+		return "off"
+	case "low", "minimal":
+		return "low"
+	case "medium", "med", "default", "normal":
+		return "medium"
+	case "high":
+		return "high"
+	case "max", "xhigh", "maximum", "ultra":
+		return "max"
+	default:
+		return ""
+	}
 }
 
 // NormalizeModelByProvider preserves custom model IDs for base_url/openrouter/anthropic.
@@ -227,16 +246,17 @@ func CallLLM(ctx context.Context, req CallRequest) (*LLMResponse, error) {
 		maxRetries = 0
 	}
 
+	depth := NormalizeThinkingDepth(req.ThinkingDepth)
 	dispatch := func(targetModel string) (*LLMResponse, error) {
 		var r *LLMResponse
 		var e error
 		switch provider {
 		case "doubao":
-			r, e = callDoubao(spanCtx, cfg, targetModel, canonicalMsgs, openaiTools, req.ToolChoice, req.Thinking, maxTok, timeout)
+			r, e = callDoubao(spanCtx, cfg, targetModel, canonicalMsgs, openaiTools, req.ToolChoice, req.Thinking, depth, maxTok, timeout)
 		case "anthropic":
-			r, e = callAnthropic(spanCtx, cfg, targetModel, canonicalMsgs, openaiTools, req.ToolChoice, maxTok, timeout, req.OnDelta)
+			r, e = callAnthropic(spanCtx, cfg, targetModel, canonicalMsgs, openaiTools, req.ToolChoice, depth, maxTok, timeout, req.OnDelta)
 		default:
-			r, e = callOpenAICompat(spanCtx, provider, cfg, targetModel, canonicalMsgs, openaiTools, req.ToolChoice, maxTok, timeout, req.OnDelta)
+			r, e = callOpenAICompat(spanCtx, provider, cfg, targetModel, canonicalMsgs, openaiTools, req.ToolChoice, depth, maxTok, timeout, req.OnDelta)
 		}
 		if e != nil {
 			return nil, e

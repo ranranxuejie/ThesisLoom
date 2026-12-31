@@ -137,11 +137,25 @@ func ieeeSectionBodyHTML(md string, citeIndex map[string]int) string {
 			fmt.Fprintf(&out, "<div class=\"ieee-math\">%s</div>\n", html.EscapeString(strings.Join(mb, "\n")))
 			continue
 		}
+		// Unordered / Ordered lists
+		if strings.HasPrefix(tr, "- ") || strings.HasPrefix(tr, "* ") {
+			out.WriteString("<ul class=\"ieee-list\">\n")
+			for i < len(lines) {
+				lt := strings.TrimSpace(lines[i])
+				if !strings.HasPrefix(lt, "- ") && !strings.HasPrefix(lt, "* ") {
+					break
+				}
+				fmt.Fprintf(&out, "<li>%s</li>\n", ieeeInlineHTML(strings.TrimSpace(lt[2:]), citeIndex))
+				i++
+			}
+			out.WriteString("</ul>\n")
+			continue
+		}
 		// Paragraph（确保无论遇到何种异常行都严格递增 i，杜绝死循环）
 		var pl []string
 		for i < len(lines) {
 			t := strings.TrimSpace(lines[i])
-			if len(pl) > 0 && (t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, ">") || strings.HasPrefix(t, "$$")) {
+			if len(pl) > 0 && (t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, ">") || strings.HasPrefix(t, "$$") || strings.HasPrefix(t, "- ") || strings.HasPrefix(t, "* ")) {
 				break
 			}
 			if len(pl) > 0 && strings.Contains(t, "|") && i+1 < len(lines) && strings.Contains(lines[i+1], "---") {
@@ -371,7 +385,7 @@ func findHeadlessBrowser() string {
 			return c
 		}
 	}
-	for _, bin := range []string{"msedge", "chrome", "chromium"} {
+	for _, bin := range []string{"msedge", "chrome", "chromium", "chromium-browser", "google-chrome", "google-chrome-stable"} {
 		if p, err := exec.LookPath(bin); err == nil {
 			return p
 		}
@@ -379,13 +393,17 @@ func findHeadlessBrowser() string {
 	return ""
 }
 
-// ExportIEEEPDF 通过本地无头 Edge/Chrome 将 IEEE 双栏 HTML + KaTeX 公式渲染为真实 PDF 字节流。
-func ExportIEEEPDF(title string, sections []ExportSection, cards []research.PaperCard, workspaceRoot string) ([]byte, error) {
+// HasHeadlessBrowser 探测本机是否存在可用于无头 PDF 排版的 Edge/Chrome/Chromium。
+func HasHeadlessBrowser() bool {
+	return findHeadlessBrowser() != ""
+}
+
+func renderHTMLToPDFBytes(docHTML string) ([]byte, error) {
 	browser := findHeadlessBrowser()
 	if browser == "" {
-		return nil, fmt.Errorf("未检测到 Edge/Chrome，无法无头渲染 PDF")
+		return nil, fmt.Errorf("未检测到 Edge/Chrome/Chromium，无法无头渲染 PDF")
 	}
-	tmpDir, err := os.MkdirTemp("", "thesisloom-ieee-*")
+	tmpDir, err := os.MkdirTemp("", "thesisloom-pdf-*")
 	if err != nil {
 		return nil, err
 	}
@@ -393,12 +411,11 @@ func ExportIEEEPDF(title string, sections []ExportSection, cards []research.Pape
 
 	htmlPath := filepath.Join(tmpDir, "paper.html")
 	pdfPath := filepath.Join(tmpDir, "paper.pdf")
-	docHTML := ExportIEEEHTML(title, sections, cards, workspaceRoot)
 	if err := os.WriteFile(htmlPath, []byte(docHTML), 0o644); err != nil {
 		return nil, err
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	fileURL := "file:///" + filepath.ToSlash(htmlPath)
 	cmd := exec.CommandContext(ctx, browser,
@@ -406,7 +423,7 @@ func ExportIEEEPDF(title string, sections []ExportSection, cards []research.Pape
 		"--disable-gpu",
 		"--no-sandbox",
 		"--no-pdf-header-footer",
-		"--virtual-time-budget=5000",
+		"--virtual-time-budget=6000",
 		"--print-to-pdf="+pdfPath,
 		fileURL,
 	)
@@ -414,4 +431,97 @@ func ExportIEEEPDF(title string, sections []ExportSection, cards []research.Pape
 		return nil, fmt.Errorf("PDF 渲染失败: %v (%s)", err, string(out))
 	}
 	return os.ReadFile(pdfPath)
+}
+
+var reImgSrcAttr = regexp.MustCompile(`src="(/api/v4/figures/file\?[^"]+)"`)
+
+func prepareHTMLForHeadlessPrint(docHTML, workspaceRoot string) string {
+	// 1) 把本地 API 图片链接内嵌为 data URI，防止 file:/// 打印丢图
+	out := reImgSrcAttr.ReplaceAllStringFunc(docHTML, func(m string) string {
+		sub := reImgSrcAttr.FindStringSubmatch(m)
+		if len(sub) < 2 {
+			return m
+		}
+		rawURL := html.UnescapeString(sub[1])
+		if dataURI := figureDataURI(rawURL, workspaceRoot); dataURI != "" {
+			return `src="` + dataURI + `"`
+		}
+		return m
+	})
+	// 2) 确定 KaTeX 资源基址（优先本地 node_modules，离线秒开；缺失则回退 CDN）
+	katexBase := "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist"
+	katexDir := filepath.Join(workspaceRoot, "desktop_ui", "node_modules", "katex", "dist")
+	if st, err := os.Stat(filepath.Join(katexDir, "katex.min.js")); err == nil && !st.IsDir() {
+		katexBase = "file:///" + filepath.ToSlash(katexDir)
+		out = strings.ReplaceAll(out, "https://cdn.jsdelivr.net/npm/katex@0.16.11/dist", katexBase)
+	}
+	// 3) 无论内置还是 AI 动态生成的模板，统一补全 KaTeX 样式/脚本与防双栏溢出 CSS
+	printMathCSS := `<style>
+.katex-display { max-width: 100% !important; overflow: hidden !important; margin: 5pt 0 !important; text-align: center; }
+.katex-display > .katex { max-width: 100% !important; }
+figure.paper-fig img, figure.ieee-figure img { max-width: 100% !important; height: auto !important; }
+</style>`
+	if !strings.Contains(out, "katex.min.css") {
+		printMathCSS = fmt.Sprintf(`<link rel="stylesheet" href="%s/katex.min.css">`, katexBase) + "\n" + printMathCSS
+	}
+	if strings.Contains(out, "</head>") {
+		out = strings.Replace(out, "</head>", printMathCSS+"\n</head>", 1)
+	} else {
+		out = printMathCSS + "\n" + out
+	}
+	var mathScripts strings.Builder
+	if !strings.Contains(out, "katex.min.js") {
+		fmt.Fprintf(&mathScripts, `<script src="%s/katex.min.js"></script>`+"\n", katexBase)
+	}
+	if !strings.Contains(out, "auto-render.min.js") {
+		fmt.Fprintf(&mathScripts, `<script src="%s/contrib/auto-render.min.js"></script>`+"\n", katexBase)
+	}
+	// 4) 渲染全部公式并自动缩放超宽双栏公式，杜绝跨栏重叠
+	mathScripts.WriteString(`<script>
+(function(){
+  function runMath(){
+    if(typeof renderMathInElement==="function"){
+      renderMathInElement(document.body,{
+        delimiters:[
+          {left:"$$",right:"$$",display:true},
+          {left:"\\[",right:"\\]",display:true},
+          {left:"$",right:"$",display:false},
+          {left:"\\(",right:"\\)",display:false}
+        ],
+        throwOnError:false
+      });
+    }
+    document.querySelectorAll(".katex-display").forEach(function(box){
+      var inner = box.querySelector(".katex");
+      if(!inner) return;
+      var bw = box.clientWidth;
+      var iw = inner.scrollWidth;
+      if(bw > 40 && iw > bw){
+        var ratio = Math.max(0.56, (bw / iw) * 0.94);
+        inner.style.fontSize = ratio.toFixed(3) + "em";
+      }
+    });
+  }
+  if(document.readyState==="complete"){ runMath(); } else { window.addEventListener("load", runMath); }
+})();
+</script>`)
+	if strings.Contains(out, "</body>") {
+		out = strings.Replace(out, "</body>", mathScripts.String()+"\n</body>", 1)
+	} else {
+		out += "\n" + mathScripts.String()
+	}
+	return out
+}
+
+// ExportTemplatePDF 使用选定期刊模板 + 完整作者/机构/基金/声明元数据 + 本地 KaTeX 与内嵌图渲染真实 PDF。
+func ExportTemplatePDF(tmpl VenueTemplate, title string, meta PaperMetadata, sections []ExportSection, cards []research.PaperCard, workspaceRoot string) ([]byte, error) {
+	htmlDoc, _ := RenderWithVenueTemplate(tmpl, title, meta, sections, cards)
+	htmlDoc = prepareHTMLForHeadlessPrint(htmlDoc, workspaceRoot)
+	return renderHTMLToPDFBytes(htmlDoc)
+}
+
+// ExportIEEEPDF 通过本地无头 Edge/Chrome 将 IEEE 双栏 HTML + KaTeX 公式渲染为真实 PDF 字节流。
+func ExportIEEEPDF(title string, sections []ExportSection, cards []research.PaperCard, workspaceRoot string) ([]byte, error) {
+	docHTML := ExportIEEEHTML(title, sections, cards, workspaceRoot)
+	return renderHTMLToPDFBytes(docHTML)
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	"thesisloom/internal/appcfg"
 	"thesisloom/internal/auth"
 	"thesisloom/internal/events"
 	"thesisloom/internal/graph"
@@ -18,15 +19,17 @@ import (
 )
 
 type RuntimeOverrides struct {
-	Provider      string `json:"provider,omitempty"`
-	BaseURL       string `json:"base_url,omitempty"`
-	APIKey        string `json:"api_key,omitempty"`
-	Model         string `json:"model,omitempty"`
-	WorkerModel   string `json:"worker_model,omitempty"`
-	ReviewerModel string `json:"reviewer_model,omitempty"`
-	FastModel     string `json:"fast_model,omitempty"`
-	EmbedModel    string `json:"embed_model,omitempty"`
-	RerankModel   string `json:"rerank_model,omitempty"`
+	Provider            string               `json:"provider,omitempty"`
+	BaseURL             string               `json:"base_url,omitempty"`
+	APIKey              string               `json:"api_key,omitempty"`
+	Model               string               `json:"model,omitempty"`
+	WorkerModel         string               `json:"worker_model,omitempty"`
+	ReviewerModel       string               `json:"reviewer_model,omitempty"`
+	FastModel           string               `json:"fast_model,omitempty"`
+	EmbedModel          string               `json:"embed_model,omitempty"`
+	RerankModel         string               `json:"rerank_model,omitempty"`
+	ThinkingDepth       string               `json:"thinking_depth,omitempty"`
+	MeetingParticipants []MeetingParticipant `json:"meeting_participants,omitempty"`
 }
 
 // DefaultLeadModel 是 planner 角色的最终兜底模型。
@@ -170,6 +173,11 @@ func (m *Manager) ResolveModelRoles(slug string, ov RuntimeOverrides) (leadModel
 		leadModel,
 	)
 	baseReq.Model = leadModel
+	baseReq.ThinkingDepth = firstNonEmptyStr(
+		ov.ThinkingDepth,
+		inputsStr(inputs, "thinking_depth"),
+		appcfg.Load().ThinkingDepth,
+	)
 	return leadModel, workerModel, baseReq, eff
 }
 
@@ -381,13 +389,15 @@ func (m *Manager) DecidePatch(slug, patchID, decision string) (*Blackboard, erro
 		}
 		beforeLen := len([]rune(strings.TrimSpace(p.Before)))
 		afterLen := len([]rune(strings.TrimSpace(p.After)))
+		curLen := len([]rune(curContent))
 		wholeSectionPatch := beforeLen > 0 && strings.TrimSpace(p.Before) == curContent
 		if wholeSectionPatch && beforeLen >= 400 && afterLen*100 < beforeLen*50 {
 			return fmt.Errorf("补丁只包含原文的 %d%%（%d/%d 字），整节替换会丢失正文；请在画布中选中要改的片段后再生成补丁", afterLen*100/beforeLen, afterLen, beforeLen)
 		}
-		// 反向护栏：片段级补丁却返回了整节内容（远长于片段），直接应用会重复正文
-		if !wholeSectionPatch && beforeLen > 0 && afterLen > 1200 && afterLen > beforeLen*3 {
-			return fmt.Errorf("补丁针对 %d 字的片段却返回了 %d 字，疑似整节重写；请重新生成只包含该片段替换内容的补丁", beforeLen, afterLen)
+		// 反向护栏：仅当局部片段补丁返回了接近整节体量（>= 整节 70% 且 > 2400 字）才判为误整节重写，
+		// 避免误拦正常的「单句扩写为详实段落」。
+		if !wholeSectionPatch && beforeLen > 0 && curLen >= 2500 && afterLen >= curLen*70/100 && afterLen > beforeLen*3 {
+			return fmt.Errorf("补丁针对 %d 字的片段却返回了 %d 字（接近整节 %d 字），疑似整节重写；请重新生成只包含该片段替换内容的补丁", beforeLen, afterLen, curLen)
 		}
 		foundSec := false
 		for si := range bb.Sections {

@@ -31,6 +31,7 @@ func callDoubao(
 	tools []map[string]any,
 	toolChoice any,
 	thinking bool,
+	thinkingDepth string,
 	maxTok int,
 	timeout time.Duration,
 ) (*LLMResponse, error) {
@@ -39,7 +40,11 @@ func callDoubao(
 		return nil, errors.New("please set ark_api_key or ARK_API_KEY for doubao provider")
 	}
 	thinkMode := "disabled"
-	if thinking {
+	if thinkingDepth != "" {
+		if thinkingDepth != "off" {
+			thinkMode = "enabled"
+		}
+	} else if thinking {
 		thinkMode = "enabled"
 	}
 	payload := map[string]any{
@@ -47,6 +52,13 @@ func callDoubao(
 		"messages":              msgs,
 		"max_completion_tokens": maxTok,
 		"thinking":              map[string]any{"type": thinkMode},
+	}
+	if thinkMode == "enabled" && thinkingDepth != "" {
+		eff := thinkingDepth
+		if eff == "max" {
+			eff = "high"
+		}
+		payload["reasoning_effort"] = eff
 	}
 	if len(tools) > 0 {
 		payload["tools"] = tools
@@ -65,6 +77,7 @@ func callAnthropic(
 	msgs []map[string]any,
 	tools []map[string]any,
 	toolChoice any,
+	thinkingDepth string,
 	maxTok int,
 	timeout time.Duration,
 	onDelta func(string, string),
@@ -83,6 +96,9 @@ func callAnthropic(
 		"model":      model,
 		"max_tokens": maxInt(1, maxTok),
 		"messages":   anthMsgs,
+	}
+	if budget := anthropicThinkingBudget(thinkingDepth, maxTok); budget > 0 {
+		payload["thinking"] = map[string]any{"type": "enabled", "budget_tokens": budget}
 	}
 	if anthSys != "" {
 		payload["system"] = anthSys
@@ -148,6 +164,57 @@ func callAnthropic(
 	}, nil
 }
 
+func anthropicThinkingBudget(depth string, maxTok int) int {
+	var budget int
+	switch depth {
+	case "low":
+		budget = 2048
+	case "medium":
+		budget = 8192
+	case "high":
+		budget = 16384
+	case "max":
+		budget = 32768
+	default:
+		return 0
+	}
+	if maxTok > 2048 && budget >= maxTok {
+		budget = maxTok - 1024
+	}
+	if budget < 1024 {
+		return 0
+	}
+	return budget
+}
+
+func openAIReasoningCandidates(depth string) []string {
+	switch depth {
+	case "low":
+		return []string{"low", ""}
+	case "medium":
+		return []string{"medium", ""}
+	case "high":
+		return []string{"high", ""}
+	case "max":
+		return []string{"xhigh", "high", ""}
+	default:
+		return []string{""}
+	}
+}
+
+func isReasoningParamRejected(statusCode int, body string) bool {
+	if statusCode != http.StatusBadRequest && statusCode != http.StatusUnprocessableEntity {
+		return false
+	}
+	low := strings.ToLower(body)
+	for _, kw := range []string{"reasoning", "effort", "thinking", "unknown", "unsupported", "invalid", "unrecognized", "extra_forbidden"} {
+		if strings.Contains(low, kw) {
+			return true
+		}
+	}
+	return false
+}
+
 func callOpenAICompat(
 	ctx context.Context,
 	provider string,
@@ -156,6 +223,7 @@ func callOpenAICompat(
 	msgs []map[string]any,
 	tools []map[string]any,
 	toolChoice any,
+	thinkingDepth string,
 	maxTok int,
 	timeout time.Duration,
 	onDelta func(string, string),
@@ -173,44 +241,60 @@ func callOpenAICompat(
 		return nil, errors.New("未配置 base_url：请在「模型」面板选择 DeepSeek 官方或 OpenAI 兼容端点并保存")
 	}
 	proxyURL := BuildChatCompletionsURL(base)
-	payload := map[string]any{
+	basePayload := map[string]any{
 		"model":          model,
 		"messages":       msgs,
 		"stream":         true,
 		"stream_options": map[string]any{"include_usage": true},
 	}
 	if defaultTemperature >= 0 {
-		payload["temperature"] = defaultTemperature
+		basePayload["temperature"] = defaultTemperature
 	}
 	if maxTok > 0 && maxTok <= 8192 {
-		payload["max_tokens"] = maxInt(1, maxTok)
+		basePayload["max_tokens"] = maxInt(1, maxTok)
 	}
 	if len(tools) > 0 {
-		payload["tools"] = tools
+		basePayload["tools"] = tools
 		if toolChoice != nil {
-			payload["tool_choice"] = toolChoice
+			basePayload["tool_choice"] = toolChoice
 		}
 	}
-	raw, _ := json.Marshal(payload)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, proxyURL, bytes.NewReader(raw))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", nonEmpty(httpclient.AuthHeader(token), "Bearer ANY_TOKEN"))
-
-	t0 := time.Now()
 	client := httpclient.NewClient(proxyURL, timeout)
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, err
+	effCandidates := openAIReasoningCandidates(thinkingDepth)
+	for i, eff := range effCandidates {
+		payload := make(map[string]any, len(basePayload)+1)
+		for k, v := range basePayload {
+			payload[k] = v
+		}
+		if eff != "" {
+			payload["reasoning_effort"] = eff
+		}
+		raw, _ := json.Marshal(payload)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, proxyURL, bytes.NewReader(raw))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", nonEmpty(httpclient.AuthHeader(token), "Bearer ANY_TOKEN"))
+
+		t0 := time.Now()
+		resp, err := client.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			resp.Body.Close()
+			if eff != "" && i+1 < len(effCandidates) && isReasoningParamRejected(resp.StatusCode, string(errBody)) {
+				continue
+			}
+			return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(errBody))
+		}
+		out, readErr := readOpenAIStreamOrFallback(ctx, client, proxyURL, token, model, msgs, payload, resp.Body, t0, onDelta)
+		resp.Body.Close()
+		return out, readErr
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return nil, fmt.Errorf("HTTP %d: %s", resp.StatusCode, string(errBody))
-	}
-	return readOpenAIStreamOrFallback(ctx, client, proxyURL, token, model, msgs, payload, resp.Body, t0, onDelta)
+	return nil, errors.New("OpenAI 兼容端点调用失败")
 }
 
 func readOpenAIStreamOrFallback(

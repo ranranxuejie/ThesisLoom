@@ -38,7 +38,7 @@ func withToolTimeoutFor(ctx context.Context, toolName string) (context.Context, 
 		return ctx, func() {}
 	}
 	switch toolName {
-	case "write_paper", "draft_sections", "run_peer_review", "run_deep_research":
+	case "write_paper", "draft_sections", "run_peer_review", "run_deep_research", "run_model_meeting":
 		if sec*4 > sec {
 			sec = sec * 4
 		}

@@ -46,6 +46,7 @@ function loadSavedRuntime(): RuntimeModelSettings {
     model: "DeepSeek-V4.1-Flash",
     worker_model: "",
     fast_model: "",
+    thinking_depth: "medium",
   };
 }
 

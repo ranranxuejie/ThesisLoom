@@ -118,6 +118,15 @@ func handleTemplateRenderGET(w http.ResponseWriter, r *http.Request, slug string
 	}
 	htmlDoc, latexDoc := publish.RenderWithVenueTemplate(chosen, bb.Title, bb.Metadata, secs, bb.PaperCards)
 	format := strings.ToLower(strings.TrimSpace(q.Get("format")))
+	if format == "pdf" {
+		data, err := publish.ExportTemplatePDF(chosen, bb.Title, bb.Metadata, secs, bb.PaperCards, paths.WorkspaceRoot())
+		if err != nil {
+			writeJSON(w, 500, map[string]any{"ok": false, "message": err.Error()})
+			return true
+		}
+		sendDownload(w, fmt.Sprintf("%s_%s.pdf", slug, chosen.ID), "application/pdf", data)
+		return true
+	}
 	if format == "tex" || format == "latex" {
 		w.Header().Set("Content-Type", "application/x-tex; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s_%s.tex"`, slug, chosen.ID))

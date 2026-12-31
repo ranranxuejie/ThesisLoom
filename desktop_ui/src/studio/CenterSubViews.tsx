@@ -421,14 +421,17 @@ export function PublishView({ bb, runtime, onRefresh, onToast, onOpenView, readi
   const stableFormats = formats.filter((f) => f.level === "stable" && f.available);
   const betaFormats = formats.filter((f) => f.level === "beta" && f.available);
   const unavailableFormats = formats.filter((f) => f.level === "unavailable");
-  const formatHref = (id: string) =>
-    id === "tex" ? exportDownloadUrl(bb.project_slug, "tex", texTmpl) : exportDownloadUrl(bb.project_slug, id);
+  const formatHref = (id: string) => {
+    if (id === "tex") return exportDownloadUrl(bb.project_slug, "tex", texTmpl);
+    if (id === "pdf") return exportDownloadUrl(bb.project_slug, "pdf", bb.metadata?.selected_template_id || "");
+    return exportDownloadUrl(bb.project_slug, id);
+  };
 
   return (
     <div className="studio-scroll">
       <div className="studio-card">
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-          <strong style={{ fontSize: 13 }}>导出格式与期刊样式</strong>
+          <strong style={{ fontSize: 13 }}>排版准备与格式导出</strong>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             <span className={`tsl-chip ${words > 0 ? "ok" : "warn"}`}>正文 {words.toLocaleString("en-US")} 字</span>
             <span className="tsl-chip mono">{sections.length} 章节</span>

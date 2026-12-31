@@ -118,6 +118,7 @@ export function sendChatTurn(
   runtime: RuntimeModelSettings,
   mode: "steer" | "queue" | "interrupt" = "queue",
   attachmentIds: string[] = [],
+  meetingParticipants: MeetingParticipantPayload[] = [],
 ) {
   return postJSON<{ ok: boolean; started?: boolean; queued?: boolean; mode?: string }>(`/api/v3/chat`, {
     project,
@@ -125,6 +126,7 @@ export function sendChatTurn(
     runtime,
     mode,
     attachment_ids: attachmentIds,
+    ...(meetingParticipants.length > 0 ? { meeting_participants: meetingParticipants } : {}),
   });
 }
 

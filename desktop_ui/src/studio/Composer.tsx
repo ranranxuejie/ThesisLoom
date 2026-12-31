@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent as ReactDragEvent, RefObject } from "react";
 import { AttachmentChip, AttachmentDetail } from "./AttachmentTray";
-import type { Attachment, InboxMode } from "./types";
+import type { Attachment, InboxMode, ThinkingDepth } from "./types";
 
 export interface ComposerProps {
   draft: string;
@@ -15,6 +15,8 @@ export interface ComposerProps {
   disabled: boolean;
   disabledNote?: string;
   modelName: string;
+  thinkingDepth?: ThinkingDepth;
+  onThinkingDepthChange?: (depth: ThinkingDepth) => void;
   placeholder?: string;
   textareaRef?: RefObject<HTMLTextAreaElement>;
   attachments: Attachment[];
@@ -75,6 +77,8 @@ export function Composer(props: ComposerProps) {
     disabled,
     disabledNote,
     modelName,
+    thinkingDepth = "medium",
+    onThinkingDepthChange,
     placeholder,
     textareaRef,
     attachments,
@@ -408,6 +412,22 @@ export function Composer(props: ComposerProps) {
           }}
         />
         <div className="tsl-composer-actions" style={{ position: "relative" }}>
+          {onThinkingDepthChange && (
+            <select
+              className="tsl-thinking-select"
+              aria-label="思考深度"
+              title="设置模型推理/思考深度（关闭 / 低 / 中 / 高 / Max）"
+              value={thinkingDepth}
+              disabled={disabled}
+              onChange={(e) => onThinkingDepthChange(e.target.value as ThinkingDepth)}
+            >
+              <option value="off">思考：关闭</option>
+              <option value="low">思考：低</option>
+              <option value="medium">思考：中</option>
+              <option value="high">思考：高</option>
+              <option value="max">思考：Max</option>
+            </select>
+          )}
           {attachments.length > 0 && (
             <div style={{ position: "relative" }}>
               <button

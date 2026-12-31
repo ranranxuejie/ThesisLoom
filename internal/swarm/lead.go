@@ -43,6 +43,7 @@ var toolTitles = map[string]string{
 	"translate_manuscript":    "全篇上下文感知英中对照翻译",
 	"ask_user_clarification":  "整理并抛出关键确认问题",
 	"process_annotations":     "逐条审阅批注与自适应长上下文修订",
+	"run_model_meeting":       "自主召集多模型圆桌会议",
 }
 
 func toolTitle(name string) string {
@@ -433,7 +434,7 @@ func (m *Manager) runLeadTurn(ctx context.Context, slug, userText string, ov Run
 			// 工具执行超时：长耗时多步编排工具（write_paper/draft_sections/run_peer_review）使用放宽预算
 			toolCtx, toolCancel := withToolTimeoutFor(ctx, tc.Name)
 			res := m.execToolWithRetry(toolCtx, slug, tc.Name, func() string {
-				return m.executeLeadTool(toolCtx, slug, tc.Name, tc.Arguments, &effProf, baseReq, workerModel)
+				return m.executeLeadTool(toolCtx, slug, tc.Name, tc.Arguments, &effProf, baseReq, workerModel, ov)
 			})
 			toolCancel()
 			dur := time.Since(callStart).Milliseconds()

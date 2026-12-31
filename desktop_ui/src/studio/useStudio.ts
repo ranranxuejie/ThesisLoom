@@ -38,6 +38,7 @@ import {
   uploadAttachment,
   writeDocument as apiWriteDocument,
 } from "./api";
+import { collectMeetingCandidates, resolveParticipantPayload } from "./meetingPool";
 import { computeReadiness } from "./readiness";
 import type {
   AppSettings,
@@ -95,25 +96,26 @@ const EMPTY_STREAM: StreamingState = { text: "", thinking: "", activity: "" };
 
 const DEFAULT_SETTINGS: AppSettings = {
   context_window_tokens: 1_000_000,
-  max_output_tokens: 8192,
-  compaction_ratio: 0.75,
-  retain_turns: 6,
-  attachment_tokens: 6000,
-  standards_tokens: 6000,
-  max_agent_steps: 16,
-  max_tool_retries: 2,
-  max_llm_retries: 2,
-  max_wall_time_sec: 900,
-  max_run_cost_usd: 5,
-  max_run_tokens: 400000,
-  concurrency: 3,
+  max_output_tokens: 65_536,
+  compaction_ratio: 0.78,
+  retain_turns: 12,
+  attachment_tokens: 120_000,
+  standards_tokens: 32_000,
+  max_agent_steps: 64,
+  max_tool_retries: 3,
+  max_llm_retries: 3,
+  max_wall_time_sec: 3600,
+  max_run_cost_usd: 50,
+  max_run_tokens: 4_000_000,
+  concurrency: 4,
   temperature: 0.3,
-  request_timeout: 110,
-  font_scale: 1.15,
+  thinking_depth: "medium",
+  request_timeout: 300,
+  font_scale: 1.05,
   theme: "mono-dark",
   auto_remember: true,
-  memory_inject_limit: 12,
-  episodic_inject_top_n: 3,
+  memory_inject_limit: 24,
+  episodic_inject_top_n: 6,
 };
 
 function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
@@ -521,10 +523,20 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
         } catch {
           /* 附件写入失败不阻塞发送 */
         }
+        const meetingParticipants = collectMeetingCandidates(runtimeRef.current)
+          .map((c) => resolveParticipantPayload(c, runtimeRef.current))
+          .filter((p) => Boolean(p.model && (p.base_url || p.provider)));
         // 运行中：入队而不是抢跑（steer 下一步生效 / queue 下一轮 / interrupt 打断）
         if (runningRef.current) {
           try {
-            const res = await sendChatTurn(projectRef.current, msg, runtimeRef.current, mode, attachmentIds);
+            const res = await sendChatTurn(
+              projectRef.current,
+              msg,
+              runtimeRef.current,
+              mode,
+              attachmentIds,
+              meetingParticipants,
+            );
             onToast(
               res.queued
                 ? mode === "steer"
@@ -543,7 +555,14 @@ export function useStudio(runtime: RuntimeModelSettings, onToast: (msg: string) 
         setStreaming({ text: "", thinking: "", activity: "正在提交…", pendingUser: msg, startedAt: Date.now() });
         setLiveToolCalls([]);
         try {
-          await sendChatTurn(projectRef.current, msg, runtimeRef.current, mode, attachmentIds);
+          await sendChatTurn(
+            projectRef.current,
+            msg,
+            runtimeRef.current,
+            mode,
+            attachmentIds,
+            meetingParticipants,
+          );
         } catch (e) {
           setRunning(false);
           setStreaming(EMPTY_STREAM);
