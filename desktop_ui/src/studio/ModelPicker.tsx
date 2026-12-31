@@ -19,6 +19,7 @@ import {
   toggleMeetingPoolEntry,
   type MeetingModelEntry,
 } from "./meetingPool";
+import { saveCachedRemoteModels } from "./modelCache";
 
 export interface ModelPickerProps {
   project: string;
@@ -385,6 +386,7 @@ export function ModelPicker({
       }
       const list = (res.models || []).map((m) => String(m).trim()).filter(Boolean);
       setModels(list);
+      if (list.length > 0) saveCachedRemoteModels(effectiveBaseUrl, list);
       if (list.length === 0) setErr("后端返回空模型列表，可直接手填模型 ID");
       else setStatus(res.cached ? `已加载本地缓存 ${list.length} 个模型` : `已拉取 ${list.length} 个模型`);
     } finally {

@@ -1,0 +1,13 @@
+{
+  "ark_api_key": "",
+  "auto_resume": false,
+  "base_url": "",
+  "image_descriptions": [],
+  "language": "en",
+  "model": "",
+  "model_api_key": "",
+  "openalex_api_key": "",
+  "paper_preset": "en_ieee",
+  "paper_search_limit": 30,
+  "topic": "ThermoGraph-PINN (Fictional Demo Data)"
+}

@@ -42,13 +42,14 @@ Thumbs.db
 # 附件库（用户上传的原始文件，可能含未公开数据；仅保留脱敏示例模板）
 **/inputs/attachments/
 **/attachments/
-!/demo_template/demo_omniphys_moe/inputs/attachments/
-!/demo_template/demo_omniphys_moe/inputs/attachments/**
+!/demo_template/demo_thermograph_pinn/inputs/attachments/
+!/demo_template/demo_thermograph_pinn/inputs/attachments/**
 
 # 运行时产生的日志/运行时快照（每次运行都会变）
 **/completed_history/workflow_events.jsonl
 **/completed_history/workflow_runtime.json
 **/completed_history/token_usage.json
+!/demo_template/demo_thermograph_pinn/completed_history/token_usage.json
 
 # 并行 agent 的临时脚本与测试项目（不入库）
 /.kilo/

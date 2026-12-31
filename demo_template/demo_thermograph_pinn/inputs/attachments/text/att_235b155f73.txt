@@ -1,0 +1,60 @@
+# Experiment & Method Specification: ThermoGraph-PINN
+
+## 1. Research Motivation & Problem Statement
+Thermal runaway (TR) in high-energy-density 21700 NMC811 lithium-ion battery packs remains a critical barrier to electric vehicle and grid storage safety. Conventional Battery Management Systems (BMS) rely on fixed surface-temperature thresholds (e.g., 60 °C) or single-cell black-box time-series models, which either trigger false alarms under fast charging (2C–3C) or fail to provide sufficient evacuation lead time (> 90 s) when internal short circuits (ISC) initiate deep inside a cell cluster.
+
+We propose **ThermoGraph-PINN**, a physics-informed spatio-temporal graph neural network that couples multi-cell thermal conduction physics with an adaptive graph attention backbone for real-time TR early warning on embedded BMS hardware.
+
+## 2. Proposed Architecture & Governing Physics
+A battery module of $N = 24$ cells is modeled as a dynamic directed graph $\mathcal{G}_t = (\mathcal{V}, \mathcal{E}, \mathbf{A}_t)$, where each node $i \in \mathcal{V}$ observes a 5-channel state vector $\mathbf{x}_i(t) = [V_i(t), I_i(t), T_i^{\text{surf}}(t), \mathrm{d}T_i/\mathrm{d}t, \mathrm{SOC}_i(t)]^\top$.
+
+### 2.1 Lumped-Parameter Energy Balance Residual
+Each cell satisfies the coupled electrochemical-thermal energy balance:
+$$C_p m \frac{\mathrm{d}T_i}{\mathrm{d}t} = I_i^2 R_{\text{int}}(T_i, \mathrm{SOC}_i) + \dot{Q}_{\text{exo},i}(T_i) - \sum_{j \in \mathcal{N}(i)} \frac{T_i - T_j}{R_{ij}} - h A_s (T_i - T_{\text{amb}})$$
+where $C_p = 1040\ \mathrm{J/(kg\cdot K)}$, $m = 0.068\ \mathrm{kg}$, $R_{ij}$ is the inter-cell thermal contact resistance learned with positivity constraint $R_{ij} > 0$, and $\dot{Q}_{\text{exo},i}$ represents anomalous exothermic side-reaction heat release (Arrhenius onset above 85 °C).
+
+### 2.2 Dual-Branch Spatio-Temporal Graph Encoder & Loss
+- **Spatial Branch**: 2-layer physics-gated GATv2 computing inter-cell heat flux messages weighted by $1/R_{ij}$.
+- **Temporal Branch**: Multi-scale dilated causal convolution (dilation factors $d \in \{1, 2, 4\}$) capturing both rapid voltage-drop spikes ($\Delta V > 45\ \mathrm{mV}$) and slow self-heating ramps.
+- **Composite Training Objective**:
+$$\mathcal{L} = \mathcal{L}_{\text{focal}}(y, \hat{y}) + \lambda_{\text{phys}} \mathcal{L}_{\text{PDE}} + \lambda_{\text{lead}} \mathcal{L}_{\text{monotonic}}$$
+with $\lambda_{\text{phys}} = 0.35$, $\lambda_{\text{lead}} = 0.20$, trained via AdamW ($lr = 3\times 10^{-4}$, batch size 64, 80 epochs).
+
+## 3. Experimental Setup & Dataset
+- **Dataset**: 480 commercial 21700 NMC811 cells (5.0 Ah) assembled into 20 modules (24 cells/module) tested across 4 C-rates (0.5C, 1C, 2C, 3C) and 3 ambient temperatures (15 °C, 25 °C, 40 °C).
+- **Fault Injection**: 160 controlled nail-penetration / overcharge / local-heater TR triggers and 320 normal / high-rate fast-charging stress cycles (60% train / 20% val / 20% test split strictly by module ID to prevent leakage).
+- **Deployment Hardware**: Quantized INT8 ONNX model benchmarked on NVIDIA Jetson Orin Nano and STM32H743 (10 Hz sampling).
+
+## 4. Quantitative Results
+
+### Table 1: Overall Early-Warning Performance on Held-Out Test Modules (4 Modules, 96 Cells)
+| Method | F1-Score (%) | Recall (%) | False Alarm Rate (%) | Mean Lead Time (s) | Inference Latency (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Threshold BMS (60 °C) | 71.8 | 78.1 | 18.4 | 38.2 | 0.1 |
+| Bi-LSTM | 86.4 | 88.5 | 7.9 | 89.4 | 4.6 |
+| TCN | 88.1 | 89.6 | 6.8 | 96.7 | 3.1 |
+| Vanilla Transformer | 90.2 | 91.4 | 5.4 | 109.5 | 11.4 |
+| ST-GCN | 92.6 | 93.8 | 4.2 | 121.3 | 5.2 |
+| PINN-MLP (Single-Cell) | 91.9 | 92.7 | 4.5 | 116.8 | 1.9 |
+| **ThermoGraph-PINN (Ours)** | **97.4** | **98.1** | **1.2** | **142.6** | **2.8** |
+
+### Table 2: Ablation Study of ThermoGraph-PINN Components
+| Variant | F1-Score (%) | False Alarm Rate (%) | Mean Lead Time (s) |
+| :--- | :---: | :---: | :---: |
+| Full ThermoGraph-PINN | **97.4** | **1.2** | **142.6** |
+| w/o Physics PDE Residual ($\lambda_{\text{phys}}=0$) | 93.5 | 3.8 | 124.1 |
+| w/o Inter-Cell Graph Coupling (Isolated Nodes) | 92.1 | 4.4 | 115.4 |
+| w/o Monotonic Lead-Time Loss ($\lambda_{\text{lead}}=0$) | 95.8 | 2.1 | 128.9 |
+| w/o Voltage-Drop Feature ($\Delta V$ removed) | 94.2 | 2.9 | 119.7 |
+
+### Table 3: Robustness Under High-Rate Fast Charging (3C, 40 °C Ambient)
+- ST-GCN False Alarm Rate increases from 4.2% to 9.6%.
+- ThermoGraph-PINN maintains False Alarm Rate at 1.9% and F1-Score of 96.1% with 136.4 s mean lead time.
+- On-device INT8 quantization retains 97.1% F1-Score (only 0.3% drop) at 2.8 ms per 24-cell module frame (357 Hz theoretical throughput, well above 10 Hz BMS requirement).
+
+## 5. Publication Notes (Fictional Demo Data Notice)
+- All experimental data above are synthetic test benchmark figures for local verification.
+- Target Venue: IEEE Transactions on Industrial Informatics (IEEE TII).
+- Authors: Lin Chen (1, corresponding, linchen@tongji.edu.cn, ORCID: 0000-0002-1825-0097), Wei Zhang (1), Mei-Ling Zhou (2).
+- Affiliations: (1) School of Automotive Studies, Tongji University, Shanghai, China; (2) Department of Electrical Engineering, Tsinghua University, Beijing, China.
+- Funding: National Natural Science Foundation of China (Grant No. 52477218) and Shanghai Municipal Science and Technology Major Project (2025SHZDZX01).

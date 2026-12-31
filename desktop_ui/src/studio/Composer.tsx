@@ -1,8 +1,9 @@
 // 中栏底部输入区：附件拖拽/粘贴上传、逐轮附件选择、斜杠命令、三档插话语义。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent as ReactDragEvent, RefObject } from "react";
-import { AttachmentChip, AttachmentDetail } from "./AttachmentTray";
-import type { Attachment, InboxMode, ThinkingDepth } from "./types";
+import { ComposerModelMenu } from "./ComposerModelMenu";
+import type { ModelChoice } from "./modelCache";
+import type { Attachment, InboxMode, RuntimeModelSettings, ThinkingDepth } from "./types";
 
 export interface ComposerProps {
   draft: string;
@@ -14,9 +15,15 @@ export interface ComposerProps {
   running?: boolean;
   disabled: boolean;
   disabledNote?: string;
+  project?: string;
+  runtime?: RuntimeModelSettings;
+  publicMode?: boolean;
   modelName: string;
   thinkingDepth?: ThinkingDepth;
   onThinkingDepthChange?: (depth: ThinkingDepth) => void;
+  onSelectModel?: (choice: ModelChoice) => void;
+  onOpenSettings?: () => void;
+  onToast?: (msg: string) => void;
   placeholder?: string;
   textareaRef?: RefObject<HTMLTextAreaElement>;
   attachments: Attachment[];
@@ -38,9 +45,9 @@ interface UploadChip {
   status: UploadChipStatus;
 }
 
-const SLASH_COMMANDS = ["/research", "/draft", "/review", "/audit", "/figure", "/meeting"];
-/** 4–5 行左右的上限（15px / 1.72 行高 + 内边距） */
-const MAX_HEIGHT = 120;
+/** 默认三行起步，随输入平滑增高至约九行 */
+const MIN_HEIGHT = 76;
+const MAX_HEIGHT = 220;
 
 const MODE_LABEL: Record<InboxMode, string> = {
   steer: "插话（下一步生效）",
@@ -76,9 +83,15 @@ export function Composer(props: ComposerProps) {
     running = false,
     disabled,
     disabledNote,
+    project = "",
+    runtime,
+    publicMode,
     modelName,
     thinkingDepth = "medium",
     onThinkingDepthChange,
+    onSelectModel,
+    onOpenSettings,
+    onToast,
     placeholder,
     textareaRef,
     attachments,
@@ -87,8 +100,6 @@ export function Composer(props: ComposerProps) {
     uploadProgress,
     onUpload,
     onToggleActive,
-    onDescribe,
-    onDelete,
     onOpenAttachments,
   } = props;
   const localRef = useRef<HTMLTextAreaElement | null>(null);
@@ -96,17 +107,16 @@ export function Composer(props: ComposerProps) {
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [mods, setMods] = useState({ ctrl: false, shift: false });
   const [dragging, setDragging] = useState(false);
-  const [openDetail, setOpenDetail] = useState("");
   const [uploadChips, setUploadChips] = useState<UploadChip[]>([]);
   const seenUploading = useRef<Set<string>>(new Set());
   const dragDepth = useRef(0);
 
-  // textarea 自适应高度（1–6 行）
+  // textarea 自适应高度（3–9 行）
   useLayoutEffect(() => {
     const el = taRef.current;
     if (!el) return;
     el.style.height = "auto";
-    const next = Math.min(el.scrollHeight, MAX_HEIGHT);
+    const next = Math.max(MIN_HEIGHT, Math.min(el.scrollHeight, MAX_HEIGHT));
     el.style.height = `${next}px`;
     el.style.overflowY = el.scrollHeight > MAX_HEIGHT ? "auto" : "hidden";
   }, [draft, taRef]);
@@ -260,7 +270,13 @@ export function Composer(props: ComposerProps) {
   };
 
   const activeList = attachments.filter((a) => activeIds.includes(a.id));
-  const openAttachment = attachments.find((a) => a.id === openDetail);
+  const fallbackRuntime: RuntimeModelSettings = runtime || {
+    model_provider: "base_url",
+    base_url: "",
+    model_api_key: "",
+    model: modelName,
+    thinking_depth: thinkingDepth,
+  };
 
   return (
     <div className={`tsl-composer ${dragging ? "is-dragging" : ""}`} onDrop={onDropLocal}>
@@ -311,14 +327,6 @@ export function Composer(props: ComposerProps) {
       )}
 
       <div className="tsl-composer-bar">
-        <button
-          type="button"
-          className="tsl-btn ghost tsl-composer-attach"
-          title="上传参考文件（支持文档/表格/BibTeX/图片，也可直接拖入或粘贴）"
-          onClick={() => fileRef.current?.click()}
-        >
-          ＋ 上传附件
-        </button>
         <input
           ref={fileRef}
           type="file"
@@ -371,15 +379,11 @@ export function Composer(props: ComposerProps) {
         <textarea
           ref={taRef}
           className="tsl-composer-input"
-          rows={1}
+          rows={3}
           value={draft}
           disabled={disabled}
-          placeholder={
-            placeholder ||
-            (running
-              ? "运行中：Enter 插话，Ctrl/⌘+Enter 排队…"
-              : "输入写作要求、拖入参考材料，或键入 / 选择命令…")
-          }
+          placeholder={placeholder ?? ""}
+          aria-label="对话输入框"
           onChange={(e) => onDraftChange(e.target.value)}
           onPaste={(e) => {
             const files = Array.from(e.clipboardData?.files || []);
@@ -411,23 +415,51 @@ export function Composer(props: ComposerProps) {
             send(undefined);
           }}
         />
-        <div className="tsl-composer-actions" style={{ position: "relative" }}>
-          {onThinkingDepthChange && (
-            <select
-              className="tsl-thinking-select"
-              aria-label="思考深度"
-              title="设置模型推理/思考深度（关闭 / 低 / 中 / 高 / Max）"
-              value={thinkingDepth}
+        <div className="tsl-composer-footer">
+          <div className="tsl-composer-footer-left">
+            <button
+              type="button"
+              className="tsl-btn ghost icon tsl-composer-clip"
               disabled={disabled}
-              onChange={(e) => onThinkingDepthChange(e.target.value as ThinkingDepth)}
+              aria-label="上传附件"
+              title="上传参考文件（支持文档/表格/BibTeX/图片，也可直接拖入或粘贴）"
+              onClick={() => fileRef.current?.click()}
             >
-              <option value="off">思考：关闭</option>
-              <option value="low">思考：低</option>
-              <option value="medium">思考：中</option>
-              <option value="high">思考：高</option>
-              <option value="max">思考：Max</option>
-            </select>
-          )}
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M13.2 7.4L7.4 13.2a3.2 3.2 0 0 1-4.5-4.5l6.2-6.2a2.1 2.1 0 0 1 3 3l-6.2 6.2a1 1 0 0 1-1.4-1.4l5.4-5.4" />
+              </svg>
+            </button>
+            {onSelectModel && onThinkingDepthChange ? (
+              <ComposerModelMenu
+                project={project}
+                runtime={fallbackRuntime}
+                publicMode={publicMode}
+                thinkingDepth={thinkingDepth}
+                onThinkingDepthChange={onThinkingDepthChange}
+                onSelectModel={onSelectModel}
+                onOpenSettings={onOpenSettings}
+                onToast={onToast}
+              />
+            ) : (
+              onThinkingDepthChange && (
+                <select
+                  className="tsl-thinking-select"
+                  aria-label="思考深度"
+                  title="设置模型推理/思考深度（关闭 / 低 / 中 / 高 / Max）"
+                  value={thinkingDepth}
+                  disabled={disabled}
+                  onChange={(e) => onThinkingDepthChange(e.target.value as ThinkingDepth)}
+                >
+                  <option value="off">思考：关闭</option>
+                  <option value="low">思考：低</option>
+                  <option value="medium">思考：中</option>
+                  <option value="high">思考：高</option>
+                  <option value="max">思考：Max</option>
+                </select>
+              )
+            )}
+          </div>
+          <div className="tsl-composer-actions" style={{ position: "relative" }}>
           {attachments.length > 0 && (
             <div style={{ position: "relative" }}>
               <button
@@ -495,6 +527,7 @@ export function Composer(props: ComposerProps) {
           >
             <span aria-hidden="true">{sendGlyph}</span>
           </button>
+          </div>
         </div>
       </div>
 

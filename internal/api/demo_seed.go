@@ -12,12 +12,15 @@ import (
 	"thesisloom/internal/paths"
 )
 
-const demoProjectBaseSlug = "demo_omniphys_moe"
+const demoProjectBaseSlug = "demo_thermograph_pinn"
+
+var legacyDemoProjectBaseSlugs = []string{"demo_omniphys_moe"}
 
 var demoSeedMu sync.Mutex
 
 // EnsureDemoProjectForUser seeds a per-user copy of the demo paper project
-// once for each user in public mode so new users have a ready-to-explore example.
+// once for each user in public mode so new and existing users see the latest
+// complete-workflow showcase example.
 func EnsureDemoProjectForUser(username string) {
 	if !auth.IsPublicMode() {
 		return
@@ -38,14 +41,17 @@ func EnsureDemoProjectForUser(username string) {
 	_ = os.MkdirAll(projectsDir, 0o755)
 	scopedSlug := auth.ScopedSlug(u, demoProjectBaseSlug)
 	dstDir := filepath.Join(projectsDir, scopedSlug)
-	markerPath := filepath.Join(projectsDir, ".demo_seeded_"+paths.SafeProjectName(u))
+	markerPath := filepath.Join(projectsDir, ".demo_seeded_"+demoProjectBaseSlug+"_"+paths.SafeProjectName(u))
 	if _, err := os.Stat(markerPath); err == nil {
-		writeProjectOrigin(dstDir, "demo")
+		if _, stErr := os.Stat(dstDir); stErr == nil {
+			writeProjectOrigin(dstDir, "demo")
+		}
 		return
 	}
 
 	if _, err := os.Stat(dstDir); err == nil {
 		writeProjectOrigin(dstDir, "demo")
+		removeLegacyReadOnlyDemos(projectsDir, u)
 		_ = os.WriteFile(markerPath, []byte("ok\n"), 0o644)
 		return
 	}
@@ -56,7 +62,21 @@ func EnsureDemoProjectForUser(username string) {
 	}
 	rewriteDemoProjectSlug(filepath.Join(dstDir, "v3_blackboard.json"), scopedSlug)
 	writeProjectOrigin(dstDir, "demo")
+	removeLegacyReadOnlyDemos(projectsDir, u)
 	_ = os.WriteFile(markerPath, []byte("ok\n"), 0o644)
+}
+
+func removeLegacyReadOnlyDemos(projectsDir, username string) {
+	for _, legacy := range legacyDemoProjectBaseSlugs {
+		legacyScoped := auth.ScopedSlug(username, legacy)
+		legacyDir := filepath.Join(projectsDir, legacyScoped)
+		if _, err := os.Stat(legacyDir); err != nil {
+			continue
+		}
+		if projectOrigin(legacyScoped) == "demo" {
+			_ = os.RemoveAll(legacyDir)
+		}
+	}
 }
 
 func copyDirRecursive(src, dst string) error {
@@ -90,9 +110,12 @@ func rewriteDemoProjectSlug(bbPath, scopedSlug string) {
 		return
 	}
 	obj["project_slug"] = scopedSlug
-	out, err := json.MarshalIndent(obj, "", "  ")
-	if err != nil {
+	var buf strings.Builder
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(obj); err != nil {
 		return
 	}
-	_ = os.WriteFile(bbPath, append(out, '\n'), 0o644)
+	_ = os.WriteFile(bbPath, []byte(buf.String()), 0o644)
 }

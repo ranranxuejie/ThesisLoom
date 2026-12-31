@@ -19,8 +19,14 @@ type projectMeta struct {
 
 func isDemoProjectSlug(slug string) bool {
 	s := strings.ToLower(strings.TrimSpace(slug))
-	base := strings.ToLower(demoProjectBaseSlug)
-	return s == base || strings.HasSuffix(s, "__"+base)
+	candidates := append([]string{demoProjectBaseSlug}, legacyDemoProjectBaseSlugs...)
+	for _, base := range candidates {
+		b := strings.ToLower(base)
+		if s == b || strings.HasSuffix(s, "__"+b) {
+			return true
+		}
+	}
+	return false
 }
 
 func projectOrigin(slug string) string {
@@ -127,10 +133,23 @@ func handleCopyDemoProject(w http.ResponseWriter, r *http.Request, payload map[s
 		return
 	}
 	writeProjectOrigin(dstDir, "user")
-	rewriteDemoProjectSlug(filepath.Join(dstDir, "v3_blackboard.json"), targetSlug)
+	bbPath := filepath.Join(dstDir, "v3_blackboard.json")
+	rewriteDemoProjectSlug(bbPath, targetSlug)
+	srcDisplay := auth.DisplaySlug(user, sourceSlug)
+	dstDisplay := auth.DisplaySlug(user, targetSlug)
+	if srcDisplay != "" && dstDisplay != "" && srcDisplay != dstDisplay {
+		if raw, err := os.ReadFile(bbPath); err == nil {
+			s := string(raw)
+			s = strings.ReplaceAll(s, "project="+srcDisplay+"&", "project="+dstDisplay+"&")
+			s = strings.ReplaceAll(s, "project="+srcDisplay+`\u0026`, "project="+dstDisplay+"&")
+			if s != string(raw) {
+				_ = os.WriteFile(bbPath, []byte(s), 0o644)
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":           true,
-		"project_name": auth.DisplaySlug(user, targetSlug),
+		"project_name": dstDisplay,
 		"message":      "已复制为可编辑项目",
 	})
 }

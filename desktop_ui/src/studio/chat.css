@@ -756,11 +756,12 @@
 
 .tsl-composer-box {
   display: flex;
-  align-items: flex-end;
-  gap: 8px;
-  padding: 6px 6px 6px 10px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 10px 8px 14px;
   border: 1px solid var(--border-strong);
-  border-radius: var(--tsl-radius);
+  border-radius: 14px;
   background: var(--bg-surface);
   transition: border-color 0.14s ease;
 }
@@ -771,9 +772,10 @@
 }
 
 .tsl-composer-input {
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  max-height: 134px;
+  min-height: 76px;
+  max-height: 220px;
   padding: 2px 0;
   border: none;
   outline: none;
@@ -782,8 +784,36 @@
   color: var(--text-1);
   font-family: inherit;
   font-size: var(--tsl-fs-chat);
-  line-height: 1.6;
+  line-height: 1.65;
   overflow-y: hidden;
+}
+
+.tsl-composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 32px;
+}
+
+.tsl-composer-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tsl-composer-clip {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-2);
+  flex-shrink: 0;
+}
+
+.tsl-composer-clip:hover:not(:disabled) {
+  color: var(--text-1);
 }
 
 .tsl-composer-input:focus-visible {
@@ -825,6 +855,259 @@
 .tsl-thinking-select:focus-visible {
   border-color: var(--border-strong);
   color: var(--text-1);
+}
+
+/* 对话框左下角「模型 + 推理深度」切换器与浮层 */
+.tsl-cmodel-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.tsl-cmodel-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 280px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.tsl-cmodel-trigger:hover {
+  border-color: var(--border-strong);
+  background-image: linear-gradient(var(--overlay-hover), var(--overlay-hover));
+}
+
+.tsl-cmodel-trigger.is-open {
+  border-color: var(--border-strong);
+  background-image: linear-gradient(var(--overlay-selected), var(--overlay-selected));
+}
+
+.tsl-cmodel-spark {
+  flex-shrink: 0;
+  color: var(--text-2);
+}
+
+.tsl-cmodel-trigger-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.tsl-cmodel-trigger-depth {
+  flex-shrink: 0;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.tsl-cmodel-pop {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 80;
+  width: 300px;
+  max-width: min(320px, calc(100vw - 36px));
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+}
+
+.tsl-cmodel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tsl-cmodel-head-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.tsl-cmodel-search {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--bg-surface);
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.tsl-cmodel-search:focus {
+  border-color: var(--border-strong);
+}
+
+.tsl-cmodel-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.tsl-cmodel-head-btn {
+  height: 24px;
+  padding: 0 7px;
+  font-size: 11.5px;
+}
+
+.tsl-cmodel-list {
+  max-height: 276px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tsl-cmodel-empty {
+  padding: 18px 10px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.tsl-cmodel-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tsl-cmodel-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 3px;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.tsl-cmodel-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-1);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 100ms ease;
+}
+
+.tsl-cmodel-item:hover {
+  background-image: linear-gradient(var(--overlay-hover), var(--overlay-hover));
+}
+
+.tsl-cmodel-item.is-active {
+  background-image: linear-gradient(var(--overlay-selected), var(--overlay-selected));
+  font-weight: 600;
+}
+
+.tsl-cmodel-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tsl-cmodel-check {
+  flex-shrink: 0;
+  color: var(--text-1);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tsl-cmodel-depth {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tsl-cmodel-depth-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.tsl-cmodel-depth-hint {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.tsl-cmodel-depth-seg {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-canvas);
+}
+
+.tsl-cmodel-depth-btn {
+  height: 26px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.tsl-cmodel-depth-btn:hover:not(.is-active) {
+  color: var(--text-1);
+  background-image: linear-gradient(var(--overlay-hover), var(--overlay-hover));
+}
+
+.tsl-cmodel-depth-btn.is-active {
+  background: var(--text-1);
+  color: var(--ink-inverse);
+  font-weight: 600;
 }
 
 /* 发送按钮：全站唯一允许的实心强调色块（32px 圆） */

@@ -1,0 +1,180 @@
+[
+  {
+    "id": "att_3625016b97",
+    "name": "references.bib",
+    "ext": ".bib",
+    "kind": "bib",
+    "status": "ready",
+    "size": 2199,
+    "chars": 2161,
+    "tokens": 605,
+    "sha256": "3625016b97c23c3daa31311b65ce8586239d1cfa02bda7c5548ea96439a0636e",
+    "added_at": "2026-12-31T02:52:45Z",
+    "extraction": "native",
+    "summary": "@article{Feng2018Thermal,\n title={Thermal runaway mechanism of lithium ion battery for electric vehicles: A review},\n author={Feng, Xuning and Ouyang, Minggao and Liu, Xiang and Lu, Languang and Xia, Yong and He, Xiangmi…",
+    "positioning": {
+      "summary": "一份包含6篇文献的BibTeX参考文献库，涵盖锂电池热失控综述、PINN、MTGNN、电池寿命预测、Transformer与安全预警综述，可支撑引言、相关工作及方法背景。",
+      "kind": "mixed",
+      "tags": [
+        "参考文献库",
+        "锂电池热失控",
+        "PINN",
+        "图神经网络",
+        "电池寿命预测"
+      ],
+      "key_facts": [
+        "Feng等2018年综述锂离子电池热失控机理，发表于Energy Storage Materials 10:246-267。",
+        "Raissi等2019年提出PINN框架，用于求解非线性偏微分方程正逆问题，JCP 378:686-707。",
+        "Wu等2020年提出MTGNN，用于多变量时间序列预测，KDD 2020 pp.753-763。",
+        "Severson等2019年实现电池循环寿命的数据驱动预测，Nature Energy 4(5):383-391。",
+        "Vaswani等2017年提出Transformer架构，NeurIPS 30。",
+        "Wang等2022年综述锂离子电池热失控建模与早期预警方法，PECS 90:100985。"
+      ],
+      "use_for": [
+        "引言相关工作",
+        "方法背景",
+        "实验设置",
+        "结果分析",
+        "讨论"
+      ],
+      "locators": [
+        {
+          "kind": "quote",
+          "label": "Feng2018Thermal",
+          "quote": "Thermal runaway mechanism of lithium ion battery"
+        },
+        {
+          "kind": "quote",
+          "label": "Raissi2019PINN",
+          "quote": "Physics-informed neural networks"
+        },
+        {
+          "kind": "quote",
+          "label": "Wu2020MTGNN",
+          "quote": "Connecting the dots: Multivariate time series forecasting"
+        },
+        {
+          "kind": "quote",
+          "label": "Severson2019Battery",
+          "quote": "Data-driven prediction of battery cycle life"
+        },
+        {
+          "kind": "quote",
+          "label": "Vaswani2017Attention",
+          "quote": "Attention is all you need"
+        },
+        {
+          "kind": "quote",
+          "label": "Wang2022BatterySafety",
+          "quote": "A review of lithium-ion battery thermal runaway modeling"
+        }
+      ],
+      "confidence": 0.95,
+      "generated_at": "2026-12-31T02:52:51Z",
+      "model": "DeepSeek-V4.1-Flash"
+    },
+    "tags": [
+      "参考文献库",
+      "锂电池热失控",
+      "PINN",
+      "图神经网络",
+      "电池寿命预测"
+    ],
+    "used_by": [
+      "section:discussion",
+      "section:method",
+      "section:related",
+      "section:experiments",
+      "section:conclusion",
+      "section:intro"
+    ],
+    "updated_at": "2026-12-31T02:57:46Z"
+  },
+  {
+    "id": "att_235b155f73",
+    "name": "experiment_results_and_method.md",
+    "ext": ".md",
+    "kind": "md",
+    "status": "ready",
+    "size": 5397,
+    "chars": 5387,
+    "tokens": 1506,
+    "sha256": "235b155f73599098a1dcb2710820f30210408d162ee6e9d856e0dc2b10faef80",
+    "added_at": "2026-12-31T02:52:45Z",
+    "extraction": "native",
+    "summary": "# Experiment \u0026 Method Specification: ThermoGraph-PINN\n\n## 1. Research Motivation \u0026 Problem Statement\nThermal runaway (TR) in high-energy-density 21700 NMC811 lithium-ion battery packs remains a critical barrier to electr…",
+    "positioning": {
+      "summary": "ThermoGraph-PINN的方法与实验规格，含架构、数据集、对比/消融/鲁棒性结果，可支撑方法、实验设置与结果分析。",
+      "kind": "mixed",
+      "tags": [
+        "方法架构",
+        "数据集",
+        "对比基线",
+        "消融实验",
+        "部署性能"
+      ],
+      "key_facts": [
+        "24节电池动态图，5通道节点状态，物理门控GATv2+多尺度膨胀因果卷积，λphys=0.35、λlead=0.20。",
+        "数据集含480节21700 NMC811、20个24节模块，覆盖4种C-rate与3种环境温度，按模块ID划分60/20/20。",
+        "ThermoGraph-PINN测试F1=97.4%、Recall=98.1%、误报率=1.2%、平均提前量=142.6 s、推理延迟=2.8 ms。",
+        "消融：去PDE残差F1=93.5%，去图耦合F1=92.1%，去单调提前量损失F1=95.8%，去电压跌落特征F1=94.2%。",
+        "3C/40°C下误报率1.9%、F1=96.1%、提前量136.4 s；INT8量化F1=97.1%，2.8 ms/帧。",
+        "部署于Jetson Orin Nano与STM32H743（10 Hz采样）；文中注明实验数据为合成演示数据。"
+      ],
+      "use_for": [
+        "方法",
+        "实验设置",
+        "结果分析",
+        "消融与鲁棒性讨论",
+        "引言相关工作（基线对比）"
+      ],
+      "locators": [
+        {
+          "kind": "section",
+          "label": "§2.2",
+          "quote": "Spatial Branch: 2-layer physics-gated GATv2 computing inter-cell heat flux messages"
+        },
+        {
+          "kind": "table",
+          "label": "Table 1",
+          "quote": "ThermoGraph-PINN (Ours) | 97.4 | 98.1 | 1.2 | 142.6 | 2.8"
+        },
+        {
+          "kind": "table",
+          "label": "Table 2",
+          "quote": "w/o Physics PDE Residual (λphys=0) | 93.5 | 3.8 | 124.1"
+        },
+        {
+          "kind": "table",
+          "label": "Table 3",
+          "quote": "On-device INT8 quantization retains 97.1% F1-Score"
+        },
+        {
+          "kind": "section",
+          "label": "§5",
+          "quote": "All experimental data above are synthetic"
+        }
+      ],
+      "confidence": 0.95,
+      "generated_at": "2026-12-31T02:52:55Z",
+      "model": "DeepSeek-V4.1-Flash"
+    },
+    "tags": [
+      "方法架构",
+      "数据集",
+      "对比基线",
+      "消融实验",
+      "部署性能"
+    ],
+    "used_by": [
+      "section:discussion",
+      "section:method",
+      "section:related",
+      "section:experiments",
+      "section:conclusion",
+      "section:intro",
+      "patch:discussion"
+    ],
+    "updated_at": "2026-12-31T03:14:59Z"
+  }
+]

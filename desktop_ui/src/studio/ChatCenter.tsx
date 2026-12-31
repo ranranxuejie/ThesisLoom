@@ -1,13 +1,14 @@
 // 中栏对话流：顶部状态细条 + 消息区（含流式气泡、待审 Diff 横幅）+ 底部 Composer。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { clearChatHistory } from "./api";
+import { clearChatHistory, saveModelRouting } from "./api";
 import { THESIS_ARCHITECT_NAME } from "./agentNames";
 import { ClarificationCard } from "./ClarificationCard";
 import { Composer } from "./Composer";
 import type { ChatCenterProps } from "./contract";
 import { MeetingModal } from "./MeetingModal";
 import { isMeetingIntent } from "./meetingPool";
+import { effectiveEndpoint, lookupLocalApiKey, type ModelChoice } from "./modelCache";
 import { SubagentConversation, SubagentInvocationCard } from "./SubagentConversation";
 import { ToolCallCard } from "./ToolCallCard";
 import type { ChatMessage, InboxMode, SubagentState, ToolCallRecord } from "./types";
@@ -639,6 +640,46 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
     });
   }, []);
 
+  const handleSelectModel = useCallback(
+    (choice: ModelChoice) => {
+      const prevEp = effectiveEndpoint(runtime.model_provider, runtime.base_url);
+      const nextEp = effectiveEndpoint(choice.provider, choice.base_url);
+      const sameEp = Boolean(prevEp && nextEp && prevEp.toLowerCase() === nextEp.toLowerCase());
+      const syncWorker = !runtime.worker_model || runtime.worker_model === runtime.model;
+      const nextWorker = sameEp
+        ? syncWorker
+          ? choice.model
+          : runtime.worker_model || choice.model
+        : choice.worker_model || choice.model;
+      const localKey = sameEp
+        ? runtime.model_api_key || lookupLocalApiKey(choice.profileId, nextEp)
+        : lookupLocalApiKey(choice.profileId, nextEp);
+
+      model.onUpdateRuntime?.({
+        model_provider: choice.provider,
+        ...(nextEp ? { base_url: nextEp } : {}),
+        ...(localKey ? { model_api_key: localKey } : {}),
+        model: choice.model,
+        worker_model: nextWorker,
+        ...(choice.reviewer_model ? { reviewer_model: choice.reviewer_model } : {}),
+        ...(choice.fast_model ? { fast_model: choice.fast_model } : {}),
+      });
+
+      if (!model.publicMode && current) {
+        void saveModelRouting(current, {
+          model_provider: choice.provider,
+          base_url: nextEp || runtime.base_url,
+          lead_model: choice.model,
+          worker_model: nextWorker,
+          reviewer_model: choice.reviewer_model || runtime.reviewer_model,
+          fast_model: choice.fast_model || runtime.fast_model,
+        }).catch(() => undefined);
+      }
+      actions.toast(`已切换模型：${choice.model}`);
+    },
+    [actions, current, model, runtime],
+  );
+
   const userDisplayName = model.authUser || "我";
   const userAvatarChar = userDisplayName.slice(0, 1).toUpperCase();
   const lastMsg = messages[messages.length - 1];
@@ -925,9 +966,15 @@ export function ChatCenter({ model, onOpenView }: ChatCenterProps) {
         running={composerRunning}
         disabled={!current || readonly}
         disabledNote={readonly ? "示例项目为只读；请先点击上方「复制为我的项目」后编辑" : undefined}
+        project={current}
+        runtime={runtime}
+        publicMode={model.publicMode}
         modelName={runtime.model}
         thinkingDepth={runtime.thinking_depth || model.settings.thinking_depth || "medium"}
         onThinkingDepthChange={(depth) => model.onUpdateRuntime?.({ thinking_depth: depth })}
+        onSelectModel={handleSelectModel}
+        onOpenSettings={() => onOpenView("settings")}
+        onToast={actions.toast}
         textareaRef={taRef}
         attachments={state.attachments}
         activeIds={state.activeAttachments}
